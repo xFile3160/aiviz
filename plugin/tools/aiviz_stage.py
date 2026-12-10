@@ -39,9 +39,15 @@ VERSION = json.loads(MANIFEST.read_text())["version"]  # of this copy of the plu
 LIVE = pathlib.Path(os.environ.get("AIVIZ_LIVE") or pathlib.Path.home() / ".aiviz" / "live")
 
 
+def home(folder) -> str:
+    """The folder a session started in, when the app says it; else the one given. A session
+    and the agents it starts may work in another folder later: a repository below, a worktree."""
+    return os.environ.get("CLAUDE_PROJECT_DIR") or str(folder)
+
+
 def name(folder) -> str:
-    """The name of the stage of a session that works in a folder."""
-    return os.environ.get("AIVIZ_NAME") or pathlib.Path(folder).name
+    """The name of the stage of a session: the name of the folder it started in."""
+    return os.environ.get("AIVIZ_NAME") or pathlib.Path(home(folder)).name
 
 
 def private(live: pathlib.Path) -> None:

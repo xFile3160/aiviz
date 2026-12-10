@@ -2,6 +2,7 @@
 """python3 tools/aiviz_mcp_test.py"""
 
 import io
+import os
 import json
 import pathlib
 import socket
@@ -36,6 +37,10 @@ class Stage(unittest.TestCase):
     def setUp(self):
         self.live = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.stage = self.live / "s"
+        # As outside any session, whoever runs the tests.
+        self.enterContext(mock.patch.dict(os.environ))
+        for named in ("CLAUDE_PROJECT_DIR", "AIVIZ_NAME"):
+            os.environ.pop(named, None)
 
     def call(self, tool, patience=0.0, **given):
         return aiviz_mcp.call(tool, given, live=self.live, name="s", wait=patience)
@@ -285,6 +290,19 @@ class HookTest(Stage):
         self.assertEqual([line["part"] for line in self.journal("placed")], ["a", "c", "c"])
         self.assertEqual(self.hook("before"), "")
         self.assertIn("A file you changed is on no part of the map: /w/s/lib/y.py", self.said("stop", stop_hook_active=False))
+
+    def test_a_session_keeps_its_map_when_it_works_in_another_folder(self):
+        # The session started in /w/s and drew its map there; then it, and an agent it started,
+        # work in a repository below it and in a worktree elsewhere.
+        self.call("show", title="t", parts=[*PARTS, {"id": "c", "label": "Child", "files": ["child/lib"]}, {"id": "d", "label": "Tree", "files": ["src/tree.py"]}])
+        with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": "/w/s"}):
+            for cwd, agent in (("/w/s/child", {}), ("/elsewhere/tree", {"agent_id": "x1"})):
+                self.assertEqual(self.hook("before", cwd=cwd, tool_name="Write", tool_input={"file_path": f"{cwd}/a.py"}, **agent), "", cwd)
+            # A file is on the part that names it from the folder the session started in, or from the one it works in.
+            self.hook("changed", cwd="/w/s/child", tool_name="Write", tool_input={"file_path": "/w/s/child/lib/x.py", "content": "x = 1\n"}, tool_response={"type": "create"})
+            self.hook("changed", cwd="/elsewhere/tree", agent_id="x1", tool_name="Write", tool_input={"file_path": "/elsewhere/tree/src/tree.py", "content": "x = 1\n"}, tool_response={"type": "create"})
+        self.assertEqual([(line["part"], line["who"]) for line in self.journal("write")], [("c", "main"), ("d", "x1")])
+        self.assertEqual([path.name for path in self.live.iterdir() if path.is_dir()], ["s"])
 
     def test_changes_land_on_the_map_by_file_and_test_results_where_the_agent_is(self):
         self.draws("show", title="t", parts=PARTS)

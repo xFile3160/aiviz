@@ -9,7 +9,7 @@ follows the light or dark setting of your system.
 ## What it shows
 
 - **The list on the left**: every picture kept on this machine, the most
-  recently changed first. One is named after the folder its session works
+  recently changed first. One is named after the folder its session started
   in. The address `http://127.0.0.1:8377/#key=<key>&stage=<name>` opens one
   directly.
   - The three dots on a row, shown when you point at it, open what can be

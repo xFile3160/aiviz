@@ -1,9 +1,17 @@
 # The stage
 
 A stage is the folder one picture is kept in: `~/.aiviz/live/<name>/`, or
-`$AIVIZ_LIVE/<name>/`. `<name>` is the name of the folder the session works
-in, or `AIVIZ_NAME`. The server, the hooks and the page all find it the same
-way (`plugin/tools/aiviz_stage.py`), and nothing else connects them.
+`$AIVIZ_LIVE/<name>/`. `<name>` is the name of the folder the session
+started in, or `AIVIZ_NAME`. Claude Code gives that folder to the server and
+to the hooks as `CLAUDE_PROJECT_DIR`, so the stage stays the session's when
+it, or an agent it started, works in another folder: a repository below, a
+worktree. Where that variable is not set, it is the folder the server was
+started in and the one a hook is called from. The server, the hooks and the
+page all find the stage the same way (`plugin/tools/aiviz_stage.py`), and
+nothing else connects them.
+
+A part names its `files` from the folder the session started in or from the
+one the agent works in; a changed file lands on the part either way.
 
 ```
 ~/.aiviz/live/         opened to your user only

@@ -104,7 +104,8 @@ Codex needs two steps by hand; see [docs/codex.md](docs/codex.md).
    python3 aiviz/plugin/tools/aiviz_page.py
    ```
 
-Each folder you work in has its own picture, named after the folder; the
+Each folder you start a session in has its own picture, named after the
+folder, wherever the session works afterwards; the
 list on the left of the page switches between them. The three dots on a
 row archive a picture you are done with, or delete it; *Archive*, under the
 list, shows the archived ones and restores them.
@@ -117,7 +118,7 @@ All are environment variables, set where the session is started.
 | --- | --- | --- |
 | `AIVIZ_PORT` | `8377` | The port of the page. |
 | `AIVIZ_LIVE` | `~/.aiviz/live` | The folder the pictures are kept in. |
-| `AIVIZ_NAME` | the folder's name | The name of this session's picture. |
+| `AIVIZ_NAME` | the name of the folder the session started in | The name of this session's picture. |
 | `AIVIZ_WAIT` | `600` | Seconds the agent waits for your answer to a choice before going on with what does not depend on it. |
 | `AIVIZ_OPEN` | `1` | `0` keeps a session's first map from opening the page in your browser. |
 

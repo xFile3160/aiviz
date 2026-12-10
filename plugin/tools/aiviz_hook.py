@@ -80,44 +80,43 @@ def answers(stage: pathlib.Path, inside) -> list[str]:
     return told
 
 
-def owner(parts: list[dict], path: str, root: str):
+def owner(parts: list[dict], path: str, roots: tuple):
     """The id of the part a file belongs to: the one whose files name it, or
-    the folder it is in, most closely; None when none does."""
-
-    def full(named: str) -> str:
-        return os.path.normpath(named if os.path.isabs(named) else os.path.join(root, named))
-
-    target, best = full(path), (0, None)
+    the folder it is in, most closely; None when none does. A part names its
+    files from one of [roots]: the folder the session started in, or the one
+    it works in."""
+    target, best = os.path.normpath(os.path.join(roots[-1], path)), (0, None)
     for part in parts:
         for named in part.get("files") or []:
-            at = full(named)
-            if (target == at or target.startswith(at + os.sep)) and len(at) > best[0]:
-                best = (len(at), part["id"])
+            for root in roots:
+                at = os.path.normpath(os.path.join(root, named))
+                if (target == at or target.startswith(at + os.sep)) and len(at) > best[0]:
+                    best = (len(at), part["id"])
     return best[1]
 
 
-def owners(parts: list[dict], path: str, touched: list[str], root: str) -> list[str]:
+def owners(parts: list[dict], path: str, touched: list[str], roots: tuple) -> list[str]:
     """The ids of the parts a change belongs to, first the one it is recorded
     on: the part whose files name the file, and the parts that name a
     function or class the change touches."""
-    by_file = owner(parts, path, root)
-    by_name = [part["id"] for part in parts if set(part.get("names") or []) & set(touched) and (not part.get("files") or owner([part], path, root))]
+    by_file = owner(parts, path, roots)
+    by_name = [part["id"] for part in parts if set(part.get("names") or []) & set(touched) and (not part.get("files") or owner([part], path, roots))]
     # A part that is some functions of a file does not take a change to others of them.
     finer = by_name and any(part["id"] == by_file and part.get("names") for part in parts)
     return ([by_file] if by_file and by_file not in by_name and not finer else []) + by_name
 
 
-def place(stage: pathlib.Path, agent: dict, path: str, touched: list[str], root: str) -> tuple[str, list[str]]:
+def place(stage: pathlib.Path, agent: dict, path: str, touched: list[str], roots: tuple) -> tuple[str, list[str]]:
     """Where on the map a change is: in the map the agent drew inside a part, or in the session's."""
     for inside in ([agent["inside"]] if agent["inside"] else []) + [""]:
         view = aiviz_stage.read(aiviz_stage.picture(stage, inside)) or {}
-        found = owners(view.get("parts") or [], path, touched, root)
+        found = owners(view.get("parts") or [], path, touched, roots)
         if found:
             return inside, found
     return "", []
 
 
-def drew(stage: pathlib.Path, tool: str, given: dict, agent: dict, root: str) -> None:
+def drew(stage: pathlib.Path, tool: str, given: dict, agent: dict, roots: tuple) -> None:
     """An agent drew: files that were on no part may be on one now, and it says where it is."""
     agent["held"] = False
     if tool.endswith("show"):
@@ -126,7 +125,7 @@ def drew(stage: pathlib.Path, tool: str, given: dict, agent: dict, root: str) ->
         agent["at_inside"], agent["at"] = given.get("inside") or "", given.get("id")
     still = []
     for path in agent["off"]:
-        inside, parts = place(stage, agent, path, [], root)
+        inside, parts = place(stage, agent, path, [], roots)
         if parts:
             aiviz_stage.record(stage, {"kind": "placed", "inside": inside, "part": parts[0], "path": path})
         else:
@@ -161,8 +160,11 @@ def bare(stage: pathlib.Path, who: str) -> list[tuple[str, str]]:
 
 def main(argv: list[str]) -> int:
     given = json.load(sys.stdin)
+    # The folder the agent is in now, which may not be the one the session started in: the
+    # stage is the session's, wherever it works.
     root = given.get("cwd") or os.getcwd()
     name = aiviz_stage.name(root)
+    roots = (aiviz_stage.home(root), root)
     stage = LIVE / name
     who = given.get("agent_id") or "main"
     file = stage / "agents" / f"{who}.json"
@@ -214,13 +216,13 @@ def main(argv: list[str]) -> int:
         told = []
         if "aiviz" in tool:
             if "Drawn." in json.dumps(given.get("tool_response")):
-                drew(stage, tool, given.get("tool_input") or {}, agent, root)
+                drew(stage, tool, given.get("tool_input") or {}, agent, roots)
         else:
             for event in did(tool, given.get("tool_input") or {}, given.get("tool_response"), root):
                 if event["kind"] == "write":
                     path = os.path.normpath(os.path.join(root, event["path"] or ""))
                     event = {**event, "path": path}
-                    inside, parts = place(stage, agent, path, event.get("touched") or [], root)
+                    inside, parts = place(stage, agent, path, event.get("touched") or [], roots)
                     part, also = (parts[0], parts[1:]) if parts else (None, [])
                     left = (agent["at_inside"], agent["at"])
                     if part is None:
