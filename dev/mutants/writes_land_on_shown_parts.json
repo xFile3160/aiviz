@@ -1,0 +1,16 @@
+[
+  {
+    "name": "inner-map-always",
+    "why": "the code before: looks in the agent's inner map even when its part is gone",
+    "edits": [{"file": "plugin/tools/aiviz_hook.py",
+               "old": "if agent[\"inside\"] and shown(stage, \"\", agent[\"inside\"]) else []",
+               "new": "if agent[\"inside\"] else []"}]
+  },
+  {
+    "name": "session-map-only",
+    "why": "never looks in the inner map: no hidden part, but loses the shown ones",
+    "edits": [{"file": "plugin/tools/aiviz_hook.py",
+               "old": "if agent[\"inside\"] and shown(stage, \"\", agent[\"inside\"]) else []",
+               "new": "if False else []"}]
+  }
+]

@@ -1,0 +1,30 @@
+[
+  {
+    "name": "never-ask",
+    "why": "asks for nothing: never a removed part, but loses the real ones",
+    "edits": [{"file": "plugin/tools/aiviz_hook.py",
+               "old": "if where[1] and where not in results and shown(stage, *where) and any(",
+               "new": "if False and any("}]
+  },
+  {
+    "name": "forget-results",
+    "why": "asks for every shown part written to, even one that shows a result",
+    "edits": [{"file": "plugin/tools/aiviz_hook.py",
+               "old": "if where[1] and where not in results and shown(stage, *where) and any(",
+               "new": "if where[1] and shown(stage, *where) and any("}]
+  },
+  {
+    "name": "own-map-only",
+    "why": "checks the part's own map, not that the part it is drawn inside is still shown",
+    "edits": [{"file": "plugin/tools/aiviz_hook.py",
+               "old": "return part in ids(inside) and (not inside or inside in ids(\"\"))",
+               "new": "return part in ids(inside)"}]
+  },
+  {
+    "name": "session-parts-only",
+    "why": "asks only for parts of the session's map, never for those inside a part",
+    "edits": [{"file": "plugin/tools/aiviz_hook.py",
+               "old": "if where[1] and where not in results and shown(stage, *where) and any(",
+               "new": "if where[1] and not where[0] and where not in results and shown(stage, *where) and any("}]
+  }
+]

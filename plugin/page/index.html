@@ -287,7 +287,7 @@ function drawPanel(view, F) {
     if (!slot.result.length && !slot.write.length && !slot.proof.length) html += '<div class="cap">Nothing has happened on it yet.</div>';
   }
   if (S.drawn.panel !== html) $('panel').innerHTML = S.drawn.panel = html;
-  const off = S.inside || S.mode === 'before' ? '' : (F.off.length ? '<h2>Changed, on no part of the map</h2>' + showFiles(F.off) : '') + (F.loose.length ? '<h2>Test results before the map was drawn</h2>' + showProofs(F.loose) : '');
+  const off = S.inside || S.mode === 'before' ? '' : (F.off.length ? '<h2>Changed, on no part of the map</h2>' + showFiles(F.off) : '') + (F.loose.length ? '<h2>Test results, on no part of the map</h2>' + showProofs(F.loose) : '');
   if (S.drawn.off !== off) $('off').innerHTML = S.drawn.off = off;
 }
 

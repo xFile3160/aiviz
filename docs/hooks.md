@@ -31,7 +31,8 @@ finds the parts the change belongs to:
   other functions of it.
 
 The change is recorded on the first of these and noted on the others. If an
-agent drew a map inside a part, its changes are looked for there first.
+agent drew a map inside a part the page still has, its changes are looked
+for there first.
 
 A file that is neither in the folder the session started in nor in the one
 the agent works in, and that no part names, is not the work: the agent's own
@@ -57,7 +58,10 @@ by its wording:
 
 One result of each kind is kept for a command: its last failure, or, with
 none, its last pass. It is recorded on the part the agent is at: the part
-its last change landed on, or the one it last updated.
+its last change landed on, or the one it last updated. If the page no longer
+has that part (it was taken off, or the part whose map it is on was), the
+result is recorded on no part, and the page lists it as on no part of the
+map.
 
 The patterns are the `PROOFS` list in `plugin/tools/aiviz_changes.py`; a new
 tool is one line there.
@@ -75,6 +79,7 @@ tool is one line there.
   with its next action.
 - **The end.** When the agent is about to stop, the hook lists the parts it
   changed that show nothing and the files it changed that are on no part,
+  leaving out parts the page no longer has,
   and blocks the stop once. The agent deals with them and stops. An agent
   that changed files and drew no map at all is told to draw it and show its
   parts before it stops.
