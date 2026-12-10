@@ -71,9 +71,10 @@ Codex needs two steps by hand; see [docs/codex.md](docs/codex.md).
 ## Use
 
 1. Start a session in your project as usual. Its first line gives the page's
-   address: `http://127.0.0.1:8377/?key=<key>#<folder name>`. Open it. The
-   key is made once on your machine and stays the same, so a bookmark keeps
-   working.
+   address: `http://127.0.0.1:8377/#key=<key>&stage=<folder name>`. Open
+   it. The key lasts as long as the page is served: while one session or
+   another is open, the address stays good; after a pause, the next session
+   gives a new one.
 2. Ask for the work. Before its first change, the agent draws the map. The
    first time it uses the aiviz tools, Claude Code asks for your permission;
    allow them for the project and it will not ask again.
@@ -105,7 +106,8 @@ All are environment variables, set where the session is started.
 
 Everything. The page is served on `127.0.0.1` only and loads nothing from the
 network. Its address carries a key, and nothing is served without it, so
-another user of the same machine cannot read it. The pictures are plain
+another user of the same machine cannot read it; the page gives the key
+only to a server that has shown it knows it. The pictures are plain
 files under `~/.aiviz/live/`, a folder only your user can open: for each
 change they hold the file's path and up to 1,200 characters of the code
 before and after. Delete a folder there to forget a picture.

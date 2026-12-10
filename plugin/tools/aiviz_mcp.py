@@ -376,7 +376,7 @@ def answer(message: dict):
         return {
             "protocolVersion": message.get("params", {}).get("protocolVersion", "2024-11-05"),
             "capabilities": {"tools": {}},
-            "serverInfo": {"name": "aiviz", "version": "0.3.1"},
+            "serverInfo": {"name": "aiviz", "version": "0.3.2"},
             "instructions": INSTRUCTIONS,
         }
     if method == "tools/list":

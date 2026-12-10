@@ -218,7 +218,7 @@ function showResult(shown, label) {
     const most = Math.max(...shown.bars.map(b => +b.value || 0)) || 1;
     return cap + shown.bars.map(b => `<div class="bar"><span>${esc(b.label)}</span><span><div class="${b.tone === 'after' ? 'after' : ''}" style="width:${Math.round(100 * (+b.value || 0) / most)}%"></div></span><span>${esc(b.value)} ${esc(shown.unit || '')}</span></div>`).join('');
   }
-  if (shown.type === 'pictures') return cap + '<div class="pics">' + ['before', 'after'].filter(side => shown[side]).map(side => `<figure><img src="/kept/${encodeURIComponent(S.stage)}/${esc(shown[side].split('/').pop())}?key=${encodeURIComponent(KEY)}" alt="${side}"><figcaption>${side}</figcaption></figure>`).join('') + '</div>';
+  if (shown.type === 'pictures') return cap + '<div class="pics">' + ['before', 'after'].filter(side => shown[side]).map(side => `<figure><img data-kept="/kept/${encodeURIComponent(S.stage)}/${esc(shown[side].split('/').pop())}" alt="${side}"><figcaption>${side}</figcaption></figure>`).join('') + '</div>';
   if (shown.type === 'table') {
     const cell = c => c && typeof c === 'object' ? `<s>${esc(c.before)}</s>${esc(c.after)}` : esc(c);
     return cap + `<table><tr>${shown.columns.map(c => `<th>${esc(c)}</th>`).join('')}</tr>${shown.rows.map(r => `<tr>${r.map(c => `<td>${cell(c)}</td>`).join('')}</tr>`).join('')}</table>`;
@@ -259,7 +259,7 @@ function drawPanel(view, F) {
 }
 
 function drawAsks() {
-  const html = S.cursor != null ? '' : S.asks.map(a => `<div class="ask"><b>${esc(a.question)}</b>${a.answered ? `<div class="cap">You chose ${esc(a.answered)}.</div>` : `<div class="opts">${a.options.map(o => `<button class="opt" data-ask="${esc(a.id)}" data-choice="${esc(o.label)}"><b>${esc(o.label)}</b>${o.label === a.recommend ? ' <small style="display:inline">recommended</small>' : ''}<small>${esc(o.why)}</small>${o.picture ? `<img src="/kept/${encodeURIComponent(S.stage)}/${esc(o.picture.split('/').pop())}?key=${encodeURIComponent(KEY)}" alt="">` : ''}</button>`).join('')}</div>${a.leaning ? `<div class="cap">The agent goes ahead with ${esc(a.recommend)} meanwhile.</div>` : ''}`}</div>`).join('');
+  const html = S.cursor != null ? '' : S.asks.map(a => `<div class="ask"><b>${esc(a.question)}</b>${a.answered ? `<div class="cap">You chose ${esc(a.answered)}.</div>` : `<div class="opts">${a.options.map(o => `<button class="opt" data-ask="${esc(a.id)}" data-choice="${esc(o.label)}"><b>${esc(o.label)}</b>${o.label === a.recommend ? ' <small style="display:inline">recommended</small>' : ''}<small>${esc(o.why)}</small>${o.picture ? `<img data-kept="/kept/${encodeURIComponent(S.stage)}/${esc(o.picture.split('/').pop())}" alt="">` : ''}</button>`).join('')}</div>${a.leaning ? `<div class="cap">The agent goes ahead with ${esc(a.recommend)} meanwhile.</div>` : ''}`}</div>`).join('');
   if (S.drawn.asks !== html) $('asks').innerHTML = S.drawn.asks = html;
 }
 
@@ -274,12 +274,12 @@ function render() {
   $('live').className = S.cursor == null ? 'on' : '';
   $('play').textContent = S.timer ? 'Stop' : 'Play';
   $('moment').textContent = n ? `${new Date(F.now).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})} · ${n} of ${S.events.length}` : '';
-  if (!view) {
+  if (!view || S.locked) {
     $('title').textContent = S.stage || 'aiviz';
     $('top').innerHTML = $('fit').innerHTML = $('panel').innerHTML = $('asks').innerHTML = '';
     $('map').style.height = '0';
     S.drawn = {};
-    $('off').innerHTML = `<div class="empty">${S.locked ? 'This address has no key, or an old one. Open the address the session gave when it started (it ends in ?key=…), or run aiviz_page.py to print it.' : S.stage ? 'No map yet. It appears when the agent draws one.' : 'No session has drawn a map yet.'}</div>`;
+    $('off').innerHTML = `<div class="empty">${S.locked ? 'This address has no key, or one from before the page was last started, or another program answers on this port. Open the address the session gave when it started, or run aiviz_page.py to print it.' : S.stage ? 'No map yet. It appears when the agent draws one.' : 'No session has drawn a map yet.'}</div>`;
     return;
   }
   const inner = S.inside && main?.parts.find(p => p.id === S.inside);
@@ -292,20 +292,45 @@ function render() {
   drawAsks();
   drawMap(view, F, S.cursor == null ? Date.now() : F.now);
   drawPanel(view, F);
+  drawPictures();
 }
 
-const KEY = new URLSearchParams(location.search).get('key') || '';
+// The address is #key=<key>&stage=<name>: after the #, so no server is sent it.
+const named = what => new URLSearchParams(location.hash.slice(1)).get(what) || '';
+const text = new TextEncoder(), signers = {};
+// Whether the server on this port knows the key: true, false, or null when nothing answers.
+// Another program may hold the port when no session serves the page: the key is sent only
+// after this, never to it.
+async function proven() {
+  const key = named('key');
+  if (!key || !crypto.subtle) return false;
+  signers[key] ??= await crypto.subtle.importKey('raw', text.encode(key), {name: 'HMAC', hash: 'SHA-256'}, false, ['sign']);
+  const nonce = crypto.randomUUID();
+  const due = [...new Uint8Array(await crypto.subtle.sign('HMAC', signers[key], text.encode(nonce)))].map(b => b.toString(16).padStart(2, '0')).join('');
+  try {
+    const answer = await fetch('/api/proof?nonce=' + nonce);
+    return answer.ok && (await answer.json()).proof === due;
+  } catch (fault) { return null; }
+}
 async function get(path) {
-  const answer = await fetch(path, {headers: {'X-Aiviz-Key': KEY}});
-  S.locked = answer.status === 403;
+  const answer = await fetch(path, {headers: {'X-Aiviz-Key': named('key')}});
   if (!answer.ok) throw new Error(path);
   return answer.json();
+}
+// Pictures are fetched with the key in a header, like the rest, not in their address.
+const pictures = {};
+function drawPictures() {
+  for (const image of document.querySelectorAll('img[data-kept]:not([src])')) {
+    const path = image.dataset.kept;
+    pictures[path] ??= fetch(path, {headers: {'X-Aiviz-Key': named('key')}}).then(answer => answer.ok ? answer.blob() : Promise.reject()).then(blob => URL.createObjectURL(blob));
+    pictures[path].then(url => { image.src = url; }, () => { delete pictures[path]; });
+  }
 }
 function choose(stage) {
   if (stage === S.stage) return;
   Object.assign(S, {stage, events: [], next: 0, cursor: null, mode: 'now', inside: '', sel: null, asks: [], drawn: {}});
   S.open.clear();
-  if (location.hash.slice(1) !== encodeURIComponent(stage)) history.replaceState(null, '', '#' + encodeURIComponent(stage));
+  if (named('stage') !== (stage || '')) history.replaceState(null, '', '#' + new URLSearchParams({key: named('key'), ...(stage ? {stage} : {})}));
   render();
   tick();
 }
@@ -314,9 +339,11 @@ async function tick() {
   if (busy) return;
   busy = true;
   try {
+    const known = await proven();
+    S.locked = known === false;
+    if (!known) throw new Error('no server to give the key to');
     S.stages = await get('/api/stages');
-    const wanted = decodeURIComponent(location.hash.slice(1));
-    if (!S.stage) choose(wanted || S.stages[0]?.name || null);
+    if (!S.stage) choose(named('stage') || S.stages[0]?.name || null);
     const stage = S.stage;
     if (stage) {
       const read = await get(`/api/${encodeURIComponent(stage)}/journal?from=${S.next}`), asks = await get(`/api/${encodeURIComponent(stage)}/asks`);
@@ -341,7 +368,7 @@ document.addEventListener('click', async event => {
   else if (at = hit('id')) S.sel = S.sel === at.dataset.id ? null : at.dataset.id;
   else if (at = hit('file')) S.open.has(at.dataset.file) ? S.open.delete(at.dataset.file) : S.open.add(at.dataset.file);
   else if (at = hit('ask')) {
-    await fetch(`/api/${encodeURIComponent(S.stage)}/answer`, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Aiviz-Key': KEY}, body: JSON.stringify({id: at.dataset.ask, choice: at.dataset.choice})});
+    if (await proven()) await fetch(`/api/${encodeURIComponent(S.stage)}/answer`, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Aiviz-Key': named('key')}, body: JSON.stringify({id: at.dataset.ask, choice: at.dataset.choice})});
     return tick();
   } else return;
   render();
@@ -355,7 +382,7 @@ $('play').addEventListener('click', () => {
   S.timer = setInterval(() => { if (++S.cursor >= S.events.length) { S.cursor = null; stop(); } render(); }, 700);
   render();
 });
-window.addEventListener('hashchange', () => choose(decodeURIComponent(location.hash.slice(1))));
+window.addEventListener('hashchange', () => { if (named('stage')) choose(named('stage')); tick(); });
 window.addEventListener('resize', render);
 setInterval(tick, 1000);
 tick();

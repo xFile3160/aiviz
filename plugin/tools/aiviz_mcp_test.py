@@ -3,6 +3,7 @@
 
 import io
 import json
+import os
 import pathlib
 import socket
 import sys
@@ -199,7 +200,7 @@ class HookTest(Stage):
             started = json.loads(self.hook("started"))
         self.assertIn("without being asked", started["hookSpecificOutput"]["additionalContext"])
         # The person gets the page's address with its key; the folder that holds code is theirs only.
-        self.assertIn(f"http://127.0.0.1:{port}/?key={aiviz_stage.key(self.live)}#s", started["systemMessage"])
+        self.assertIn(f"http://127.0.0.1:{port}/#key={aiviz_stage.key(self.live)}&stage=s", started["systemMessage"])
         self.assertEqual(self.live.stat().st_mode & 0o777, 0o700)
         self.assertEqual((self.live / ".key").stat().st_mode & 0o777, 0o600)
 
@@ -313,12 +314,11 @@ class PageTest(Stage):
         self.assertEqual([event["kind"] for event in first["events"]], ["picture"])
         self.assertEqual(json.loads(self.get(f"/api/s/journal?from={first['next']}")[1]), {"next": first["next"], "events": []})
         self.assertEqual(self.get("/kept/s/1.png"), (200, PNG))
-        # Without the key nothing is read: only the page itself, which holds nothing. A picture takes it in its address.
+        # Without the key nothing is read: only the page itself, which holds nothing. The key is never part of an address.
         nobody = {"X-Aiviz-Key": "guess"}
-        for kept in ("/api/stages", "/api/s/journal?from=0", "/api/s/asks", "/kept/s/1.png"):
+        for kept in ("/api/stages", "/api/s/journal?from=0", "/api/s/asks", "/kept/s/1.png", f"/kept/s/1.png?key={aiviz_stage.key(self.live)}"):
             self.assertEqual(self.get(kept, **nobody)[0], 403, kept)
         self.assertEqual(self.get("/", **nobody)[0], 200)
-        self.assertEqual(self.get(f"/kept/s/1.png?key={aiviz_stage.key(self.live)}", **{"X-Aiviz-Key": ""}), (200, PNG))
         for missing in ("/api/zz/journal", "/api/../journal", "/kept/s/..%2Fview.json", "/kept/s/2.png", "/nothing"):
             self.assertEqual(self.get(missing)[0], 404, missing)
 
@@ -339,6 +339,23 @@ class PageTest(Stage):
         self.assertEqual(self.get("/api/s/answer", "POST", answer, **json_body, Origin=self.at)[0], 200)
         self.assertEqual(json.loads(self.get("/api/s/asks")[1])[0]["answered"], "Split")
         self.assertIn('Split it?\\": Split.', self.said("stop"))
+
+    def test_a_key_lasts_as_long_as_the_page_is_served(self):
+        first = aiviz_stage.key(self.live)
+        # A session that takes over at once keeps the key, so the open page goes on.
+        again = aiviz_page.serve(self.live, 0)
+        self.addCleanup(again.server_close)
+        self.assertEqual(aiviz_stage.key(self.live), first)
+        # A server that starts after the page has been down has a new one: the old key
+        # may have reached a program that held the port meanwhile.
+        long_ago = time.time() - 60
+        for name in (".serving", ".key"):
+            os.utime(self.live / name, (long_ago, long_ago))
+        later = aiviz_page.serve(self.live, 0)
+        self.addCleanup(later.server_close)
+        self.assertNotEqual(aiviz_stage.key(self.live), first)
+        self.assertEqual(self.get("/api/stages", **{"X-Aiviz-Key": first})[0], 403)
+        self.assertEqual(self.get("/api/stages")[0], 200)
 
     def test_one_session_serves_and_the_others_stand_by(self):
         port = self.server.server_address[1]

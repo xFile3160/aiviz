@@ -8,9 +8,11 @@ The agent's server (aiviz_mcp.py) serves it too, for as long as a session
 runs. It listens on this machine only, 127.0.0.1, on AIVIZ_PORT or 8377;
 with several sessions open, one of them serves and the others stand by.
 
-The page's address carries a key (aiviz_stage.key), which the page sends
-with every request: another user of the machine, who can reach the port,
-reads nothing without it.
+The page's address carries a key after the #, where no server is sent it.
+The page sends it with its requests, and only to a server that has shown it
+knows it: another user of the machine, who can reach the port or take it
+when it is free, reads nothing and is given nothing. A key lasts as long as
+the page is served, and no longer.
 
   /                         the page (page/index.html)
   /api/proof?nonce=         shows that this server knows the key, without
@@ -21,6 +23,8 @@ reads nothing without it.
   /api/<stage>/asks         the choices waiting for the person
   /api/<stage>/answer       POST {"id", "choice"}: the person's answer
   /kept/<stage>/<file>      a picture a result shows
+
+All but the first two ask for the key, in the X-Aiviz-Key header.
 """
 
 import hashlib
@@ -46,9 +50,32 @@ PAGE = pathlib.Path(__file__).parent.parent / "page" / "index.html"
 NAMED = re.compile(r"[\w][\w.~-]*")
 
 
+BEAT = 3  # seconds between the signs of life of a server that serves the page
+GONE = 10  # seconds without one after which that server is gone, and its key with it
+
+
 def address(live: pathlib.Path, name: str = "", port=None) -> str:
-    """Where the person opens the page: the key, then the stage to show."""
-    return f"http://127.0.0.1:{port or PORT}/?key={aiviz_stage.key(live)}" + (f"#{urllib.parse.quote(name)}" if name else "")
+    """Where the person opens the page: the key, then the stage to show,
+    both after the #, which a browser keeps to itself."""
+    at = f"http://127.0.0.1:{PORT if port is None else port}/#key={aiviz_stage.key(live)}"
+    return at + (f"&stage={urllib.parse.quote(name)}" if name else "")
+
+
+def lasting(live: pathlib.Path) -> str:
+    """The key for a server that starts, or is about to. It is the one in
+    use when a server of this folder was alive a moment ago (another session
+    takes over) or the key was just made (a session announced it); otherwise
+    a new one. A key that outlived its server could have been handed, by an
+    address kept or opened late, to a program that took the port meanwhile."""
+    now = time.time()
+
+    def young(file: pathlib.Path) -> bool:
+        try:
+            return now - file.stat().st_mtime < GONE
+        except OSError:
+            return False
+
+    return aiviz_stage.key(live) if young(live / ".serving") or young(live / ".key") else aiviz_stage.renew(live)
 
 
 def proof(live: pathlib.Path, nonce: str) -> str:
@@ -62,7 +89,7 @@ def holder(live: pathlib.Path, port=None) -> str:
     nonce = secrets.token_hex(8)
     direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
-        with direct.open(f"http://127.0.0.1:{port or PORT}/api/proof?nonce={nonce}", timeout=2) as answer:
+        with direct.open(f"http://127.0.0.1:{PORT if port is None else port}/api/proof?nonce={nonce}", timeout=2) as answer:
             shown = json.loads(answer.read())
     except urllib.error.HTTPError:
         return "other"
@@ -143,9 +170,8 @@ def handler(live: pathlib.Path, hosts: set):
             origin = self.headers.get("Origin")
             return self.headers.get("Host") in hosts and (origin is None or origin.split("//")[-1] in hosts)
 
-        def keyed(self, query: dict) -> bool:
-            given = self.headers.get("X-Aiviz-Key") or query.get("key", [""])[0]
-            return hmac.compare_digest(given.encode(), aiviz_stage.key(live).encode())
+        def keyed(self) -> bool:
+            return hmac.compare_digest((self.headers.get("X-Aiviz-Key") or "").encode(), aiviz_stage.key(live).encode())
 
         def do_GET(self):
             url = urllib.parse.urlparse(self.path)
@@ -157,7 +183,7 @@ def handler(live: pathlib.Path, hosts: set):
                 return self.send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
             if parts == ["api", "proof"]:
                 return self.send(200, json.dumps({"proof": proof(live, query.get("nonce", [""])[0][:64])}).encode())
-            if not self.keyed(query):
+            if not self.keyed():
                 return self.send(403)
             if parts == ["api", "stages"]:
                 return self.send(200, json.dumps(stages(live)).encode())
@@ -175,7 +201,7 @@ def handler(live: pathlib.Path, hosts: set):
         def do_POST(self):
             parts = [part for part in self.path.split("/") if part]
             stage = self.stage(parts[1]) if len(parts) == 3 and parts[0] == "api" and parts[2] == "answer" else None
-            if not self.ours() or not self.keyed({}) or not stage or self.headers.get("Content-Type") != "application/json":
+            if not self.ours() or not self.keyed() or not stage or self.headers.get("Content-Type") != "application/json":
                 return self.send(403)
             try:
                 given = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 4096)))
@@ -186,11 +212,24 @@ def handler(live: pathlib.Path, hosts: set):
     return Handler
 
 
-def serve(live: pathlib.Path, port: int = PORT) -> http.server.ThreadingHTTPServer:
+class Server(http.server.ThreadingHTTPServer):
+    """Leaves a sign of life in the live folder for as long as it serves."""
+
+    def service_actions(self):
+        super().service_actions()
+        if time.monotonic() - self.beat >= BEAT:
+            self.beat = time.monotonic()
+            self.alive.touch()
+
+
+def serve(live: pathlib.Path, port: int = PORT) -> Server:
     """A server for the page on this machine only; OSError when the port is taken."""
     hosts = set()
     aiviz_stage.private(live)
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", port), handler(live, hosts))
+    server = Server(("127.0.0.1", port), handler(live, hosts))
+    lasting(live)
+    server.alive, server.beat = live / ".serving", time.monotonic()
+    server.alive.touch()
     hosts.update(f"{name}:{server.server_address[1]}" for name in ("127.0.0.1", "localhost"))
     return server
 

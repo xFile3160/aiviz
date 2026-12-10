@@ -10,7 +10,7 @@ follows the light or dark setting of your system.
 
 - **The list on the left**: every picture kept on this machine, the most
   recently changed first. One is named after the folder its session works
-  in. The address `http://127.0.0.1:8377/?key=<key>#<name>` opens one
+  in. The address `http://127.0.0.1:8377/#key=<key>&stage=<name>` opens one
   directly.
 - **The map.** Parts are laid out in columns by what feeds what, and scaled
   to fit the width.
@@ -67,9 +67,9 @@ The page asks its server for news every second.
 | `POST /api/<name>/answer` | `{"id", "choice"}`: your answer to a choice. |
 | `GET /kept/<name>/<file>` | A picture a result or an option shows. |
 
-Every request but the first two must carry the key: in the `X-Aiviz-Key`
-header, as the page sends it, or as `?key=` in the address, as the pictures
-do. Without it the answer is 403.
+Every request but the first two must carry the key in the `X-Aiviz-Key`
+header. Without it the answer is 403. The key is never part of a request's
+address.
 
 The one request that changes anything is the answer to a choice, and it can
 only do that: the choice must be one that is waiting, and the answer one of
@@ -79,10 +79,20 @@ its options.
 
 You, on this machine.
 
-- **The key.** A random key is made once for the folder of pictures and kept
-  in it (`~/.aiviz/live/.key`, readable by your user only). The page's
-  address carries it and the page sends it with every request. Another user
-  of the machine can reach the port, and reads nothing without the key.
+- **The key.** A random key is kept in the folder of pictures
+  (`~/.aiviz/live/.key`, readable by your user only). Another user of the
+  machine can reach the port, and reads nothing without the key.
+- **Where the key travels.** It is in the page's address after the `#`,
+  the part of an address a browser keeps to itself, so opening the address
+  sends the key to nobody. Before each round of requests the page asks the
+  server to prove it knows the key, with a question that does not reveal
+  it, and sends the key only after a right answer. A program that sits on
+  the port while no session serves the page is given nothing by a page
+  left open.
+- **How long the key lasts.** As long as the page is served. A session that
+  takes over from one that ended keeps it, so an open page goes on. Once
+  the page has been down for ten seconds, the next server starts with a new
+  key: an address kept from before opens nothing, on any server.
 - **The folder.** `~/.aiviz/live/` is opened to your user only, since the
   journals in it hold code.
 - **This machine only.** The server binds to `127.0.0.1`. It also refuses a
@@ -94,8 +104,8 @@ You, on this machine.
 - **Another program on the port.** A session that finds the port taken does
   not assume the page is there. It asks whoever holds the port to prove it
   knows the key, with a question that does not reveal the key. If the proof
-  fails, the session gives you no address and tells you to set `AIVIZ_PORT`
-  instead of sending you, and the key, to a stranger.
+  fails, the session gives you no address and tells you to set
+  `AIVIZ_PORT`, instead of sending you to a stranger.
 - **Names.** Names in addresses are checked against a plain pattern
   (letters, digits, `.`, `-`, `~`, `_`), so a request cannot reach outside
   the folder of pictures.

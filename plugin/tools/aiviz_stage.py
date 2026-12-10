@@ -12,8 +12,9 @@ is AIVIZ_NAME, or the name of the folder the session works in.
   answers/<id>.json     the person's answer to it
   kept/                 the pictures that results and options show, as they were
 
-The live folder is readable by its owner only, and holds .key: the key the
-page's address carries, made once.
+The live folder is readable by its owner only. It holds .key, the key the
+page's address carries, which lasts as long as the page is served, and
+.serving, touched every few seconds by the server that serves it.
 
 The journal's lines, each with its time "t" and the map it is about
 ("inside": "" for the session's map, or the id of the part whose own map it
@@ -51,19 +52,21 @@ def private(live: pathlib.Path) -> None:
 
 
 def key(live: pathlib.Path) -> str:
-    """The key the page asks for: made once for a live folder and kept in it."""
-    file = live / ".key"
-    if not file.exists():
-        private(live)
-        beside = live / f".key.{os.getpid()}"
-        with os.fdopen(os.open(beside, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as made:
-            made.write(secrets.token_urlsafe(16))
-        try:
-            os.link(beside, file)  # whole, and only if no other session made one meanwhile
-        except FileExistsError:
-            pass
-        beside.unlink()
-    return file.read_text().strip()
+    """The key the page asks for, kept in the live folder."""
+    try:
+        return (live / ".key").read_text().strip()
+    except OSError:
+        return renew(live)
+
+
+def renew(live: pathlib.Path) -> str:
+    """Puts a new key in place of the one before, and returns it."""
+    private(live)
+    beside = live / f".key.{os.getpid()}"
+    with os.fdopen(os.open(beside, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as made:
+        made.write(secrets.token_urlsafe(16))
+    beside.replace(live / ".key")
+    return key(live)
 
 
 def write(path: pathlib.Path, value) -> None:

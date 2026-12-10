@@ -174,7 +174,10 @@ def main(argv: list[str]) -> int:
         aiviz_stage.private(LIVE)
         stage.mkdir(parents=True, exist_ok=True)
         # The key goes only to the page's own server: not to another program that holds its port.
-        taken = aiviz_page.holder(LIVE) == "other"
+        held = aiviz_page.holder(LIVE)
+        taken = held == "other"
+        if held == "free":
+            aiviz_page.lasting(LIVE)  # this session's server is about to serve it
         says(
             "SessionStart",
             message=(
