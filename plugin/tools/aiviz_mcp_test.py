@@ -680,7 +680,13 @@ class PageTest(Stage):
             except OSError:
                 pass
 
-        self.addCleanup(other.shutdown, socket.SHUT_RDWR)
+        def shut():  # macOS refuses to shut a socket that only listens; there closing it is enough
+            try:
+                other.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+        self.addCleanup(shut)
         threading.Thread(target=answers, daemon=True).start()
         before = aiviz_stage.key(self.live)
         with self.assertRaises(OSError):
