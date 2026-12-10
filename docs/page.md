@@ -50,8 +50,9 @@ The page asks its server for news every second.
 `plugin/tools/aiviz_page.py` serves the page with Python's standard library.
 
 - The agent's server starts it and keeps it for as long as a session runs.
-  With several sessions open, one serves and the others stand by, taking
-  over when it ends.
+  With several sessions open, on Linux each of them serves on the same
+  port, which the system lets only one user's processes share; elsewhere
+  one serves and the others stand by, taking over when it ends.
 - With no session open, `python3 plugin/tools/aiviz_page.py` serves it until
   stopped. It prints the page's address, also when a session is already
   serving it.
@@ -88,11 +89,14 @@ You, on this machine.
   server to prove it knows the key, with a question that does not reveal
   it, and sends the key only after a right answer. A program that sits on
   the port while no session serves the page is given nothing by a page
-  left open.
-- **How long the key lasts.** As long as the page is served. A session that
-  takes over from one that ended keeps it, so an open page goes on. Once
-  the page has been down for ten seconds, the next server starts with a new
-  key: an address kept from before opens nothing, on any server.
+  left open. Pictures are fetched the same way, after the same proof.
+- **How long the key lasts.** For as long as the port is held without a
+  break, and no longer. A server that finds the port free starts with a new
+  key, so a key that an address kept from before, or a page left open,
+  could have handed to a program on the port meanwhile opens nothing. On
+  Linux a session that starts while another serves joins it on the port and
+  the key goes on until the last session ends. Elsewhere the session that
+  takes over has a new key, and an open page asks for the new address.
 - **The folder.** `~/.aiviz/live/` is opened to your user only, since the
   journals in it hold code.
 - **This machine only.** The server binds to `127.0.0.1`. It also refuses a

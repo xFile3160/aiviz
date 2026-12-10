@@ -3,7 +3,6 @@
 
 import io
 import json
-import os
 import pathlib
 import socket
 import sys
@@ -196,11 +195,20 @@ class HookTest(Stage):
         with socket.socket() as free:
             free.bind(("127.0.0.1", 0))
             port = free.getsockname()[1]
-        with mock.patch.object(aiviz_page, "PORT", port):
+        # With no page yet, no address is given: its key is made by the server that takes the port.
+        with mock.patch.object(aiviz_page, "PORT", port), mock.patch.object(aiviz_page, "PATIENCE", 0.3):
             started = json.loads(self.hook("started"))
-        self.assertIn("without being asked", started["hookSpecificOutput"]["additionalContext"])
-        # The person gets the page's address with its key; the folder that holds code is theirs only.
+            self.assertIn("without being asked", started["hookSpecificOutput"]["additionalContext"])
+            self.assertIn("not up yet", started["systemMessage"])
+            self.assertNotIn("key=", started["systemMessage"])
+            # With the session's server up, the person gets the page's address with its key.
+            server = aiviz_page.serve(self.live, port)
+            self.addCleanup(server.server_close)
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            self.addCleanup(server.shutdown)
+            started = json.loads(self.hook("started"))
         self.assertIn(f"http://127.0.0.1:{port}/#key={aiviz_stage.key(self.live)}&stage=s", started["systemMessage"])
+        # The folder that holds code is the person's only.
         self.assertEqual(self.live.stat().st_mode & 0o777, 0o700)
         self.assertEqual((self.live / ".key").stat().st_mode & 0o777, 0o600)
 
@@ -340,39 +348,42 @@ class PageTest(Stage):
         self.assertEqual(json.loads(self.get("/api/s/asks")[1])[0]["answered"], "Split")
         self.assertIn('Split it?\\": Split.', self.said("stop"))
 
-    def test_a_key_lasts_as_long_as_the_page_is_served(self):
-        first = aiviz_stage.key(self.live)
-        # A session that takes over at once keeps the key, so the open page goes on.
-        again = aiviz_page.serve(self.live, 0)
-        self.addCleanup(again.server_close)
-        self.assertEqual(aiviz_stage.key(self.live), first)
-        # A server that starts after the page has been down has a new one: the old key
-        # may have reached a program that held the port meanwhile.
-        long_ago = time.time() - 60
-        for name in (".serving", ".key"):
-            os.utime(self.live / name, (long_ago, long_ago))
-        later = aiviz_page.serve(self.live, 0)
-        self.addCleanup(later.server_close)
+    def test_a_key_is_good_while_the_port_is_held_without_a_break(self):
+        port, first = self.server.server_address[1], aiviz_stage.key(self.live)
+        if aiviz_page.SHARED:
+            # A session that starts while another serves joins it on the port, and the key goes on.
+            joined = aiviz_page.serve(self.live, port)
+            joined.server_close()
+            self.assertEqual(aiviz_stage.key(self.live), first)
+        else:
+            with self.assertRaises(OSError):
+                aiviz_page.serve(self.live, port)
+        # Once the port has been let go, the key is spent: the next server has a new one.
+        self.server.shutdown()
+        self.server.server_close()
+        self.assertEqual(aiviz_page.holder(self.live, port), "free")
+        self.server = aiviz_page.serve(self.live, port)
+        self.addCleanup(self.server.server_close)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.assertNotEqual(aiviz_stage.key(self.live), first)
         self.assertEqual(self.get("/api/stages", **{"X-Aiviz-Key": first})[0], 403)
         self.assertEqual(self.get("/api/stages")[0], 200)
 
-    def test_one_session_serves_and_the_others_stand_by(self):
+    def test_a_port_held_by_another_program_is_left_alone(self):
         port = self.server.server_address[1]
-        with self.assertRaises(OSError):
-            aiviz_page.serve(self.live, port)
-        # A session tells the page's own server from another program on its port, without sending the key.
-        self.assertEqual(aiviz_page.holder(self.live, port), "ours")
+        # Told from the page's own server without the key being sent: by another folder's key here.
         elsewhere = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.assertEqual(aiviz_page.holder(self.live, port), "ours")
         self.assertEqual(aiviz_page.holder(elsewhere, port), "other")
+        before = aiviz_stage.key(elsewhere)
+        with self.assertRaises(OSError):
+            aiviz_page.serve(elsewhere, port)
+        self.assertEqual(aiviz_stage.key(elsewhere), before)
         with mock.patch.object(aiviz_page, "PORT", port), mock.patch.object(aiviz_hook, "LIVE", elsewhere), mock.patch("sys.stdin", io.StringIO('{"cwd": "/w/s"}')), mock.patch("sys.stdout", io.StringIO()) as out:
             aiviz_hook.main(["started"])
         told = json.loads(out.getvalue())["systemMessage"]
         self.assertIn("held by another program", told)
-        self.assertNotIn(aiviz_stage.key(elsewhere), told)
-        self.server.shutdown()
-        self.server.server_close()
-        self.assertEqual(aiviz_page.holder(self.live, port), "free")
+        self.assertNotIn("key=", told)
 
 
 if __name__ == "__main__":

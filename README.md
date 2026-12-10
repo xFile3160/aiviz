@@ -72,9 +72,9 @@ Codex needs two steps by hand; see [docs/codex.md](docs/codex.md).
 
 1. Start a session in your project as usual. Its first line gives the page's
    address: `http://127.0.0.1:8377/#key=<key>&stage=<folder name>`. Open
-   it. The key lasts as long as the page is served: while one session or
-   another is open, the address stays good; after a pause, the next session
-   gives a new one.
+   it. The key is good for as long as the page stays served: while a
+   session is open the address stays good, and once none is, the next
+   session gives a new one.
 2. Ask for the work. Before its first change, the agent draws the map. The
    first time it uses the aiviz tools, Claude Code asks for your permission;
    allow them for the project and it will not ask again.

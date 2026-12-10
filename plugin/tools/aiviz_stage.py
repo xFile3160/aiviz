@@ -13,8 +13,8 @@ is AIVIZ_NAME, or the name of the folder the session works in.
   kept/                 the pictures that results and options show, as they were
 
 The live folder is readable by its owner only. It holds .key, the key the
-page's address carries, which lasts as long as the page is served, and
-.serving, touched every few seconds by the server that serves it.
+page's address carries, good for as long as the page's port is held without
+a break.
 
 The journal's lines, each with its time "t" and the map it is about
 ("inside": "" for the session's map, or the id of the part whose own map it

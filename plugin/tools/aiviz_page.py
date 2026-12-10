@@ -5,14 +5,15 @@
                            when no session is open
 
 The agent's server (aiviz_mcp.py) serves it too, for as long as a session
-runs. It listens on this machine only, 127.0.0.1, on AIVIZ_PORT or 8377;
-with several sessions open, one of them serves and the others stand by.
+runs. It listens on this machine only, 127.0.0.1, on AIVIZ_PORT or 8377.
+With several sessions open, on Linux each serves on the same port; elsewhere
+one of them serves and the others stand by.
 
 The page's address carries a key after the #, where no server is sent it.
 The page sends it with its requests, and only to a server that has shown it
 knows it: another user of the machine, who can reach the port or take it
-when it is free, reads nothing and is given nothing. A key lasts as long as
-the page is served, and no longer.
+when it is free, reads nothing and is given nothing. A key is good for as
+long as the port is held without a break, and no longer.
 
   /                         the page (page/index.html)
   /api/proof?nonce=         shows that this server knows the key, without
@@ -36,6 +37,7 @@ import os
 import pathlib
 import re
 import secrets
+import socket
 import sys
 import time
 import urllib.error
@@ -50,8 +52,8 @@ PAGE = pathlib.Path(__file__).parent.parent / "page" / "index.html"
 NAMED = re.compile(r"[\w][\w.~-]*")
 
 
-BEAT = 3  # seconds between the signs of life of a server that serves the page
-GONE = 10  # seconds without one after which that server is gone, and its key with it
+SHARED = sys.platform == "linux"  # there a port is shared only among one user's processes
+PATIENCE = 3.0  # seconds a starting session's server is given to take the port
 
 
 def address(live: pathlib.Path, name: str = "", port=None) -> str:
@@ -59,23 +61,6 @@ def address(live: pathlib.Path, name: str = "", port=None) -> str:
     both after the #, which a browser keeps to itself."""
     at = f"http://127.0.0.1:{PORT if port is None else port}/#key={aiviz_stage.key(live)}"
     return at + (f"&stage={urllib.parse.quote(name)}" if name else "")
-
-
-def lasting(live: pathlib.Path) -> str:
-    """The key for a server that starts, or is about to. It is the one in
-    use when a server of this folder was alive a moment ago (another session
-    takes over) or the key was just made (a session announced it); otherwise
-    a new one. A key that outlived its server could have been handed, by an
-    address kept or opened late, to a program that took the port meanwhile."""
-    now = time.time()
-
-    def young(file: pathlib.Path) -> bool:
-        try:
-            return now - file.stat().st_mtime < GONE
-        except OSError:
-            return False
-
-    return aiviz_stage.key(live) if young(live / ".serving") or young(live / ".key") else aiviz_stage.renew(live)
 
 
 def proof(live: pathlib.Path, nonce: str) -> str:
@@ -213,29 +198,49 @@ def handler(live: pathlib.Path, hosts: set):
 
 
 class Server(http.server.ThreadingHTTPServer):
-    """Leaves a sign of life in the live folder for as long as it serves."""
-
-    def service_actions(self):
-        super().service_actions()
-        if time.monotonic() - self.beat >= BEAT:
-            self.beat = time.monotonic()
-            self.alive.touch()
+    def server_bind(self):
+        if SHARED:
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
+        super().server_bind()
 
 
 def serve(live: pathlib.Path, port: int = PORT) -> Server:
-    """A server for the page on this machine only; OSError when the port is taken."""
+    """A server for the page on this machine only; OSError when the port is
+    not ours to take.
+
+    A key is good for as long as the port is held without a break, and no
+    longer: a key that outlived its server could have been handed, by a
+    page left open or an address opened late, to a program that took the
+    port meanwhile. So a server that finds the port free starts with a new
+    key. Where the system lets only one user's processes share a port, a
+    session joins the session that serves and the key goes on; elsewhere
+    one serves, the others stand by, and the one that takes over has a new
+    key."""
     hosts = set()
     aiviz_stage.private(live)
+    held = holder(live, port) if port else "free"
+    if held == "other":
+        raise OSError(f"port {port} is held by another program")
     server = Server(("127.0.0.1", port), handler(live, hosts))
-    lasting(live)
-    server.alive, server.beat = live / ".serving", time.monotonic()
-    server.alive.touch()
+    if held != "ours":
+        aiviz_stage.renew(live)
     hosts.update(f"{name}:{server.server_address[1]}" for name in ("127.0.0.1", "localhost"))
     return server
 
 
+def settled(live: pathlib.Path, port=None) -> str:
+    """Who holds the page's port once a session that starts has had the
+    time to take it: its address is given with the key its server has."""
+    until = time.monotonic() + PATIENCE
+    while True:
+        held = holder(live, port)
+        if held != "free" or time.monotonic() >= until:
+            return held
+        time.sleep(0.2)
+
+
 def keep(live: pathlib.Path, port: int = PORT) -> None:
-    """Serves the page, or stands by while another session does, for as long as the process runs."""
+    """Serves the page, or stands by while the port is not ours to take, for as long as the process runs."""
     while True:
         try:
             serve(live, port).serve_forever()

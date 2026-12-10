@@ -173,18 +173,15 @@ def main(argv: list[str]) -> int:
     if argv[0] == "started":
         aiviz_stage.private(LIVE)
         stage.mkdir(parents=True, exist_ok=True)
-        # The key goes only to the page's own server: not to another program that holds its port.
-        held = aiviz_page.holder(LIVE)
-        taken = held == "other"
-        if held == "free":
-            aiviz_page.lasting(LIVE)  # this session's server is about to serve it
+        # The address is given with the key of the server that serves the page, and only when one of ours does.
+        held = aiviz_page.settled(LIVE)
         says(
             "SessionStart",
-            message=(
-                f"aiviz: port {aiviz_page.PORT} is held by another program, so this session has no page. Start it with AIVIZ_PORT set to a free port."
-                if taken
-                else f"aiviz: this session's picture is at {aiviz_page.address(LIVE, name)}"
-            ),
+            message={
+                "ours": f"aiviz: this session's picture is at {aiviz_page.address(LIVE, name)}",
+                "other": f"aiviz: port {aiviz_page.PORT} is held by another program, so this session has no page. Start it with AIVIZ_PORT set to a free port.",
+                "free": f"aiviz: the page is not up yet. Once it is, this prints its address: python3 {pathlib.Path(aiviz_page.__file__).resolve()}",
+            }[held],
             additionalContext=f"{aiviz_mcp.INSTRUCTIONS}\nThe map is drawn with the aiviz tools: show, update, ask.",
         )
         return 0

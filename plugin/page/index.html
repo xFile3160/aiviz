@@ -317,10 +317,13 @@ async function get(path) {
   if (!answer.ok) throw new Error(path);
   return answer.json();
 }
-// Pictures are fetched with the key in a header, like the rest, not in their address.
+// Pictures are fetched with the key in a header, like the rest, not in their address, and
+// like the rest only from a server that has just shown it knows the key.
 const pictures = {};
-function drawPictures() {
-  for (const image of document.querySelectorAll('img[data-kept]:not([src])')) {
+async function drawPictures() {
+  const missing = () => [...document.querySelectorAll('img[data-kept]:not([src])')];
+  if (missing().some(image => !pictures[image.dataset.kept]) && !(await proven())) return;
+  for (const image of missing()) {
     const path = image.dataset.kept;
     pictures[path] ??= fetch(path, {headers: {'X-Aiviz-Key': named('key')}}).then(answer => answer.ok ? answer.blob() : Promise.reject()).then(blob => URL.createObjectURL(blob));
     pictures[path].then(url => { image.src = url; }, () => { delete pictures[path]; });
