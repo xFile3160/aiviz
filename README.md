@@ -167,7 +167,20 @@ before and after. Delete a folder there to forget a picture.
 ```bash
 python3 plugin/tools/aiviz_mcp_test.py
 python3 plugin/tools/aiviz_changes_test.py
+python3 plugin/tools/aiviz_model_test.py
 claude plugin validate plugin
+```
+
+`aiviz_model_test.py` checks the hooks against a model of the page over 400
+random sequences of an agent's work; a failing one is printed with its seed
+(`AIVIZ_MODEL_SEED=<n>` replays it). A fix is shown to be one with
+`dev/check_fix.py`: the test must fail on the code before the fix, pass on
+it, and fail on each wrong fix listed in `dev/mutants/`.
+
+```bash
+python3 dev/check_fix.py plugin/tools/aiviz_model_test.py \
+  --name ModelTest.test_the_end_of_a_turn_asks_only_for_parts_the_page_shows \
+  --mutants dev/mutants/end_of_turn_asks_only_for_shown_parts.json
 ```
 
 The tests need Python 3.11 or later.

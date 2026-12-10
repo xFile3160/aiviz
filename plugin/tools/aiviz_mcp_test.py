@@ -400,6 +400,21 @@ class HookTest(Stage):
         self.assertIn("look at: b, a.", self.said("stop"))
         self.assertEqual((second["part"], second["line"][:11]), ("b", "Ran 2 tests"))
 
+    def test_a_test_result_does_not_land_on_a_part_taken_off_the_map(self):
+        self.draws("show", title="t", parts=PARTS)
+        self.hook("changed", **edit("/w/s/lib/parse.py"))
+        # A new map without the part the agent was at: a result is on no part, not on one the page no longer has.
+        self.draws("show", title="Other", parts=[{"id": "c", "label": "Hooks", "files": ["hooks"]}])
+        self.hook("changed", **PASSED)
+        # A part taken off with update is left too; one that stays keeps where the agent is.
+        self.draws("show", title="t", parts=PARTS)
+        self.hook("changed", **edit("/w/s/lib/parse.py"))
+        self.draws("update", id="b", label="Format")
+        self.hook("changed", **PASSED)
+        self.draws("update", id="b", gone=True)
+        self.hook("changed", **PASSED)
+        self.assertEqual([proof["part"] for proof in self.journal("proof")], [None, "b", None])
+
     def test_a_part_that_changed_is_asked_to_show_that_it_works(self):
         self.draws("show", title="t", parts=PARTS)
         self.assertEqual(self.hook("stop"), "")

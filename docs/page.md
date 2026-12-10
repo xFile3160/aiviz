@@ -69,6 +69,8 @@ follows the light or dark setting of your system.
   - *Open its own map*, when an agent drew one inside the part.
 - **Changed, on no part of the map**: files the agent changed that the map
   does not cover yet.
+- **Test results, on no part of the map**: results the agent got before it
+  drew a map, or after the part it was at was taken off.
 - **The bar at the bottom.** *Play* replays the session from its start, the
   slider moves to any moment of it, *Live* comes back to now. Choices are
   shown only when live.

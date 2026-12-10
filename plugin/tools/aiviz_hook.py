@@ -130,6 +130,14 @@ def place(stage: pathlib.Path, agent: dict, path: str, touched: list[str], roots
     return "", []
 
 
+def shown(stage: pathlib.Path, inside: str, part) -> bool:
+    """Whether the page has a part: on the session's map, or on the map inside a part the session's map has.
+    A map drawn inside a part stays on disk when the part is taken off; the page no longer shows it."""
+    def ids(at: str) -> set:
+        return {each["id"] for each in (aiviz_stage.read(aiviz_stage.picture(stage, at)) or {}).get("parts") or []}
+    return part in ids(inside) and (not inside or inside in ids(""))
+
+
 def drew(stage: pathlib.Path, tool: str, given: dict, agent: dict, roots: tuple) -> None:
     """An agent drew: files that were on no part may be on one now, and it says where it is."""
     agent["held"] = False
@@ -166,10 +174,13 @@ def did(tool: str, given: dict, response, root: str) -> list[dict]:
 
 
 def bare(stage: pathlib.Path, who: str) -> list[tuple[str, str]]:
-    """The parts this agent changed that show nothing yet, as (inside, part)."""
+    """The parts this agent changed that show nothing yet and that the page still has, as (inside, part)."""
     events = aiviz_stage.journal(stage)
-    shown = {(event.get("inside") or "", event["part"]) for event in events if event["kind"] == "result"}
-    return [where for where, writes in aiviz_stage.written(events).items() if where[1] and where not in shown and any(by == who and first for _, by, first in writes)]
+    results = {(event.get("inside") or "", event["part"]) for event in events if event["kind"] == "result"}
+    return [
+        where for where, writes in aiviz_stage.written(events).items()
+        if where[1] and where not in results and shown(stage, *where) and any(by == who and first for _, by, first in writes)
+    ]
 
 
 def sweep(live: pathlib.Path) -> None:
@@ -274,6 +285,9 @@ def main(argv: list[str]) -> int:
                         agent["at_inside"], agent["at"] = inside, part
                 else:
                     inside, part, also = agent["at_inside"], agent["at"], []
+                    # The agent may be at a part since drawn away: a result is on no part, not on one the page lacks.
+                    if part is not None and not shown(stage, inside, part):
+                        inside, part = "", None
                 aiviz_stage.record(stage, {**event, "inside": inside, "part": part, "also": also, "who": who, "as": given.get("agent_type") or ""})
         aiviz_stage.write(file, agent)
         told += answers(stage, agent["inside"])

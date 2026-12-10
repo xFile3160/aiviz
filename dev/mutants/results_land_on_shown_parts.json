@@ -1,0 +1,33 @@
+[
+  {
+    "name": "always-no-part",
+    "why": "every test result on no part: never a ghost, but loses real ones",
+    "edits": [{"file": "plugin/tools/aiviz_hook.py",
+               "old": "if part is not None and not shown(stage, inside, part):",
+               "new": "if True:"}]
+  },
+  {
+    "name": "session-map-only",
+    "why": "checks the part's own map, not that the map's part is still shown",
+    "edits": [{"file": "plugin/tools/aiviz_hook.py",
+               "old": "return part in ids(inside) and (not inside or inside in ids(\"\"))",
+               "new": "return part in ids(inside)"}]
+  },
+  {
+    "name": "forget-at-on-draw",
+    "why": "the first fix: clears where the agent is when its part is drawn away",
+    "edits": [{"file": "plugin/tools/aiviz_hook.py",
+               "old": "if part is not None and not shown(stage, inside, part):",
+               "new": "if False:"},
+              {"file": "plugin/tools/aiviz_hook.py",
+               "old": "        agent[\"at_inside\"], agent[\"at\"] = given.get(\"inside\") or \"\", given.get(\"id\")\n    still = []",
+               "new": "        agent[\"at_inside\"], agent[\"at\"] = given.get(\"inside\") or \"\", given.get(\"id\")\n    if not shown(stage, agent[\"at_inside\"], agent[\"at\"]):\n        agent[\"at_inside\"], agent[\"at\"] = \"\", None\n    still = []"}]
+  },
+  {
+    "name": "forget-at-on-show",
+    "why": "clears where the agent is on every show, even when its part stays",
+    "edits": [{"file": "plugin/tools/aiviz_hook.py",
+               "old": "        agent[\"inside\"] = given.get(\"inside\") or \"\"",
+               "new": "        agent[\"inside\"] = given.get(\"inside\") or \"\"\n        agent[\"at_inside\"], agent[\"at\"] = \"\", None"}]
+  }
+]
