@@ -98,6 +98,20 @@ A test, build or lint result:
  "what": "tests", "ok": true, "line": "Ran 5 tests in 0.000s OK"}
 ```
 
+What an agent is about to work on, recorded before each of its calls:
+
+```json
+{"t": "…", "kind": "focus", "inside": "", "part": "tax", "also": [], "who": "main", "as": "",
+ "tool": "Bash", "what": "Bash test_tax.py"}
+```
+
+- `part` is `null` when the call is about no part of the map.
+- It holds until the same agent's next `focus`, or its end:
+
+```json
+{"t": "…", "kind": "idle", "who": "a1b2c3", "as": "Explore"}
+```
+
 A file given to a part after it was written, when the map was widened:
 
 ```json
@@ -105,8 +119,9 @@ A file given to a part after it was written, when the map was widened:
 ```
 
 The page draws any moment of a session by reading the journal up to that
-line: the last `picture` is the map, and each part carries the results,
-writes and test results recorded on it so far. That is all replay is.
+line: the last `picture` is the map, each part carries the results,
+writes and test results recorded on it so far, and each agent's last
+`focus` says where it is at work. That is all replay is.
 
 ## Choices
 

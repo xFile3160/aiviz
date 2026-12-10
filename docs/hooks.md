@@ -10,10 +10,9 @@ and showing what it changed.
 | --- | --- | --- |
 | `SessionStart` | `started` | Gives the agent the instructions, removes what sessions that never drew left a day ago, tells you the page's address with its key, once the session's server serves it (it is given three seconds), or that another program holds the page's port. |
 | `SubagentStart` | `agent` | Tells an agent the session started the parts of the map, and to show its own. |
-| `PreToolUse` on the aiviz tools | `drawing` | Adds the session's id to the call, so that the server draws on this session's picture. |
-| `PreToolUse` on `Edit`, `Write`, `apply_patch` | `before` | Holds a write once when there is no map, or when three changed files are on no part. |
+| `PreToolUse` on every tool | `before` | Records what the agent is about to work on as its focus, so the page lights that part while the call runs. On the aiviz tools, adds the session's id to the call, so that the server draws on this session's picture. On `Edit`, `Write`, `apply_patch`, holds a write once when there is no map, or when three changed files are on no part. |
 | `PostToolUse` on `Edit`, `Write`, `apply_patch`, `Bash` and the aiviz tools | `changed` | Records the change or the test result on its part; tells the agent what is missing; hands it your answers. |
-| `Stop`, `SubagentStop` | `stop` | Sends the agent back once if parts it changed show nothing, or files it changed are on no part. |
+| `Stop`, `SubagentStop` | `stop` | Sends the agent back once if parts it changed show nothing, or files it changed are on no part; when it does end, records it as idle, and the page stops showing it at work. |
 
 ## Where a change lands
 
@@ -44,6 +43,28 @@ A change is read from the agent's own file tools: `Edit` and `Write` in
 Claude Code, `apply_patch` in Codex (one change for each file the patch adds
 or updates; a file it deletes is not recorded). A file changed by a shell
 command is not seen.
+
+## What the agent works on now
+
+Before every call, once there is a map, the hook records the agent's focus:
+the part the call is about to work on, read from the call alone.
+
+- a call that reads, searches or writes a file (`Read`, `Grep`, `Glob`,
+  `Edit`, `Write`, `NotebookEdit`, `apply_patch`): the part of that file,
+  found as a change's part is found by file;
+- a command: the part of the first word of it that names a file or a
+  folder of a part (`pytest tests`, `cat lib/tax.py`); for a command that
+  names none, the part the agent is at;
+- a drawing call: the part it is about (`update`'s `id`, `ask`'s `part`);
+- anything else: no part. The page shows the agent away from the map.
+
+A focus lasts until the agent's next one, or its end (`idle`); calls an
+agent makes together (their focus within half a second of each other) are
+all lit until it moves on. It carries the tool and the name of the file it
+found (`what`: `Read parse.py`, `Bash test_tax.py`), never a command's text,
+which may hold a secret. The hook runs before every call, so it loads only what
+a focus needs: about 35 ms with Python's start, against 60 ms when it loaded
+the page's server too.
 
 ## Where a test result lands
 

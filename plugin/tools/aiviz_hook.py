@@ -10,10 +10,15 @@ Claude Code's, and Codex's, which have the same form.
   aiviz_hook.py agent     when the session starts another agent
                           (SubagentStart): that agent is told the parts of
                           the map and how to show its own
-  aiviz_hook.py before    before a file is written (PreToolUse on Edit,
-                          Write, and Codex's apply_patch): with no map
-                          drawn, or three changed files on no part of it,
-                          the write is held once and the agent is told why
+  aiviz_hook.py before    before every tool (PreToolUse): once there is a
+                          map, the part the call is about to work on is
+                          recorded as the agent's focus, so the page lights
+                          it while the work happens. Before a file is
+                          written (Edit, Write, Codex's apply_patch): with
+                          no map drawn, or three changed files on no part
+                          of it, the write is held once and the agent is
+                          told why. Before a drawing call (the aiviz
+                          tools): the session's id is added to it
   aiviz_hook.py changed   after a tool (PostToolUse on Edit, Write,
                           apply_patch, Bash and the aiviz tools): a file
                           written lands on the part whose files name it and
@@ -25,7 +30,8 @@ Claude Code's, and Codex's, which have the same form.
   aiviz_hook.py stop      when an agent is about to end (Stop,
                           SubagentStop): it is given answers still to be
                           told, or told once which parts it changed show
-                          nothing yet and which files are on no part
+                          nothing yet and which files are on no part; when
+                          it ends, its focus is recorded as gone (idle)
 
 Each agent has its own state, live/<name>/agents/<agent>.json: the part it
 is at, the files it changed that are on no part, the map it drew inside a
@@ -35,7 +41,7 @@ the folder the hook's input names.
   {"hooks": {
      "SessionStart": [{"hooks": [{"type": "command", "command": "python3 <this file> started"}]}],
      "SubagentStart": [{"hooks": [{"type": "command", "command": "python3 <this file> agent"}]}],
-     "PreToolUse": [{"matcher": "Edit|Write|apply_patch", "hooks": [{"type": "command", "command": "python3 <this file> before"}]}],
+     "PreToolUse": [{"hooks": [{"type": "command", "command": "python3 <this file> before"}]}],
      "PostToolUse": [{"matcher": "Edit|Write|apply_patch|Bash|mcp__.*aiviz.*", "hooks": [{"type": "command", "command": "python3 <this file> changed"}]}],
      "Stop": [{"hooks": [{"type": "command", "command": "python3 <this file> stop"}]}],
      "SubagentStop": [{"hooks": [{"type": "command", "command": "python3 <this file> stop"}]}]}}
@@ -45,15 +51,17 @@ import json
 import os
 import pathlib
 import re
+import shlex
 import shutil
 import sys
 import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import aiviz_changes
-import aiviz_mcp
-import aiviz_page
 import aiviz_stage
+
+# The server's and the page's modules are loaded only when a session starts: this hook
+# runs before every tool, and their imports (the HTTP server among them) would double its cost.
 
 LIVE = aiviz_stage.LIVE
 ENOUGH = 3  # changed files on no part that make a map too short to go on with
@@ -155,6 +163,50 @@ def drew(stage: pathlib.Path, tool: str, given: dict, agent: dict, roots: tuple)
     agent["off"] = still
 
 
+WRITERS = ("Edit", "Write", "apply_patch")
+WHAT = 80  # characters of the call a focus keeps: what the page shows the agent doing
+
+
+def words(command: str) -> list[str]:
+    """The words of a shell command that may name a file or a folder: not its options or settings."""
+    try:
+        said = shlex.split(command)
+    except ValueError:
+        said = command.split()
+    return [word for word in said[:200] if word and not word.startswith("-") and "=" not in word and word not in ("&&", "||", "|", ";")]
+
+
+def aimed(stage: pathlib.Path, tool: str, given: dict, agent: dict, roots: tuple) -> tuple[str, list[str], str]:
+    """Where a call is about to work, and what it does, from the call alone:
+    (the map it is on, the parts, a line). The part of a file it reads,
+    searches or writes; of a file its command names, or, for a command that
+    names none, the part the agent is at; the part a drawing call is about.
+    The line is the tool and the name of the file: never a command's text,
+    which may hold a secret."""
+    root = roots[-1]
+    if "aiviz" in tool:
+        inside, part = given.get("inside") or "", given.get("id") or given.get("part")
+        found = [part] if isinstance(part, str) and shown(stage, inside, part) else []
+        return (inside if found else ""), found, " ".join(filter(None, [tool.rsplit("__", 1)[-1], part if isinstance(part, str) else ""]))
+    paths = [given[key] for key in ("file_path", "notebook_path", "path") if isinstance(given.get(key), str) and given[key]]
+    if tool == "apply_patch":
+        paths += [change["path"] for change in aiviz_changes.patched(str(given.get("command", "")), root)]
+    command = given.get("command") if tool != "apply_patch" and isinstance(given.get("command"), str) else ""
+    said = lambda path: " ".join(f"{tool} {os.path.basename(path.rstrip('/'))}".split())[:WHAT]
+    # A file the call names outright, else what it looks for; a command's words only once they name a part.
+    plain = said(paths[0]) if paths else " ".join(f"{tool} {given.get('pattern') or given.get('description') or ''}".split())[:WHAT]
+    # The maps are read once: a command has many words.
+    maps = [(inside, (aiviz_stage.read(aiviz_stage.picture(stage, inside)) or {}).get("parts") or []) for inside in ([agent["inside"]] if agent["inside"] else []) + [""]]
+    for path in paths + (words(command) if command else []):
+        for inside, parts in maps:
+            found = owners(parts, os.path.normpath(os.path.join(root, path)), [], roots)
+            if found and shown(stage, inside, found[0]):
+                return inside, found, said(path)
+    if command and agent["at"] and shown(stage, agent["at_inside"], agent["at"]):
+        return agent["at_inside"], [agent["at"]], tool
+    return "", [], tool if command else plain
+
+
 def did(tool: str, given: dict, response, root: str) -> list[dict]:
     """What a tool call did, as the journal keeps it. Claude Code writes
     files with Edit and Write; Codex with apply_patch, whose patch is its
@@ -200,11 +252,6 @@ def main(argv: list[str]) -> int:
     roots = (aiviz_stage.home(root), root)
     session, tool = str(given.get("session_id") or ""), given.get("tool_name", "")
     own = LIVE / aiviz_stage.name(root, session)
-    if argv[0] == "drawing":
-        # The server is not told which session calls it: the hook adds it to the call.
-        if session:
-            says("PreToolUse", updatedInput={**(given.get("tool_input") or {}), "session": session})
-        return 0
     # An app that does not pass that on leaves the server drawing for the folder: the hooks follow it there.
     drawn = argv[0] == "changed" and "aiviz" in tool and "Drawn." in json.dumps(given.get("tool_response"))
     if drawn and not aiviz_stage.picture(own, (given.get("tool_input") or {}).get("inside") or "").exists():
@@ -218,7 +265,22 @@ def main(argv: list[str]) -> int:
     agent = {"held": False, "off": [], "at": None, "at_inside": "", "nudged": [], "inside": "" if who == "main" else None, **(aiviz_stage.read(file) or {})}
     mapped = (stage / "view.json").exists()
     short = "{} you changed {} on no part of the map: {}. Add the part with the aiviz update tool (a new id, a label, its files), or give the file to the part it belongs to."
+    if argv[0] in ("before", "drawing"):
+        if mapped:
+            # What the agent is about to work on, recorded before it starts: the page lights it now.
+            inside, parts, what = aimed(stage, tool, given.get("tool_input") or {}, agent, roots)
+            aiviz_stage.record(stage, {"kind": "focus", "inside": inside, "part": parts[0] if parts else None, "also": parts[1:], "who": who, "as": given.get("agent_type") or "", "tool": tool, "what": what})
+        if "aiviz" in tool:
+            # The server is not told which session calls it: the hook adds it to the call.
+            if session:
+                says("PreToolUse", updatedInput={**(given.get("tool_input") or {}), "session": session})
+            return 0
+        if tool and tool not in WRITERS:
+            return 0  # only a write is held
     if argv[0] == "started":
+        import aiviz_mcp
+        import aiviz_page
+
         aiviz_stage.private(LIVE)
         sweep(LIVE)
         # The address is given with the key of the server that serves the page, and only when one of ours does.
@@ -242,7 +304,7 @@ def main(argv: list[str]) -> int:
                 additionalContext=f"The person follows this work on a page, by looking. The session that started you drew a map of the thing being worked on, with these parts: {listed}. The files you change land on it by themselves, and so do test results: do not report them. When the part you work on works, call the aiviz update tool with its id and a `result`: {SHOW}. A file you change that is on no part: add the part with update (a new id, a label, its files). A label is a few words, a note one line.",
             )
         return 0
-    if argv[0] == "before":
+    if argv[0] in ("before", "drawing"):
         if agent["held"] or (mapped and len(agent["off"]) < ENOUGH):
             return 0
         agent["held"] = True
@@ -306,6 +368,9 @@ def main(argv: list[str]) -> int:
                 told.append(short.format(f"{len(agent['off'])} files" if len(agent["off"]) > 1 else "A file", "are" if len(agent["off"]) > 1 else "is", ", ".join(agent["off"])))
     if told:
         print(json.dumps({"decision": "block", "reason": " ".join(told)}))
+    elif mapped:
+        # It ends: the page stops showing it at work.
+        aiviz_stage.record(stage, {"kind": "idle", "who": who, "as": given.get("agent_type") or ""})
     return 0
 
 

@@ -31,8 +31,14 @@ follows the light or dark setting of your system.
   - A part with a plan and no change yet is dashed, in the colour of its
     plan, with *to come*, *will change* or *will go* in its corner.
   - When a change lands on it, it becomes solid and says *new*, *changed* or
-    *gone*. For a minute and a half after a change it pulses, and its corner
-    names who is on it: the session, or the agent it started.
+    *gone*.
+  - While an agent works on it, it is outlined and pulses, its corner says
+    what the agent does (`Edit tax.py`, `Bash tests`), and a
+    chip with the agent's name sits on it: dark for the session, light for
+    an agent it started. Calls an agent makes together light all their parts. The chip glides to the next part the agent works
+    on, fades while the agent works on nothing the map has, and goes when
+    the agent ends. A session's journal from before 0.8.6 has no focus: there
+    a part pulses for a minute and a half after a change instead.
   - The line under a part's name is the latest thing shown for it: its
     result, else its last test result, else how many lines changed in how
     many files.
@@ -75,7 +81,10 @@ follows the light or dark setting of your system.
   slider moves to any moment of it, *Live* comes back to now. Choices are
   shown only when live.
 
-The page asks its server for news every second.
+The page follows the journal: it asks for what is new, and the server
+holds the request until a line is written (or 20 seconds pass), so a call an
+agent makes is on the page some 10 to 20 ms after its hook records it. The
+list of sessions and the choices are asked for every second.
 
 ## The server behind it
 
@@ -121,7 +130,7 @@ The page asks its server for news every second.
 | `GET /` | The page. It holds no data. |
 | `GET /api/proof?nonce=<text>` | A proof that this server knows the key, which does not reveal it. |
 | `GET /api/stages` | The pictures that have a journal: name, title, when last changed. |
-| `GET /api/<name>/journal?from=<byte>` | The journal's whole lines from that byte on, and the byte to ask from next. |
+| `GET /api/<name>/journal?from=<byte>&wait=<seconds>` | The journal's whole lines from that byte on, and the byte to ask from next. With `wait` (at most 25), held until there is a new line or the wait ends. A journal shorter than that byte began again: the answer says to read it from 0. |
 | `GET /api/<name>/asks` | The choices waiting, and the answer to each if one was given. |
 | `POST /api/<name>/answer` | `{"id", "choice"}`: your answer to a choice; or `{"id", "says"}`: your own words on it, at most 2000 characters. |
 | `GET /kept/<name>/<file>` | A picture a result or an option shows. |

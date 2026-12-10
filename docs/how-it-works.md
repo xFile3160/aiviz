@@ -44,7 +44,9 @@ flowchart LR
    neighbours, what each feeds, the files each lives in, and its plan for
    each (new, change, remove). If it tries to write a file first, the
    `PreToolUse` hook holds that write once and tells it to draw the map.
-3. **It works.** After each file it writes, the `PostToolUse` hook records
+3. **It works.** Before each call, the `PreToolUse` hook records the part
+   the call is about to work on, and the page lights it, with a chip for
+   the agent, within a few tens of milliseconds. After each file it writes, the `PostToolUse` hook records
    the change on the part whose files name that file, and on the parts that
    name a function the change touches. After each command, a test, build or
    lint result in its output is recorded on the part the agent is at. The

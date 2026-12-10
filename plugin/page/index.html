@@ -51,13 +51,14 @@ h2{font-size:12px;font-weight:600;color:var(--soft);margin:18px 0 6px;text-trans
 .part.planned{border-style:dashed}
 .part.gone .label{text-decoration:line-through}
 .part.sel{outline:2px solid var(--ink);outline-offset:2px}
-.part.active{animation:pulse 1.6s ease-in-out infinite}
+.part.active{animation:focus 1.6s ease-in-out infinite;border-color:color-mix(in srgb,var(--ink) 70%,var(--c))}
+.part.active .tag{color:var(--ink);font-weight:600}
 .part span,.part b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .part .tag{position:absolute;right:9px;top:8px;font-size:11px;color:var(--c)}
 .part .label{font-weight:600}
 .part .note{font-size:12px;color:var(--soft)}
 .part .head{font-family:var(--mono);font-size:12px;margin-top:5px}
-@keyframes pulse{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--c) 55%,transparent)}50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--c) 0%,transparent)}}
+@keyframes focus{0%,100%{box-shadow:0 0 0 1px var(--ink),0 0 0 1px color-mix(in srgb,var(--ink) 40%,transparent)}50%{box-shadow:0 0 0 1px var(--ink),0 0 0 7px color-mix(in srgb,var(--ink) 0%,transparent)}}
 #panel,#off,#asks{max-width:980px}
 .ask{border:1.5px solid var(--ink);border-radius:10px;padding:12px 14px;margin-bottom:14px}
 .ask .opts{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
@@ -75,6 +76,9 @@ h2{font-size:12px;font-weight:600;color:var(--soft);margin:18px 0 6px;text-trans
 .ask .say input{flex:1;min-width:0;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:5px 10px}
 .ask .opts+.cap{margin-top:10px}
 .part.dim{opacity:.35}
+.who{position:absolute;left:0;top:0;z-index:2;font-size:11px;font-weight:600;line-height:18px;padding:0 8px;border-radius:9px;background:var(--card);color:var(--ink);border:1px solid var(--ink);white-space:nowrap;transition:transform .45s cubic-bezier(.3,.7,.2,1),opacity .3s;will-change:transform}
+.who.main{background:var(--ink);color:var(--bg)}
+.who.away{opacity:0;pointer-events:none}
 .case{display:flex;align-items:center;margin:10px 0;flex-wrap:wrap;row-gap:6px}
 .chip{font-family:var(--mono);font-size:13px;border:1px solid var(--line);border-radius:16px;padding:6px 12px;max-width:40%;overflow-wrap:anywhere;background:var(--card);white-space:pre-wrap}
 .chip.bad{border-color:var(--remove);color:var(--remove)}
@@ -86,7 +90,7 @@ h2{font-size:12px;font-weight:600;color:var(--soft);margin:18px 0 6px;text-trans
 .was{font-family:var(--mono);font-size:12px;color:var(--soft);text-decoration:line-through;margin-left:10px;animation:appear .4s 2.4s both}
 @keyframes go{0%{left:0;opacity:0}15%,85%{opacity:1}100%{left:calc(100% - 9px);opacity:0}}
 @keyframes appear{from{opacity:0}to{opacity:1}}
-@media (prefers-reduced-motion: reduce){.pipe i,.part.active{animation:none}.chip.out,.was{animation:none}}
+@media (prefers-reduced-motion: reduce){.pipe i,.part.active{animation:none}.chip.out,.was{animation:none}.who{transition:opacity .3s}}
 .cap{color:var(--soft);font-size:12px;margin:2px 0 8px}
 .bar{display:grid;grid-template-columns:110px minmax(0,1fr) 130px;gap:10px;align-items:center;margin:5px 0}
 .bar div{height:9px;border-radius:5px;background:var(--soft);transition:width .8s}
@@ -121,7 +125,10 @@ pre .add{color:var(--new)}pre .del{color:var(--remove);text-decoration:line-thro
 <script>
 const $ = id => document.getElementById(id);
 const esc = text => String(text ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-const W = 240, H = 92, GX = 70, GY = 20, WARM = 90000;
+// WARM: how long after a write a part shows an agent at it, in a journal from before focus was recorded.
+// STALE: how long a focus counts with nothing after it, for a session cut off without ending.
+// BURST: calls an agent makes together (their focus within this of each other) are all lit, not the last alone.
+const W = 240, H = 92, GX = 70, GY = 20, WARM = 90000, STALE = 600000, BURST = 500;
 // locked: the server does not prove itself with this tab's key; opened: it did before, so the key was good and has ended.
 // drafts: what is being written on each choice, by its id.
 // hover, pin: the option of a choice pointed at, or held by a click; peek: the one of them drawn on the map.
@@ -131,12 +138,19 @@ const key = (inside, part) => (inside || '') + '\u0000' + part;
 
 // The journal up to a moment, as the page shows it.
 function fold(events, n) {
-  const F = {maps: {}, on: {}, off: [], loose: [], now: 0};
+  // focus: what each agent works on now, by who: its calls made together; focused: the journal records focus at all.
+  const F = {maps: {}, on: {}, off: [], loose: [], now: 0, focus: {}, focused: false};
   const slot = where => F.on[where] ??= {result: [], write: [], proof: []};
   for (let i = 0; i < n; i++) {
     const e = events[i];
     F.now = Date.parse(e.t) || F.now;
-    if (e.kind === 'picture') F.maps[e.inside || ''] = e.view;
+    if (e.kind === 'focus') {
+      const was = F.focus[e.who];
+      F.focus[e.who] = was && Date.parse(e.t) - Date.parse(was.at(-1).t) <= BURST ? [...was, e] : [e];
+      F.focused = true;
+    }
+    else if (e.kind === 'idle') delete F.focus[e.who];
+    else if (e.kind === 'picture') F.maps[e.inside || ''] = e.view;
     else if (e.kind === 'placed') {
       [e.part, ...(e.also || [])].forEach(part => slot(key(e.inside, part)).write.push(...F.off.filter(w => w.path === e.path)));
       F.off = F.off.filter(w => w.path !== e.path);
@@ -207,12 +221,17 @@ function drawMap(view, F, now) {
   $('map').style.height = Math.ceil(L.height * scale) + 4 + 'px';
   const by = Object.fromEntries(parts.map(p => [p.id, p])), before = S.mode === 'before';
   const asked = new Set(S.cursor != null ? [] : S.asks.filter(a => !a.answered && (a.inside || '') === S.inside).map(a => a.part));
+  // Who works where now: each agent's last focus, while it has not ended or gone quiet.
+  const groups = before ? [] : Object.values(F.focus).filter(g => now - Date.parse(g.at(-1).t) < STALE), agents = groups.map(g => g.at(-1));
+  const on = {};
+  groups.flat().forEach(e => { if ((e.inside || '') === S.inside && e.part != null) [e.part, ...(e.also || [])].forEach(id => (on[id] ??= []).push(e)); });
   fit.querySelectorAll('.part').forEach(box => {
     const p = by[box.dataset.id], slot = F.on[key(S.inside, p.id)], touched = !!slot?.write.length;
-    const last = slot?.write.at(-1), active = !before && last && now - Date.parse(last.t) < WARM;
+    const written = slot?.write.at(-1), last = F.focused ? on[p.id]?.[0] : written && now - Date.parse(written.t) < WARM ? written : null, active = !before && !!last;
     box.className = 'part' + (p.plan ? ` p-${p.plan}` : '') + (!before && touched && !p.peek ? ' touched' : '') + (p.plan && (before || !touched || p.peek) ? ' planned' : '') + (view.peeking && !p.peek ? ' dim' : '')
       + (!before && p.plan === 'remove' && touched ? ' gone' : '') + (before && p.plan === 'new' ? ' hide' : '') + (S.sel === p.id ? ' sel' : '') + (active ? ' active' : '');
-    const who = active ? (last.as || (last.who === 'main' ? 'session' : 'agent')) + ' on it' : '';
+    // Its chip says who is at work on it; the tag says what, when the journal says.
+    const who = !active ? '' : last.kind === 'focus' && last.what ? (last.what.length > 24 ? last.what.slice(0, 23) + '…' : last.what) : (last.as || (last.who === 'main' ? 'session' : 'agent')) + ' on it';
     box.querySelector('.tag').textContent = before ? '' : p.peek ? TAGS[p.plan][0] : asked.has(p.id) ? 'your choice' : who || (p.plan ? TAGS[p.plan][+touched] : touched ? 'changed' : '');
     box.querySelector('.label').textContent = p.label;
     box.querySelector('.label').style.paddingRight = box.querySelector('.tag').textContent.length * 6 + 10 + 'px';
@@ -220,12 +239,36 @@ function drawMap(view, F, now) {
     box.querySelector('.head').textContent = before ? '' : headline(slot, p.id);
     box.title = (p.files || []).join('\n');
   });
+  drawAgents(agents, L);
   fit.querySelectorAll('path[data-from]').forEach(path => {
     const from = by[path.dataset.from], to = path.dataset.to;
     const was = (from.to_before || from.to || []).includes(to) && from.plan !== 'new' && by[to]?.plan !== 'new';
     const is = (from.to || []).includes(to);
     path.setAttribute('class', (before ? was : is) ? (!before && !was ? 'fresh' : '') : 'hide');
   });
+}
+
+// A chip for each agent at work, on the part it works on; it glides when the agent moves on,
+// and fades while the agent works on nothing this map has.
+function drawAgents(agents, L) {
+  const fit = $('fit'), here = {}, kept = new Set();
+  agents.forEach(e => { if ((e.inside || '') === S.inside && L.at[e.part]) (here[e.part] ??= []).push(e); });
+  agents.forEach(e => {
+    let chip = [...fit.querySelectorAll('.who')].find(c => c.dataset.who === e.who);
+    const fresh = !chip, spot = (e.inside || '') === S.inside && L.at[e.part];
+    if (fresh) { chip = document.createElement('span'); chip.dataset.who = e.who; chip.style.transition = 'none'; fit.appendChild(chip); }
+    kept.add(e.who);
+    const name = e.as || (e.who === 'main' ? 'session' : 'agent');
+    chip.className = 'who' + (e.who === 'main' ? ' main' : '') + (spot ? '' : ' away');
+    if (chip.textContent !== name) chip.textContent = name;
+    chip.title = e.what || '';
+    if (spot) {
+      const before = here[e.part].slice(0, here[e.part].indexOf(e)).reduce((x, o) => x + (o.as || 'session').length * 7 + 24, 0);
+      chip.style.transform = `translate(${spot.x + 10 + before}px,${spot.y - 10}px)`;
+    }
+    if (fresh) requestAnimationFrame(() => { chip.style.transition = ''; });
+  });
+  fit.querySelectorAll('.who').forEach(chip => kept.has(chip.dataset.who) || chip.remove());
 }
 
 // The lines of two texts, as kept, taken out or put in.
@@ -429,8 +472,8 @@ async function proven() {
     return answer.ok && (await answer.json()).proof === due;
   } catch (fault) { return null; }
 }
-async function get(path) {
-  const answer = await fetch(path, {headers: {'X-Aiviz-Key': named('key')}});
+async function get(path, signal) {
+  const answer = await fetch(path, {headers: {'X-Aiviz-Key': named('key')}, signal});
   if (!answer.ok) throw new Error(path);
   return answer.json();
 }
@@ -450,6 +493,7 @@ async function drawPictures() {
 const where = () => (S.shelved ? 'archive/' : '') + encodeURIComponent(S.stage);
 function choose(stage, shelved = false) {
   if (stage === S.stage && shelved === S.shelved) return;
+  S.pull?.abort();
   Object.assign(S, {stage, shelved, events: [], next: 0, cursor: null, mode: 'now', inside: '', sel: null, asks: [], drawn: {}});
   S.open.clear();
   if (named('stage') !== (stage || '') || !!named('archived') !== shelved) history.replaceState(null, '', '#' + new URLSearchParams({key: named('key'), ...(stage ? {stage} : {}), ...(stage && shelved ? {archived: 1} : {})}));
@@ -472,17 +516,34 @@ async function tick() {
     if (!S.stage) choose((S.shelf ? S.away : S.stages)[0]?.name || null, S.shelf);
     const stage = S.stage, shelved = S.shelved;
     if (stage) {
-      // A stage put away is only looked at: nothing waits for an answer there.
-      const read = await get(`/api/${where()}/journal?from=${S.next}`), asks = shelved ? [] : await get(`/api/${where()}/asks`);
-      if (stage === S.stage && shelved === S.shelved) {
-        if (read.next < S.next) Object.assign(S, {events: [], next: 0});
-        else { S.events.push(...read.events); S.next = read.next; }
-        S.asks = asks;
-      }
+      // A stage put away is only looked at: nothing waits for an answer there. Its journal is followed apart.
+      const asks = shelved ? [] : await get(`/api/${where()}/asks`);
+      if (stage === S.stage && shelved === S.shelved) S.asks = asks;
     }
   } catch (fault) { /* the session ended, or is starting: the page waits */ }
   busy = false;
   render();
+}
+
+// The journal, followed: the server holds each request until there is a new line, so the page
+// hears of what an agent does as it is written, not at its next look. The key goes only to a
+// server that has just shown it knows it.
+const nap = ms => new Promise(go => setTimeout(go, ms));
+async function follow() {
+  for (;;) {
+    const stage = S.stage, shelved = S.shelved;
+    if (!stage || S.locked || !S.opened) { await nap(200); continue; }
+    try {
+      if (!(await proven())) throw new Error('no server to give the key to');
+      S.pull = new AbortController();
+      const read = await get(`/api/${where()}/journal?from=${S.next}&wait=20`, S.pull.signal);
+      if (stage !== S.stage || shelved !== S.shelved) continue;
+      const restarted = read.next < S.next;
+      if (restarted) Object.assign(S, {events: [], next: 0});
+      else { S.events.push(...read.events); S.next = read.next; }
+      if (restarted || read.events.length) render();
+    } catch (fault) { if (stage === S.stage && shelved === S.shelved) await nap(500); }
+  }
 }
 
 document.addEventListener('click', async event => {
@@ -542,6 +603,7 @@ window.addEventListener('hashchange', () => { if (named('stage')) { S.shelf = !!
 window.addEventListener('resize', render);
 setInterval(tick, 1000);
 tick();
+follow();
 </script>
 </body>
 </html>
