@@ -389,15 +389,18 @@ def serve(live: pathlib.Path, port: int = PORT) -> Server:
     elsewhere one serves, the others stand by, and the one that takes over
     has a new key.
 
-    The port is taken first and who serves on it is asked after: from the
-    moment it is taken no other user's program can have it, so a session
-    found serving then has held it without a break."""
+    Where the port is shared, it is taken first and who serves on it is
+    asked after: from the moment it is taken no other user's program can
+    have it, so a session found serving then has held it without a break.
+    Elsewhere nothing is asked: to have the port is to know that nobody
+    else holds it, and a server that has it and does not listen yet has
+    nobody to answer for it."""
     hosts = set()
     aiviz_stage.private(live)
     server = Server(("127.0.0.1", port), handler(live, hosts), bind_and_activate=False)
     try:
         server.server_bind()
-        held, version = serving(live, server.server_address[1])
+        held, version = serving(live, server.server_address[1]) if SHARED else ("free", "")
         if held == "other":
             raise OSError(f"port {server.server_address[1]} is held by another program")
         if held == "ours" and newer(version, server.version):

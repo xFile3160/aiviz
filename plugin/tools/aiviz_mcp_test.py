@@ -555,6 +555,25 @@ class PageTest(Stage):
         self.assertEqual(self.get("/api/stages", **{"X-Aiviz-Key": first})[0], 403)
         self.assertEqual(self.get("/api/stages")[0], 200)
 
+    def test_where_a_port_is_not_shared_having_it_is_the_proof(self):
+        port, first = self.server.server_address[1], aiviz_stage.key(self.live)
+        self.server.shutdown()
+        self.server.server_close()
+        # As on a system that gives a port to one server: nothing is asked of the port, whatever it would say.
+        asked = []
+        with mock.patch.object(aiviz_page, "SHARED", False), mock.patch.object(aiviz_page, "serving", lambda *given: asked.append(given) or ("other", "")):
+            self.server = aiviz_page.serve(self.live, port)
+            self.addCleanup(self.server.server_close)
+            # While it holds the port, a second one cannot have it.
+            with self.assertRaises(OSError):
+                aiviz_page.serve(self.live, port)
+        self.assertEqual(asked, [])
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.shutdown)
+        # It starts as any server that found nobody of ours: with a new key, and it serves.
+        self.assertNotEqual(aiviz_stage.key(self.live), first)
+        self.assertEqual(self.get("/api/stages")[0], 200)
+
     def test_a_server_leaves_the_page_to_a_newer_version(self):
         port, key = self.server.server_address[1], aiviz_stage.key(self.live)
         # Each says which version of the plugin it is: the one its manifest gives.

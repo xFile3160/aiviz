@@ -84,7 +84,7 @@ The page asks its server for news every second.
   port, which the system lets only one user's processes share; elsewhere
   one serves and the others stand by, taking over when it ends.
 - After an update, sessions with the version from before may still run.
-  Each server says its version, and every few seconds looks at who else
+  On Linux each server says its version, and every few seconds looks at who else
   answers on the port: one that finds a newer version there stops serving
   and stands by, so within seconds the page comes from the newest version
   only. The key stays the same through it.
@@ -148,12 +148,14 @@ You, on this machine.
 - **How long the key lasts.** For as long as the port is held without a
   break, and no longer. A server that finds the port free starts with a new
   key, so a key that an address kept from before, or a page left open,
-  could have handed to a program on the port meanwhile opens nothing. A
-  server takes the port first and asks who serves on it after, so there is
-  no moment in between for another program to slip into. On
-  Linux a session that starts while another serves joins it on the port and
-  the key goes on until the last session ends. Elsewhere the session that
-  takes over has a new key, and an open page asks for the new address.
+  could have handed to a program on the port meanwhile opens nothing. On
+  Linux a server takes the port first and asks who serves on it after, so
+  there is no moment in between for another program to slip into: a
+  session that starts while another serves joins it on the port and the
+  key goes on until the last session ends. Elsewhere a port has one holder,
+  so to have it is the proof that nobody else serves, and nothing is asked:
+  the session that takes over has a new key, and an open page asks for the
+  new address.
 - **The folder.** `~/.aiviz/live/` is opened to your user only, since the
   journals in it hold code.
 - **This machine only.** The server binds to `127.0.0.1`. It also refuses a
