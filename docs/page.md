@@ -93,7 +93,9 @@ You, on this machine.
 - **How long the key lasts.** For as long as the port is held without a
   break, and no longer. A server that finds the port free starts with a new
   key, so a key that an address kept from before, or a page left open,
-  could have handed to a program on the port meanwhile opens nothing. On
+  could have handed to a program on the port meanwhile opens nothing. A
+  server takes the port first and asks who serves on it after, so there is
+  no moment in between for another program to slip into. On
   Linux a session that starts while another serves joins it on the port and
   the key goes on until the last session ends. Elsewhere the session that
   takes over has a new key, and an open page asks for the new address.

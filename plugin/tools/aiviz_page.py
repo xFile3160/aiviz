@@ -198,6 +198,8 @@ def handler(live: pathlib.Path, hosts: set):
 
 
 class Server(http.server.ThreadingHTTPServer):
+    allow_reuse_address = sys.platform != "win32"  # there it would let another program take a port in use
+
     def server_bind(self):
         if SHARED:
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
@@ -211,19 +213,29 @@ def serve(live: pathlib.Path, port: int = PORT) -> Server:
     A key is good for as long as the port is held without a break, and no
     longer: a key that outlived its server could have been handed, by a
     page left open or an address opened late, to a program that took the
-    port meanwhile. So a server that finds the port free starts with a new
-    key. Where the system lets only one user's processes share a port, a
-    session joins the session that serves and the key goes on; elsewhere
-    one serves, the others stand by, and the one that takes over has a new
-    key."""
+    port meanwhile. So a server that finds nobody of ours serving starts
+    with a new key. Where the system lets only one user's processes share a
+    port, a session joins the session that serves and the key goes on;
+    elsewhere one serves, the others stand by, and the one that takes over
+    has a new key.
+
+    The port is taken first and who serves on it is asked after: from the
+    moment it is taken no other user's program can have it, so a session
+    found serving then has held it without a break."""
     hosts = set()
     aiviz_stage.private(live)
-    held = holder(live, port) if port else "free"
-    if held == "other":
-        raise OSError(f"port {port} is held by another program")
-    server = Server(("127.0.0.1", port), handler(live, hosts))
-    if held != "ours":
-        aiviz_stage.renew(live)
+    server = Server(("127.0.0.1", port), handler(live, hosts), bind_and_activate=False)
+    try:
+        server.server_bind()
+        held = holder(live, server.server_address[1])
+        if held == "other":
+            raise OSError(f"port {server.server_address[1]} is held by another program")
+        if held != "ours":
+            aiviz_stage.renew(live)
+        server.server_activate()
+    except BaseException:
+        server.server_close()
+        raise
     hosts.update(f"{name}:{server.server_address[1]}" for name in ("127.0.0.1", "localhost"))
     return server
 

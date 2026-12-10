@@ -385,6 +385,21 @@ class PageTest(Stage):
         self.assertIn("held by another program", told)
         self.assertNotIn("key=", told)
 
+    def test_a_program_that_shares_the_port_is_not_served_beside(self):
+        # A program of the same user may let its port be shared; it is not the page's server for that.
+        other = socket.socket()
+        self.addCleanup(other.close)
+        other.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        if aiviz_page.SHARED:
+            other.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
+        other.bind(("127.0.0.1", 0))
+        other.listen()
+        threading.Thread(target=lambda: [connection.close() for connection, _ in iter(other.accept, None)], daemon=True).start()
+        before = aiviz_stage.key(self.live)
+        with self.assertRaises(OSError):
+            aiviz_page.serve(self.live, other.getsockname()[1])
+        self.assertEqual(aiviz_stage.key(self.live), before)
+
 
 if __name__ == "__main__":
     unittest.main()
