@@ -68,6 +68,11 @@ h2{font-size:12px;font-weight:600;color:var(--soft);margin:18px 0 6px;text-trans
 .ask .opt .pick{align-self:flex-start;margin-top:auto}
 .ask .sketch{font-size:11px;color:var(--soft);border:1px dashed var(--soft);border-radius:5px;padding:0 5px;margin-left:4px}
 .ask .differs{font-weight:700;color:var(--change)}
+.ask pre .differs{font-weight:400}
+.ask .opts.code .opt{flex-basis:460px}
+.ask .said{margin-top:8px;padding:6px 10px;border-left:3px solid var(--line);white-space:pre-wrap}
+.ask .say{display:flex;gap:8px;margin-top:10px}
+.ask .say input{flex:1;min-width:0;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:5px 10px}
 .ask .opts+.cap{margin-top:10px}
 .part.dim{opacity:.35}
 .case{display:flex;align-items:center;margin:10px 0;flex-wrap:wrap;row-gap:6px}
@@ -117,9 +122,10 @@ pre .add{color:var(--new)}pre .del{color:var(--remove);text-decoration:line-thro
 const $ = id => document.getElementById(id);
 const esc = text => String(text ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 const W = 240, H = 92, GX = 70, GY = 20, WARM = 90000;
+// drafts: what is being written on each choice, by its id.
 // hover, pin: the option of a choice pointed at, or held by a click; peek: the one of them drawn on the map.
 // away: the stages put away; shelf: the list shows them; shelved: the stage open is one of them; menu: the row whose actions are open.
-const S = {stage: null, stages: [], away: [], shelf: false, shelved: false, menu: null, hover: null, pin: null, peek: null, events: [], next: 0, cursor: null, mode: 'now', inside: '', sel: null, asks: [], open: new Set(), timer: null, drawn: {}};
+const S = {stage: null, stages: [], away: [], shelf: false, shelved: false, menu: null, drafts: {}, hover: null, pin: null, peek: null, events: [], next: 0, cursor: null, mode: 'now', inside: '', sel: null, asks: [], open: new Set(), timer: null, drawn: {}};
 const key = (inside, part) => (inside || '') + '\u0000' + part;
 
 // The journal up to a moment, as the page shows it.
@@ -249,7 +255,7 @@ function showResult(shown, label, differs = () => false) {
     const cell = c => c && typeof c === 'object' ? `<s>${esc(c.before)}</s>${esc(c.after)}` : esc(c);
     return cap + `<table><tr>${shown.columns.map(c => `<th>${esc(c)}</th>`).join('')}</tr>${shown.rows.map((r, i) => `<tr>${r.map((c, j) => `<td${differs(i, j) ? ' class="differs"' : ''}>${cell(c)}</td>`).join('')}</tr>`).join('')}</table>`;
   }
-  if (shown.type === 'snippet') return cap + (shown.before ? `<pre>${diff(shown.before, shown.after || '').map(([c, t]) => `<span class="${c}">${esc(t)}</span>`).join('\n')}</pre>` : `<pre>${esc(shown.after)}</pre>`);
+  if (shown.type === 'snippet') return cap + (shown.before ? `<pre>${diff(shown.before, shown.after || '').map(([c, t]) => `<span class="${c}">${esc(t)}</span>`).join('\n')}</pre>` : `<pre>${(shown.after || '').split('\n').map((line, i) => differs(i, line) ? `<span class="differs">${esc(line)}</span>` : esc(line)).join('\n')}</pre>`);
   return '';
 }
 
@@ -289,21 +295,35 @@ function drawAsks(view) {
   const html = S.cursor != null ? '' : S.asks.map(a => {
     if (a.answered) return `<div class="ask"><b>${esc(a.question)}</b><div class="cap">You chose ${esc(a.answered)}.</div></div>`;
     const about = view.parts.find(p => p.id === a.part)?.label, here = (a.inside || '') === S.inside;
-    // Where the options' tables say different things, the cell stands out.
+    // Where the options' tables say different things, the cell stands out; so does a line of
+    // code that not every option has.
     const tables = a.options.map(o => o.shows?.type === 'table' ? o.shows.rows : null);
     const differs = rows => (i, j) => tables.some(other => other && other !== rows && other[i] && j in other[i] && JSON.stringify(other[i][j]) !== JSON.stringify(rows[i][j]));
-    return `<div class="ask"><b>${esc(a.question)}</b><div class="opts">` + a.options.map(o => {
+    const codes = a.options.filter(o => o.shows?.type === 'snippet' && !o.shows.before).map(o => new Set((o.shows.after || '').split('\n').map(line => line.trim())));
+    const odd = (i, line) => codes.length > 1 && line.trim() !== '' && !codes.every(code => code.has(line.trim()));
+    const marks = o => o.shows.type === 'table' ? differs(o.shows.rows) : o.shows.type === 'snippet' ? odd : undefined;
+    return `<div class="ask"><b>${esc(a.question)}</b><div class="opts${codes.length ? ' code' : ''}">` + a.options.map(o => {
       const peeked = S.peek?.ask === a.id && S.peek.choice === o.label;
       return `<div class="opt${peeked ? ' peek' : ''}" data-peek="${esc(a.id)}" data-option="${esc(o.label)}">`
         + `<div><b>${esc(o.label)}</b>${o.label === a.recommend ? ' <small>recommended</small>' : ''}${o.sketch ? '<span class="sketch" title="The agent has not run or built this">sketch</span>' : ''}</div>`
         + `<small>${esc(o.why)}</small>`
-        + (o.shows ? `<div class="shown">${showResult(o.shows, about || o.label, o.shows.type === 'table' ? differs(o.shows.rows) : undefined)}</div>` : '')
+        + (o.shows ? `<div class="shown">${showResult(o.shows, about || o.label, marks(o))}</div>` : '')
         + `<button class="pick" data-ask="${esc(a.id)}" data-choice="${esc(o.label)}">Choose ${esc(o.label)}</button></div>`;
     }).join('') + '</div>'
+      + (codes.length > 1 ? '<div class="cap">Coloured lines are the ones not every option has.</div>' : '')
       + (here && a.options.some(o => o.parts?.length) ? '<div class="cap">Point at an option to see on the map what it changes.</div>' : '')
-      + (a.leaning ? `<div class="cap">The agent goes ahead with ${esc(a.recommend)} meanwhile.</div>` : '') + '</div>';
+      + (a.leaning ? `<div class="cap">The agent goes ahead with ${esc(a.recommend)} meanwhile.</div>` : '')
+      // The person's own words, in place of a choice: the agent is handed them at once, and the choice stays open.
+      + (a.said || []).map(said => `<div class="said">You wrote: ${esc(said)}</div>`).join('')
+      + (a.waited ? '<div class="cap">The session waits for this and does not read the chat meanwhile. To ask something first, write it here.</div>' : '')
+      + `<form class="say" data-say="${esc(a.id)}"><input name="says" maxlength="2000" autocomplete="off" aria-label="Ask or say something else" placeholder="Ask or say something else" value="${esc(S.drafts[a.id] || '')}"><button>Send</button></form></div>`;
   }).join('');
-  if (S.drawn.asks !== html) $('asks').innerHTML = S.drawn.asks = html;
+  if (S.drawn.asks === html) return;
+  // What is being typed stays where it is when the choices are drawn again.
+  const at = document.activeElement?.closest?.('form.say'), caret = at && document.activeElement.selectionStart;
+  $('asks').innerHTML = S.drawn.asks = html;
+  const field = at && $('asks').querySelector(`form.say[data-say="${at.dataset.say}"] input`);
+  if (field) { field.focus(); field.setSelectionRange(caret, caret); }
 }
 // The map as it would be with an option of a choice: its parts as plans, the rest as it is.
 function under(view, option) {
@@ -484,8 +504,25 @@ document.addEventListener('click', async event => {
   else if (!menu) return;
   render();
 });
+// The person's own words on a choice: kept while typed, sent with Enter or the button.
+document.addEventListener('input', event => {
+  const form = event.target.closest?.('form.say');
+  if (form) S.drafts[form.dataset.say] = event.target.value;
+});
+document.addEventListener('submit', async event => {
+  const form = event.target.closest?.('form.say');
+  if (!form) return;
+  event.preventDefault();
+  const says = (S.drafts[form.dataset.say] || '').trim();
+  if (!says || !await proven()) return;
+  const sent = await fetch(`/api/${encodeURIComponent(S.stage)}/answer`, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Aiviz-Key': named('key')}, body: JSON.stringify({id: form.dataset.say, says})});
+  if (sent.ok) delete S.drafts[form.dataset.say];
+  tick();
+});
 // The option under the pointer, or the one whose button has the focus.
 for (const kind of ['mouseover', 'focusin']) document.addEventListener(kind, event => {
+  // The box a person writes in gets the focus back each time the choices are drawn: that is no pointing.
+  if (kind === 'focusin' && event.target.closest?.('form.say')) return;
   const at = event.target.closest?.('[data-peek]'), hover = at ? {ask: at.dataset.peek, choice: at.dataset.option} : null;
   if (JSON.stringify(hover) !== JSON.stringify(S.hover ?? null)) { S.hover = hover; render(); }
 });

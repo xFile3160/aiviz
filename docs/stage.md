@@ -42,7 +42,7 @@ one the agent works in; a changed file lands on the part either way.
   agents/<agent>.json  what the hooks remember of each agent
   unsent               the app did not hand the session to the server
   asks/<id>.json       a choice put to the person
-  answers/<id>.json    the person's answer to it
+  answers/<id>.json    the person's answer to it, or their words
   kept/                the image files that results and options show
 ~/.aiviz/live/.archive/
   invoice~6b895f96~20260314-101502/   a stage archived from the page, whole, under
@@ -113,4 +113,6 @@ writes and test results recorded on it so far. That is all replay is.
 one, the part it is about, and whether the agent is waiting. The page lists
 these files. Your click writes `answers/<id>.json` with the option chosen.
 The waiting `ask` call picks it up and removes both; for a choice the agent
-no longer waits on, a hook does.
+no longer waits on, a hook does. What you write on a choice in place of
+choosing goes the same way as `says`; it is handed to the agent, kept in the
+choice's file under `said`, and the choice stays.

@@ -59,8 +59,12 @@ give the file to the part it belongs to.
 - When the work needs the person's decision, call `ask` with the options; do not put the \
 question in your message. Show every option, the ones you would not take as much as the one you \
 recommend: `shows` with what it gives (one real case through it, a number, a snippet, a \
-picture), `parts` with what it changes on the map. Mark as `sketch` what you have not run or built.
-- Use the real names of things. A label is a few words; a note is one line. No prose.
+picture), `parts` with what it changes on the map. Mark as `sketch` what you have not run or built. \
+Give no option for "something else" or "let me ask first": the page lets the person write back \
+on any choice, and you get their words at once. A plain go-ahead with nothing to compare \
+(commit, continue, yes or no) is not a choice for the page: end your message with it.
+- Use the real names of things. A label is a few words, at most 30 characters; a note or a \
+caption is one line, at most 70 and 80. No prose.
 - If you start subagents, tell each which part is theirs. Their changes land on the map as \
 yours do, and each shows its own part with `update`. A part too large for one box gets its own \
 map: `show` with `inside` set to its id.
@@ -71,11 +75,11 @@ PART = {
     "required": ["id", "label"],
     "properties": {
         "id": {"type": "string", "description": "A short name to update it by, e.g. parser."},
-        "label": {"type": "string", "description": "Its real name, in a few words."},
-        "files": {"type": "array", "items": {"type": "string"}, "description": "Where it lives: files or folders, its tests included. Changes to them land on this part."},
-        "names": {"type": "array", "items": {"type": "string"}, "description": "The functions or classes it is, when it is finer than a file. Changes to them land on this part."},
+        "label": {"type": "string", "description": f"Its real name, in a few words: at most {LONGEST['label']} characters."},
+        "files": {"type": "array", "items": {"type": "string"}, "description": f"Where it lives: files or folders, its tests included; at most {MOST_FILES}, name a folder for more. Changes to them land on this part."},
+        "names": {"type": "array", "items": {"type": "string"}, "description": f"The functions or classes it is, when it is finer than a file; at most {MOST_FILES}. Changes to them land on this part."},
         "plan": {"type": "string", "enum": PLANS, "description": "What you intend for it; leave out for a part you will not touch."},
-        "note": {"type": "string", "description": "How it will change, or what it is, in one line."},
+        "note": {"type": "string", "description": f"How it will change, or what it is, in one line: at most {LONGEST['note']} characters."},
         "to": {"type": "array", "items": {"type": "string"}, "description": "Ids of the parts it feeds or is used by, as the thing will be."},
         "to_before": {"type": "array", "items": {"type": "string"}, "description": "The same as the thing is now, when your work changes it."},
     },
@@ -91,7 +95,7 @@ RESULT = {
         '{"type": "pictures", "after": "<image file: PNG, JPEG, GIF or WebP>", "before": "<image file, optional>"}; '
         '{"type": "table", "columns": ["", "A", "B"], "rows": [["first", 11, {"before": 10, "after": 11}]]}; '
         '{"type": "snippet", "after": "<a few lines>", "before": "<optional>"}. '
-        'Any of them may have a "caption". Not for files changed or test results: those are recorded by themselves.'
+        'Any of them may have a "caption", at most 80 characters. Not for files changed or test results: those are recorded by themselves.'
     ),
 }
 TOOLS = [
@@ -102,7 +106,7 @@ TOOLS = [
             "type": "object",
             "required": ["title", "parts"],
             "properties": {
-                "title": {"type": "string", "description": "What is being done, in a line."},
+                "title": {"type": "string", "description": f"What is being done, in a line: at most {LONGEST['title']} characters."},
                 "parts": {"type": "array", "items": PART, "description": f"At most {MOST_PARTS}."},
                 "inside": INSIDE,
             },
@@ -152,9 +156,9 @@ TOOLS = [
                                     "required": ["id"],
                                     "properties": {
                                         "id": {"type": "string"},
-                                        "label": {"type": "string", "description": "For a part this option adds."},
-                                        "plan": {"type": "string", "enum": PLANS},
-                                        "note": {"type": "string", "description": "How, in one line."},
+                                        "label": {"type": "string", "description": f"For a part this option adds: at most {LONGEST['label']} characters."},
+                                        "plan": {"type": "string", "enum": PLANS, "description": "For a part that is on the map: change (the default) or remove."},
+                                        "note": {"type": "string", "description": f"How, in one line: at most {LONGEST['note']} characters."},
                                         "to": {"type": "array", "items": {"type": "string"}, "description": "What it leads to with this option."},
                                     },
                                 },
@@ -297,8 +301,9 @@ def changes(view, option: dict) -> list[dict]:
             change["plan"] = "new"
             under.append(change)
         else:
-            if change.get("plan") not in ("change", "remove"):
-                raise ValueError(f"{option.get('label')} names {change['id']}, which is on the map: say what it does to it, change or remove")
+            change.setdefault("plan", "change")
+            if change["plan"] not in ("change", "remove"):
+                raise ValueError(f"{option.get('label')} names {change['id']}, which is on the map: it changes it or removes it")
             next(part for part in under if part["id"] == change["id"]).update(change)
         found.append(change)
     faulty = faults({"title": view.get("title", ""), "parts": under})
@@ -359,8 +364,15 @@ def ask(stage: pathlib.Path, given: dict, wait: float) -> tuple[str, bool]:
     while time.monotonic() < until:
         chosen = aiviz_stage.read(answer)
         if chosen:
-            file.unlink(missing_ok=True)
             answer.unlink(missing_ok=True)
+            if chosen.get("says"):
+                # Their own words, not a choice: it stays open, and the hooks carry what comes next.
+                aiviz_stage.write(file, {**asked, "waited": False, "said": [chosen["says"]]})
+                return (
+                    f"The person has not chosen. They wrote on the page: \"{chosen['says']}\". Answer them in your message. "
+                    "The choice stays on the page; their answer reaches you when it comes."
+                ), False
+            file.unlink(missing_ok=True)
             return f"The person chose: {chosen['choice']}.", False
         time.sleep(0.2)
     # From here the hooks carry the answer to the agent when it comes.

@@ -28,7 +28,7 @@ mentioned pictures.
 - **Choices.** A decision that is yours appears above the map: every
   option with what it gives, side by side, and the one the agent recommends
   marked. Point at an option to see on the map what it changes. You answer
-  with a click.
+  with a click, or write back on the choice to ask something first.
 - **Replay.** The bar at the bottom plays the session back from its start.
 
 | Before | A choice |

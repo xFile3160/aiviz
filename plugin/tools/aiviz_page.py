@@ -66,6 +66,7 @@ BEAT = 5.0  # seconds between two looks at who else serves the page
 LOOKS = 4  # how many times a look asks
 WATCHED = 90.0  # seconds since a page last asked for news within which one counts as open: a tab out of sight asks once a minute
 OPEN = os.environ.get("AIVIZ_OPEN", "1") != "0"  # whether a session's first map opens the page for the person
+SAID = 2000  # characters of what a person writes on a choice
 PATIENCE = 3.0  # seconds a starting session's server is given to take the port
 
 
@@ -230,18 +231,28 @@ def asks(stage: pathlib.Path) -> list[dict]:
     for file in sorted((stage / "asks").glob("*.json")):
         asked = aiviz_stage.read(file)
         if asked:
-            answered = aiviz_stage.read(stage / "answers" / file.name)
-            found.append({**asked, "answered": answered["choice"] if answered else None})
+            answered = aiviz_stage.read(stage / "answers" / file.name) or {}
+            # What the person wrote and the agent has not been handed yet is shown with what it was handed.
+            said = (asked.get("said") or []) + ([answered["says"]] if answered.get("says") else [])
+            found.append({**asked, "said": said, "answered": answered.get("choice")})
     return found
 
 
 def answer(stage: pathlib.Path, given: dict) -> bool:
-    """Keeps the person's answer to a choice that is waiting, if it is one of its options."""
+    """Keeps the person's answer to a choice that is waiting: one of its options, or their own
+    words when they ask or say something else first, which leaves the choice open."""
     name = str(given.get("id", ""))
     asked = aiviz_stage.read(stage / "asks" / f"{name}.json") if name.isdigit() else None
-    if not asked or given.get("choice") not in [option.get("label") for option in asked["options"]]:
+    says = given.get("says")
+    if not asked:
         return False
-    aiviz_stage.write(stage / "answers" / f"{name}.json", {"id": name, "choice": given["choice"]})
+    if isinstance(says, str) and says.strip():
+        kept = {"says": says.strip()[:SAID]}
+    elif given.get("choice") in [option.get("label") for option in asked["options"]]:
+        kept = {"choice": given["choice"]}
+    else:
+        return False
+    aiviz_stage.write(stage / "answers" / f"{name}.json", {"id": name, **kept})
     return True
 
 
@@ -315,7 +326,7 @@ def handler(live: pathlib.Path, hosts: set):
             if not self.ours() or not self.keyed() or not stage or self.headers.get("Content-Type") != "application/json":
                 return self.send(403)
             try:
-                given = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 4096)))
+                given = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 8 * SAID)))
             except (ValueError, json.JSONDecodeError):
                 return self.send(400)
             if act == "answer":

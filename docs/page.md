@@ -49,6 +49,14 @@ follows the light or dark setting of your system.
   it adds, changes or removes as plans, the rest dimmed. Its *Choose* button
   answers.
 
+  Options that show code are drawn wider, and the lines that not every
+  option has are coloured. Under the options is a box to ask or say
+  something else: what you write goes to the agent at once, and the choice
+  stays open with your words under it. While the session waits for the
+  answer it does not read the chat, and the choice says so.
+
+  ![A choice between three records, with a question being written](images/words.png)
+
   ![An option pointed at, with what it changes on the map](images/option.png)
 - **A part's panel**, below the map, after a click on the part:
   - what was shown for it. A case is played through the part, with what came
@@ -106,7 +114,7 @@ The page asks its server for news every second.
 | `GET /api/stages` | The pictures that have a journal: name, title, when last changed. |
 | `GET /api/<name>/journal?from=<byte>` | The journal's whole lines from that byte on, and the byte to ask from next. |
 | `GET /api/<name>/asks` | The choices waiting, and the answer to each if one was given. |
-| `POST /api/<name>/answer` | `{"id", "choice"}`: your answer to a choice. |
+| `POST /api/<name>/answer` | `{"id", "choice"}`: your answer to a choice; or `{"id", "says"}`: your own words on it, at most 2000 characters. |
 | `GET /kept/<name>/<file>` | A picture a result or an option shows. |
 | `POST /api/<name>/archive` | Moves the picture to the archive. |
 | `POST /api/<name>/delete` | Removes the picture for good. |
@@ -121,7 +129,7 @@ address.
 
 The one request that changes anything is the answer to a choice, and it can
 only do that: the choice must be one that is waiting, and the answer one of
-its options.
+its options, or your own words, which are handed to the agent as text.
 
 ## Who can reach it
 

@@ -223,9 +223,11 @@ class ServerTest(Stage):
         kept = json.loads(sorted((self.stage / "asks").glob("*.json"))[-1].read_text())["options"]
         self.assertEqual(kept[1]["parts"], [{"id": "c", "label": "Rounding", "to": ["b"], "plan": "new"}, {"id": "a", "plan": "change", "to": ["c"]}])
         self.assertEqual(self.view()["parts"], PARTS)  # the map itself is as it was
+        # A part that is on the map and is only named changes.
+        self.assertEqual(ask({**up, **change({"id": "a"})}, {**even, **case("2")}, question="Named only?")[1], False)
+        self.assertEqual(json.loads(sorted((self.stage / "asks").glob("*.json"))[-1].read_text())["options"][0]["parts"], [{"id": "a", "plan": "change"}])
         for wrong, said in (
-            ({"id": "a"}, "say what it does to it, change or remove"),
-            ({"id": "a", "plan": "new"}, "say what it does to it, change or remove"),
+            ({"id": "a", "plan": "new"}, "which is on the map: it changes it or removes it"),
             ({"id": "c"}, "adds a part with no id or no label"),
             ({"id": "c", "label": "Rounding", "to": ["zz"]}, "c leads to zz, which is not a part"),
             ({"id": "c", "label": "A label that is far too long to be one"}, "at most 30"),
@@ -460,6 +462,38 @@ class PageTest(Stage):
         self.assertEqual(self.get("/api/s/answer", "POST", answer, **json_body, Origin=self.at)[0], 200)
         self.assertEqual(json.loads(self.get("/api/s/asks")[1])[0]["answered"], "Split")
         self.assertIn('Split it?\\": Split.', self.said("stop"))
+
+    def test_a_person_writes_back_on_a_choice_and_it_stays_open(self):
+        self.call("show", title="t", parts=PARTS)
+        options = [{"label": "Keep", "why": "nothing moves", "parts": [{"id": "a"}]}, {"label": "Split", "why": "two files", "parts": [{"id": "b"}]}]
+        post = lambda **given: self.get("/api/s/answer", "POST", given, **{"Content-Type": "application/json"})[0]
+        waiting = lambda: [(ask["said"], ask["answered"], ask["waited"]) for ask in json.loads(self.get("/api/s/asks")[1])]
+
+        # While the agent waits, it is deaf to the chat: words written on the choice reach it at once.
+        def person():
+            while not list((self.stage / "asks").glob("*.json")):
+                time.sleep(0.01)
+            self.assertEqual(post(id=next((self.stage / "asks").glob("*.json")).stem, says="  Why not both?  "), 200)
+
+        threading.Thread(target=person).start()
+        told, refused = self.call("ask", patience=5, question="Split it?", options=options, recommend="Keep")
+        self.assertIn('The person has not chosen. They wrote on the page: "Why not both?"', told)
+        self.assertFalse(refused)
+        # The choice stays open, with what was written; from here the hooks hand over what comes.
+        self.assertEqual(waiting(), [(["Why not both?"], None, False)])
+        asked = next((self.stage / "asks").glob("*.json")).stem
+        self.assertEqual(post(id=asked, says="And the tests?"), 200)
+        self.assertEqual(waiting(), [(["Why not both?", "And the tests?"], None, False)])
+        self.assertIn('The person wrote about \\"Split it?\\": \\"And the tests?\\"', self.said("changed", tool_name="Bash", tool_input={}, tool_response={}))
+        self.assertEqual(waiting(), [(["Why not both?", "And the tests?"], None, False)])
+        self.assertEqual(post(id=asked, choice="Split"), 200)
+        self.assertIn('Split it?\\": Split.', self.said("changed", tool_name="Bash", tool_input={}, tool_response={}))
+        self.assertEqual(waiting(), [])
+        # No words are no answer; many are cut.
+        self.call("ask", question="Again?", options=options, recommend="Keep", wait=False)
+        asked = next((self.stage / "asks").glob("*.json")).stem
+        self.assertEqual([post(id=asked, says="   "), post(id=asked, says=7), post(id=asked, says="x" * 3000)], [400, 400, 200])
+        self.assertEqual(len(json.loads((self.stage / "answers" / f"{asked}.json").read_text())["says"]), 2000)
 
     def test_a_stage_is_put_away_brought_back_and_removed(self):
         post = {"method": "POST", "body": {"by": "the page"}, "Content-Type": "application/json"}

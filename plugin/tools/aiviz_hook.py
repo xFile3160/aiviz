@@ -77,10 +77,15 @@ def answers(stage: pathlib.Path, inside) -> list[str]:
         # A choice its agent still waits on is answered there.
         if not ask or not given or ask.get("waited") or ask.get("inside", "") != inside:
             continue
+        answer.unlink(missing_ok=True)
+        if given.get("says"):
+            # Their own words, not a choice: it stays open on the page.
+            told.append(f"The person wrote about \"{ask['question']}\": \"{given['says']}\". Answer them in your message; the choice stays open.")
+            aiviz_stage.write(asked, {**ask, "said": (ask.get("said") or []) + [given["says"]]})
+            continue
         kept = "" if given["choice"] != ask.get("recommend") else ", as you recommended"
         told.append(f"The person answered \"{ask['question']}\": {given['choice']}{kept}.")
         asked.unlink(missing_ok=True)
-        answer.unlink(missing_ok=True)
     return told
 
 

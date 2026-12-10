@@ -121,7 +121,8 @@ Puts a choice to you, with every option shown.
   differ, the page makes the cell stand out.
 - `parts` is what an option changes on the map, drawn when you point at the
   option. For a part that is on the map: its `id` and a `plan`, `change` or
-  `remove`, with a `note` and its `to` when they change. For a part the
+  `remove` (`change` when left out), with a `note` and its `to` when they
+  change. For a part the
   option adds: a new `id`, a `label`, and its `to`. The map itself is not
   changed by a choice.
 - `sketch` says that what an option shows is not run or built: a mock-up, an
@@ -131,6 +132,11 @@ Puts a choice to you, with every option shown.
   recommended must not look better for being the only one drawn. A choice
   in which no option shows anything is sent back once; sent again as it is,
   it is taken as a choice between words.
+- No option for "something else" or "let me ask first": the page has a box
+  for that on every choice. What you write there comes back from the tool
+  at once, as your words, and the choice stays open.
+- A plain go-ahead with nothing to compare (commit, continue, yes or no) is
+  not a choice for the page: the agent ends its message with it.
 - `recommend` is the label of the option the agent would take.
 - `part` is the part the choice is about; the page marks it.
 - `wait` (true unless given) decides what the agent does meanwhile. Waiting,
@@ -158,5 +164,6 @@ them. They are the `INSTRUCTIONS` text in `aiviz_mcp.py`; in short:
 - a changed file that is on no part means the map is short: add the part;
 - a decision that is the person's goes through `ask`, not into a message,
   with every option shown, the ones not recommended as much as the one that
-  is, and what was not run or built marked as a sketch;
+  is, and what was not run or built marked as a sketch; a plain go-ahead
+  stays in the message;
 - real names, a few words, no prose.
