@@ -99,6 +99,13 @@ The page asks its server for news every second.
   either when `AIVIZ_OPEN` is `0`, in a session reached over SSH, or on a
   machine with no desktop. A page you closed is not opened again by the
   same session.
+- **It opens again when your open page loses its key.** When every session
+  that serves ends at once and others start, as after an update of the
+  plugin, the port was let go for a moment and the key is new: the page you
+  had open shuts and says so. The server that starts then opens the page
+  with the new key, two seconds later, once however many sessions start
+  together, and only if a page was open. The same settings keep it from
+  opening.
 - **What your browser is handed** is the file `open.html` of the live
   folder, not the address: a command's arguments can be seen by the
   machine's other users for a moment, and the address carries the key. The

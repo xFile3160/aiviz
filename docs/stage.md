@@ -35,6 +35,7 @@ one the agent works in; a changed file lands on the part either way.
   .key                 the key the page's address carries
   open.html            leads a browser to the page as it is served now
   .seen                touched when a page asks for news: one is open
+  .again               made when the page is opened again after a restart: once
 ~/.aiviz/live/invoice~6b895f96/
   view.json            the map as it stands
   inside/<part>.json   the map drawn inside a part

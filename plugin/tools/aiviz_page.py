@@ -64,6 +64,8 @@ ARCHIVE = ".archive"  # in the live folder: the stages put away, each as <name>~
 SHARED = sys.platform == "linux"  # there a port is shared only among one user's processes
 BEAT = 5.0  # seconds between two looks at who else serves the page
 LOOKS = 4  # how many times a look asks
+SETTLE = 2.0  # seconds after which sessions that start together have one key between them
+AGAIN = 30.0  # seconds within which the page is opened again once, however many sessions start
 WATCHED = 90.0  # seconds since a page last asked for news within which one counts as open: a tab out of sight asks once a minute
 OPEN = os.environ.get("AIVIZ_OPEN", "1") != "0"  # whether a session's first map opens the page for the person
 SAID = 2000  # characters of what a person writes on a choice
@@ -163,6 +165,32 @@ def shows(live: pathlib.Path, name: str, port=None, launch=launch) -> bool:
         return False
     file = doorway(live, name, port)
     (live / ".seen").touch()  # so that two sessions that start together open one page
+    return launch(file)
+
+
+def first(mark: pathlib.Path, within: float) -> bool:
+    """Whether this process is the one, of those that try within a while, to do a thing once."""
+    try:
+        if time.time() - mark.stat().st_mtime >= within:
+            mark.unlink()
+    except OSError:
+        pass
+    try:
+        os.close(os.open(mark, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+        return True
+    except OSError:
+        return False
+
+
+def again(live: pathlib.Path, port=None, launch=launch) -> bool:
+    """Opens the page again for a person whose open page has just lost its
+    key: the port was let go while they watched (every session restarted
+    at once, after an update), so the key is new and their page is shut.
+    Once, however many sessions start together."""
+    if not OPEN or holder(live, port) != "ours" or not first(live / ".again", AGAIN):
+        return False
+    file = doorway(live, port=port)
+    (live / ".seen").touch()  # a session's first map does not open a second one
     return launch(file)
 
 
@@ -343,6 +371,12 @@ class Server(http.server.ThreadingHTTPServer):
     live = None
     look = 0.0  # when it next looks at who else serves
     told = 0.0  # when it last noted that a page is open
+    back = None  # the timer that opens the page again, when a page lost its key to this start
+
+    def server_close(self):
+        if self.back:
+            self.back.cancel()
+        super().server_close()
 
     def server_bind(self):
         if SHARED:
@@ -384,7 +418,8 @@ def serve(live: pathlib.Path, port: int = PORT) -> Server:
     longer: a key that outlived its server could have been handed, by a
     page left open or an address opened late, to a program that took the
     port meanwhile. So a server that finds nobody of ours serving starts
-    with a new key. Where the system lets only one user's processes share a
+    with a new key, and opens the page again if one was open with the key
+    that ended. Where the system lets only one user's processes share a
     port, a session joins the session that serves and the key goes on;
     elsewhere one serves, the others stand by, and the one that takes over
     has a new key.
@@ -395,7 +430,7 @@ def serve(live: pathlib.Path, port: int = PORT) -> Server:
     Elsewhere nothing is asked: to have the port is to know that nobody
     else holds it, and a server that has it and does not listen yet has
     nobody to answer for it."""
-    hosts = set()
+    hosts, left = set(), False
     aiviz_stage.private(live)
     server = Server(("127.0.0.1", port), handler(live, hosts), bind_and_activate=False)
     try:
@@ -406,6 +441,7 @@ def serve(live: pathlib.Path, port: int = PORT) -> Server:
         if held == "ours" and newer(version, server.version):
             raise OSError(f"version {version} of the plugin serves the page")
         if held != "ours":
+            left = watched(live)  # a page is open with the key that ends here
             aiviz_stage.renew(live)
         server.server_activate()
     except BaseException:
@@ -414,6 +450,11 @@ def serve(live: pathlib.Path, port: int = PORT) -> Server:
     hosts.update(f"{name}:{server.server_address[1]}" for name in ("127.0.0.1", "localhost"))
     server.live, server.look = live, time.monotonic() + BEAT
     doorway(live, port=server.server_address[1])
+    if left:
+        # Not at once: sessions that start together each make a key, and the last one stays.
+        server.back = threading.Timer(SETTLE, lambda: again(live, server.server_address[1]))
+        server.back.daemon = True
+        server.back.start()
     return server
 
 

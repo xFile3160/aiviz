@@ -88,7 +88,7 @@ Codex needs two steps by hand; see [docs/codex.md](docs/codex.md).
    address: `http://127.0.0.1:8377/#key=<key>&stage=<name>`. The key
    is good for as long as the page stays served: while a session is open
    the address stays good, and once none is, the next session gives a new
-   one. A bookmark of the file `~/.aiviz/live/open.html` always leads to
+   one, and opens the page again if you had it open. A bookmark of the file `~/.aiviz/live/open.html` always leads to
    the page as it is served now.
 2. Ask for the work. Before its first change, the agent draws the map, and
    the page opens in your browser, unless one is open already. The first
@@ -120,7 +120,7 @@ All are environment variables, set where the session is started.
 | `AIVIZ_LIVE` | `~/.aiviz/live` | The folder the pictures are kept in. |
 | `AIVIZ_NAME` | the folder the session started in, and the session | A fixed name for the picture: every session started with it draws on the same one. |
 | `AIVIZ_WAIT` | `600` | Seconds the agent waits for your answer to a choice before going on with what does not depend on it. |
-| `AIVIZ_OPEN` | `1` | `0` keeps a session's first map from opening the page in your browser. |
+| `AIVIZ_OPEN` | `1` | `0` keeps the page from being opened in your browser: at a session's first map, and again when an open page lost its key to a restart. |
 
 ## What stays on your machine
 

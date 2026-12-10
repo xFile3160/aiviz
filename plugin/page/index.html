@@ -122,6 +122,7 @@ pre .add{color:var(--new)}pre .del{color:var(--remove);text-decoration:line-thro
 const $ = id => document.getElementById(id);
 const esc = text => String(text ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 const W = 240, H = 92, GX = 70, GY = 20, WARM = 90000;
+// locked: the server does not prove itself with this tab's key; opened: it did before, so the key was good and has ended.
 // drafts: what is being written on each choice, by its id.
 // hover, pin: the option of a choice pointed at, or held by a click; peek: the one of them drawn on the map.
 // away: the stages put away; shelf: the list shows them; shelved: the stage open is one of them; menu: the row whose actions are open.
@@ -391,7 +392,7 @@ function render() {
     $('top').innerHTML = $('fit').innerHTML = $('panel').innerHTML = $('asks').innerHTML = '';
     $('map').style.height = '0';
     S.drawn = {};
-    $('off').innerHTML = `<div class="empty">${S.locked ? 'This address has no key, or one from before the page was last started, or another program answers on this port. Open the address the session gave when it started, or run aiviz_page.py to print it.' : S.stage ? 'No map yet. It appears when the agent draws one.' : 'No session has drawn a map yet.'}</div>`;
+    $('off').innerHTML = `<div class="empty">${S.locked && S.opened ? 'The page was started again, and the key of this tab ended with that. A new tab should have opened with the new key. If none did, open the address a session gives when it starts, or run aiviz_page.py to print it.' : S.locked ? 'This address has no key, or one from before the page was last started, or another program answers on this port. Open the address the session gave when it started, or run aiviz_page.py to print it.' : S.stage ? 'No map yet. It appears when the agent draws one.' : 'No session has drawn a map yet.'}</div>`;
     return;
   }
   const inner = S.inside && main?.parts.find(p => p.id === S.inside);
@@ -463,6 +464,7 @@ async function tick() {
     const known = await proven();
     S.locked = known === false;
     if (!known) throw new Error('no server to give the key to');
+    S.opened = true;
     S.stages = await get('/api/stages');
     S.away = await get('/api/archive');
     if (!S.stage && named('stage')) { S.shelf = !!named('archived'); choose(named('stage'), S.shelf); }

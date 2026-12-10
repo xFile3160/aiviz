@@ -41,6 +41,9 @@ class Stage(unittest.TestCase):
         self.enterContext(mock.patch.dict(os.environ))
         for named in ("CLAUDE_PROJECT_DIR", "AIVIZ_NAME"):
             os.environ.pop(named, None)
+        # No test opens a browser: what a server would open again is noted.
+        self.again, self.opened = aiviz_page.again, []
+        self.enterContext(mock.patch.object(aiviz_page, "again", lambda *given: self.opened.append(given)))
 
     def call(self, tool, patience=0.0, **given):
         return aiviz_mcp.call(tool, given, live=self.live, name="s", wait=patience)
@@ -585,6 +588,66 @@ class PageTest(Stage):
         # It starts as any server that found nobody of ours: with a new key, and it serves.
         self.assertNotEqual(aiviz_stage.key(self.live), first)
         self.assertEqual(self.get("/api/stages")[0], 200)
+
+    def test_a_page_that_lost_its_key_to_a_restart_is_opened_again_once(self):
+        port, first = self.server.server_address[1], aiviz_stage.key(self.live)
+        opened, handed = self.opened, []
+        self.enterContext(mock.patch.object(aiviz_page, "SETTLE", 0.05))
+
+        def restart():
+            self.server.shutdown()
+            self.server.server_close()
+            self.server = aiviz_page.serve(self.live, port)
+            threading.Thread(target=self.server.serve_forever, daemon=True).start()
+            time.sleep(0.3)
+
+        self.addCleanup(lambda: (self.server.shutdown(), self.server.server_close()))
+        # Nobody was looking: the key is new and nothing is opened.
+        restart()
+        self.assertEqual(opened, [])
+        # A page is open, and every session ends and starts at once, as after an update: its key is
+        # spent with the port, so it is opened again with the new one.
+        self.assertEqual(self.get("/api/stages")[0], 200)
+        restart()
+        self.assertEqual(opened, [(self.live, port)])
+        self.assertNotEqual(aiviz_stage.key(self.live), first)
+        # A session that joins one that serves keeps the key, and opens nothing.
+        if aiviz_page.SHARED:
+            self.assertEqual(self.get("/api/stages")[0], 200)
+            aiviz_page.serve(self.live, port).server_close()
+            time.sleep(0.3)
+            self.assertEqual(len(opened), 1)
+        # A server that is closed before the sessions have settled opens nothing.
+        self.assertEqual(self.get("/api/stages")[0], 200)
+        with mock.patch.object(aiviz_page, "SETTLE", 0.2):
+            self.server.shutdown()
+            self.server.server_close()
+            self.server = aiviz_page.serve(self.live, port)
+            self.server.server_close()
+            time.sleep(0.4)
+        self.assertEqual(len(opened), 1)
+        self.server = aiviz_page.serve(self.live, port)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+        # Opening it: the doorway with the key as it is now, once however many sessions start together.
+        again = lambda **given: self.again(self.live, port, **{"launch": lambda file: handed.append(file.read_text()) or True, **given})
+        with mock.patch.object(aiviz_page, "OPEN", False):
+            self.assertFalse(again())
+        self.assertFalse(self.again(self.live, port + 1 if port < 65535 else port - 1, launch=lambda file: handed.append(file) or True))  # nobody of ours there
+        (self.live / ".seen").unlink()
+        results = []
+        starters = [threading.Thread(target=lambda: results.append(again())) for _ in range(8)]
+        for starter in starters:
+            starter.start()
+        for starter in starters:
+            starter.join()
+        self.assertEqual(sorted(results), [False] * 7 + [True])
+        self.assertEqual(len(handed), 1)
+        self.assertIn(f"#key={aiviz_stage.key(self.live)}", handed[0])
+        self.assertTrue(aiviz_page.watched(self.live))  # so a first map does not open a second one
+        # After a while it may be opened again: at the next restart.
+        with mock.patch.object(aiviz_page, "AGAIN", 0.0):
+            self.assertTrue(again())
 
     def test_a_server_leaves_the_page_to_a_newer_version(self):
         port, key = self.server.server_address[1], aiviz_stage.key(self.live)
