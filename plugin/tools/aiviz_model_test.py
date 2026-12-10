@@ -81,8 +81,8 @@ class Model:
         return inside in (self.session or []) and part in self.inner.get(inside, [])
 
     def landing(self, path: str):
-        """Where a write lands: on the map the agent drew inside a part first, then on the session's."""
-        for inside in ([self.inside] if self.inside and self.inside in self.inner else []) + ([""] if self.session else []):
+        """Where a write lands: on the map the agent drew inside a part first, while the page still has that part, then on the session's."""
+        for inside in ([self.inside] if self.inside and self.inside in self.inner and self.inside in (self.session or []) else []) + ([""] if self.session else []):
             for part in self.ids(inside):
                 if file_of(inside, part) == path:
                     return inside, part

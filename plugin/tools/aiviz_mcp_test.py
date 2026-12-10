@@ -415,6 +415,17 @@ class HookTest(Stage):
         self.hook("changed", **PASSED)
         self.assertEqual([proof["part"] for proof in self.journal("proof")], [None, "b", None])
 
+    def test_a_write_does_not_land_on_a_map_inside_a_part_taken_off(self):
+        self.draws("show", title="t", parts=PARTS)
+        self.draws("show", title="In", inside="a", parts=[{"id": "x", "label": "X", "files": ["lib/x.py"]}])
+        self.hook("changed", **edit("/w/s/lib/x.py"))
+        self.assertEqual(self.journal("write")[-1]["part"], "x")
+        # The part the inner map is drawn in is taken off: its map stays on disk, the page no longer shows it.
+        self.draws("update", id="a", gone=True)
+        self.hook("changed", **edit("/w/s/lib/x.py"))
+        self.assertEqual(self.journal("write")[-1]["part"], None)
+        self.assertIn("on no part of the map: /w/s/lib/x.py", self.said("stop"))
+
     def test_a_part_that_changed_is_asked_to_show_that_it_works(self):
         self.draws("show", title="t", parts=PARTS)
         self.assertEqual(self.hook("stop"), "")

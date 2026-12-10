@@ -31,7 +31,8 @@ finds the parts the change belongs to:
   other functions of it.
 
 The change is recorded on the first of these and noted on the others. If an
-agent drew a map inside a part, its changes are looked for there first.
+agent drew a map inside a part the page still has, its changes are looked
+for there first.
 
 A file that is neither in the folder the session started in nor in the one
 the agent works in, and that no part names, is not the work: the agent's own

@@ -121,8 +121,8 @@ def within(path: str, roots: tuple) -> bool:
 
 
 def place(stage: pathlib.Path, agent: dict, path: str, touched: list[str], roots: tuple) -> tuple[str, list[str]]:
-    """Where on the map a change is: in the map the agent drew inside a part, or in the session's."""
-    for inside in ([agent["inside"]] if agent["inside"] else []) + [""]:
+    """Where on the map a change is: in the map the agent drew inside a part the page still has, or in the session's."""
+    for inside in ([agent["inside"]] if agent["inside"] and shown(stage, "", agent["inside"]) else []) + [""]:
         view = aiviz_stage.read(aiviz_stage.picture(stage, inside)) or {}
         found = owners(view.get("parts") or [], path, touched, roots)
         if found:
