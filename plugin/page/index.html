@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>aiviz</title>
+<style>
+:root{--bg:#131316;--card:#1c1c21;--ink:#ececf1;--soft:#9a9aa6;--line:#3a3a44;--new:#3fbf9a;--change:#9d8cf0;--remove:#e0705f;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+@media (prefers-color-scheme: light){:root{--bg:#f6f6f3;--card:#fff;--ink:#1b1b1f;--soft:#6b6b76;--line:#d3d3cb;--new:#0f7a5c;--change:#5b47c4;--remove:#b5402f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,sans-serif;display:grid;grid-template-columns:190px minmax(0,1fr);min-height:100vh}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:8px;padding:5px 12px;cursor:pointer}
+button:hover{border-color:var(--soft)}
+button.on{background:var(--line)}
+#rail{border-right:1px solid var(--line);padding:14px 10px}
+#rail button{display:block;width:100%;text-align:left;border-color:transparent;margin-bottom:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#rail small{display:block;color:var(--soft);overflow:hidden;text-overflow:ellipsis}
+main{padding:18px 26px 90px;min-width:0}
+h1{font-size:19px;font-weight:600;margin:0 0 4px}
+h1 a{color:var(--soft);cursor:pointer}
+h2{font-size:12px;font-weight:600;color:var(--soft);margin:18px 0 6px;text-transform:none}
+#top{display:flex;gap:8px;align-items:center;margin:8px 0 14px;min-height:32px}
+#legend{color:var(--soft);font-size:12px;margin-left:auto}
+#legend b{font-weight:500;margin-left:10px}
+#map{position:relative;overflow:hidden}
+#fit{position:absolute;left:0;top:0;transform-origin:0 0}
+#fit svg{position:absolute;left:0;top:0;overflow:visible}
+#fit path{fill:none;stroke:var(--soft);stroke-width:1.5;transition:opacity .5s}
+#fit path.fresh{stroke:var(--new)}
+.hide{opacity:0!important;pointer-events:none}
+.part{--c:var(--line);position:absolute;width:240px;height:92px;text-align:left;background:var(--card);border:1.5px solid var(--c);border-radius:10px;padding:8px 10px;overflow:hidden;transition:opacity .5s,background .4s,border-color .4s}
+.part.touched{--c:var(--change);background:color-mix(in srgb,var(--c) 13%,var(--card))}
+.part.p-new{--c:var(--new)}.part.p-change{--c:var(--change)}.part.p-remove{--c:var(--remove)}
+.part.planned{border-style:dashed}
+.part.gone .label{text-decoration:line-through}
+.part.sel{outline:2px solid var(--ink);outline-offset:2px}
+.part.active{animation:pulse 1.6s ease-in-out infinite}
+.part span,.part b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.part .tag{position:absolute;right:9px;top:8px;font-size:11px;color:var(--c)}
+.part .label{font-weight:600}
+.part .note{font-size:12px;color:var(--soft)}
+.part .head{font-family:var(--mono);font-size:12px;margin-top:5px}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--c) 55%,transparent)}50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--c) 0%,transparent)}}
+#panel,#off,#asks{max-width:980px}
+.ask{border:1.5px solid var(--ink);border-radius:10px;padding:12px 14px;margin-bottom:14px}
+.ask .opts{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
+.ask .opt{flex:1 1 200px;text-align:left;padding:10px 12px}
+.ask .opt small{display:block;color:var(--soft)}
+.ask .opt img{display:block;max-width:100%;border-radius:6px;margin-top:6px}
+.case{display:flex;align-items:center;margin:10px 0;flex-wrap:wrap;row-gap:6px}
+.chip{font-family:var(--mono);font-size:13px;border:1px solid var(--line);border-radius:16px;padding:6px 12px;max-width:40%;overflow-wrap:anywhere;background:var(--card);white-space:pre-wrap}
+.chip.bad{border-color:var(--remove);color:var(--remove)}
+.chip.out{animation:appear .4s 2.2s both}
+.pipe{flex:0 0 48px;height:1.5px;background:var(--soft);position:relative}
+.pipe i{position:absolute;top:-4px;left:0;width:9px;height:9px;border-radius:50%;background:var(--new);opacity:0;animation:go 1.1s ease-in-out both}
+.pipe.two i{animation-delay:1.1s}
+.box{border:1.5px solid var(--change);border-radius:8px;padding:7px 12px;font-weight:600;font-size:13px}
+.was{font-family:var(--mono);font-size:12px;color:var(--soft);text-decoration:line-through;margin-left:10px;animation:appear .4s 2.4s both}
+@keyframes go{0%{left:0;opacity:0}15%,85%{opacity:1}100%{left:calc(100% - 9px);opacity:0}}
+@keyframes appear{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion: reduce){.pipe i,.part.active{animation:none}.chip.out,.was{animation:none}}
+.cap{color:var(--soft);font-size:12px;margin:2px 0 8px}
+.bar{display:grid;grid-template-columns:110px minmax(0,1fr) 130px;gap:10px;align-items:center;margin:5px 0}
+.bar div{height:9px;border-radius:5px;background:var(--soft);transition:width .8s}
+.bar .after{background:var(--new)}
+.bar span:last-child{font-family:var(--mono);font-size:12px;text-align:right}
+.pics{display:flex;gap:12px;flex-wrap:wrap}.pics figure{margin:0;flex:1 1 280px}.pics img{max-width:100%;border-radius:8px;border:1px solid var(--line)}.pics figcaption{font-size:12px;color:var(--soft)}
+table{border-collapse:collapse;font-size:13px}td,th{border-bottom:1px solid var(--line);padding:5px 14px 5px 0;text-align:left;font-weight:400}th{color:var(--soft)}td s{color:var(--soft);margin-right:6px}
+pre{font:12px/1.5 var(--mono);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;overflow:auto;margin:6px 0;white-space:pre-wrap}
+pre .add{color:var(--new)}pre .del{color:var(--remove);text-decoration:line-through}
+.row{display:flex;gap:10px;align-items:baseline;padding:3px 0;font-size:13px}
+.row.file{cursor:pointer}.row .path{font-family:var(--mono)}.row .n{color:var(--soft);font-family:var(--mono);font-size:12px}
+.row .ok{color:var(--new)}.row .no{color:var(--remove)}
+#replay{position:fixed;left:190px;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:10px 26px;display:flex;gap:10px;align-items:center}
+#replay input{flex:1}
+#moment{color:var(--soft);font-size:12px;min-width:150px;text-align:right}
+.empty{color:var(--soft);margin-top:40px}
+@media (max-width:700px){body{grid-template-columns:minmax(0,1fr)}#rail{border-right:0;border-bottom:1px solid var(--line)}#replay{left:0}}
+</style>
+</head>
+<body>
+<nav id="rail"></nav>
+<main>
+<h1 id="title"></h1>
+<div id="top"></div>
+<div id="asks"></div>
+<div id="map"><div id="fit"></div></div>
+<div id="panel"></div>
+<div id="off"></div>
+</main>
+<div id="replay"><button id="play">Play</button><input id="scrub" type="range" min="0" max="0" value="0" aria-label="Moment"><button id="live">Live</button><span id="moment"></span></div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = text => String(text ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+const W = 240, H = 92, GX = 70, GY = 20, WARM = 90000;
+const S = {stage: null, stages: [], events: [], next: 0, cursor: null, mode: 'now', inside: '', sel: null, asks: [], open: new Set(), timer: null, drawn: {}};
+const key = (inside, part) => (inside || '') + '\u0000' + part;
+
+// The journal up to a moment, as the page shows it.
+function fold(events, n) {
+  const F = {maps: {}, on: {}, off: [], loose: [], now: 0};
+  const slot = where => F.on[where] ??= {result: [], write: [], proof: []};
+  for (let i = 0; i < n; i++) {
+    const e = events[i];
+    F.now = Date.parse(e.t) || F.now;
+    if (e.kind === 'picture') F.maps[e.inside || ''] = e.view;
+    else if (e.kind === 'placed') {
+      [e.part, ...(e.also || [])].forEach(part => slot(key(e.inside, part)).write.push(...F.off.filter(w => w.path === e.path)));
+      F.off = F.off.filter(w => w.path !== e.path);
+    } else if (e.part == null) (e.kind === 'write' ? F.off : F.loose).push(e);
+    else if (slot(key(e.inside, e.part))[e.kind]) [e.part, ...(e.also || [])].forEach(part => slot(key(e.inside, part))[e.kind].push(e));
+  }
+  return F;
+}
+
+// Columns by what feeds what; a part sits after everything that leads to it.
+function layout(parts) {
+  const by = Object.fromEntries(parts.map(p => [p.id, p]));
+  const leads = p => [...new Set([...(p.to || []), ...(p.to_before || [])])].filter(id => by[id]);
+  const before = {};
+  parts.forEach(p => leads(p).forEach(id => (before[id] ??= []).push(p.id)));
+  const depth = {};
+  const deep = (id, seen) => {
+    if (depth[id] != null) return depth[id];
+    if (seen.has(id)) return 0;
+    seen.add(id);
+    return depth[id] = Math.max(0, ...(before[id] || []).map(from => deep(from, seen) + 1));
+  };
+  const columns = [];
+  parts.forEach(p => (columns[deep(p.id, new Set())] ??= []).push(p.id));
+  const tall = Math.max(...columns.map(c => c ? c.length : 0));
+  const at = {};
+  columns.forEach((column, x) => (column || []).forEach((id, y) => {
+    at[id] = {x: x * (W + GX), y: (tall - column.length) * (H + GY) / 2 + y * (H + GY)};
+  }));
+  return {at, width: columns.length * (W + GX) - GX, height: tall * (H + GY) - GY};
+}
+
+const short = path => String(path || '').split('/').slice(-2).join('/');
+function headline(slot, id) {
+  const shown = slot?.result.at(-1)?.result;
+  if (shown) {
+    if (shown.type === 'case') return `${shown.in} → ${shown.out}`;
+    if (shown.type === 'same') return `same: ${shown.caption}`;
+    if (shown.type === 'number') return shown.bars.map(b => b.value).join(' → ') + ' ' + (shown.unit || '');
+    return shown.caption || shown.type;
+  }
+  const proof = slot?.proof.at(-1);
+  if (proof) return (proof.ok ? '✓ ' : '✗ ') + proof.line;
+  // A part that only names a function a change touched shows no count of its own.
+  const own = (slot?.write || []).filter(w => w.part === id || w.part == null), files = new Set(own.map(w => w.path)).size;
+  return own.length ? `+${own.reduce((n, w) => n + w.added, 0)} −${own.reduce((n, w) => n + w.removed, 0)} in ${files} file${files > 1 ? 's' : ''}` : '';
+}
+const TAGS = {new: ['to come', 'new'], change: ['will change', 'changed'], remove: ['will go', 'gone']};
+
+function drawMap(view, F, now) {
+  const parts = view.parts, signature = S.stage + key(S.inside, JSON.stringify(parts.map(p => [p.id, p.to, p.to_before])));
+  const fit = $('fit');
+  if (S.drawn.signature !== signature) {
+    const L = layout(parts);
+    let paths = '';
+    parts.forEach(p => new Set([...(p.to || []), ...(p.to_before || [])]).forEach(id => {
+      if (!L.at[id]) return;
+      const a = L.at[p.id], b = L.at[id], x1 = a.x + W, y1 = a.y + H / 2, x2 = b.x - 5, y2 = b.y + H / 2, bend = Math.max(30, Math.abs(x2 - x1) / 2);
+      paths += `<path data-from="${esc(p.id)}" data-to="${esc(id)}" marker-end="url(#head)" d="M${x1} ${y1} C${x1 + bend} ${y1} ${x2 - bend} ${y2} ${x2} ${y2}"/>`;
+    }));
+    fit.innerHTML = `<svg width="${L.width}" height="${L.height}"><defs><marker id="head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M2 1L8 5L2 9" style="stroke:context-stroke;fill:none"/></marker></defs>${paths}</svg>`
+      + parts.map(p => `<button class="part" data-id="${esc(p.id)}" style="left:${L.at[p.id].x}px;top:${L.at[p.id].y}px"><span class="tag"></span><b class="label"></b><span class="note"></span><span class="head"></span></button>`).join('');
+    S.drawn = {signature, L};
+  }
+  const L = S.drawn.L, room = $('map').clientWidth, scale = Math.min(1, room / L.width);
+  fit.style.transform = `scale(${scale})`;
+  fit.style.width = L.width + 'px';
+  $('map').style.height = Math.ceil(L.height * scale) + 4 + 'px';
+  const by = Object.fromEntries(parts.map(p => [p.id, p])), before = S.mode === 'before';
+  const asked = new Set(S.cursor != null ? [] : S.asks.filter(a => !a.answered && (a.inside || '') === S.inside).map(a => a.part));
+  fit.querySelectorAll('.part').forEach(box => {
+    const p = by[box.dataset.id], slot = F.on[key(S.inside, p.id)], touched = !!slot?.write.length;
+    const last = slot?.write.at(-1), active = !before && last && now - Date.parse(last.t) < WARM;
+    box.className = 'part' + (p.plan ? ` p-${p.plan}` : '') + (!before && touched ? ' touched' : '') + (p.plan && (before || !touched) ? ' planned' : '')
+      + (!before && p.plan === 'remove' && touched ? ' gone' : '') + (before && p.plan === 'new' ? ' hide' : '') + (S.sel === p.id ? ' sel' : '') + (active ? ' active' : '');
+    const who = active ? (last.as || (last.who === 'main' ? 'session' : 'agent')) + ' on it' : '';
+    box.querySelector('.tag').textContent = before ? '' : asked.has(p.id) ? 'your choice' : who || (p.plan ? TAGS[p.plan][+touched] : touched ? 'changed' : '');
+    box.querySelector('.label').textContent = p.label;
+    box.querySelector('.label').style.paddingRight = box.querySelector('.tag').textContent.length * 6 + 10 + 'px';
+    box.querySelector('.note').textContent = p.note || '';
+    box.querySelector('.head').textContent = before ? '' : headline(slot, p.id);
+    box.title = (p.files || []).join('\n');
+  });
+  fit.querySelectorAll('path[data-from]').forEach(path => {
+    const from = by[path.dataset.from], to = path.dataset.to;
+    const was = (from.to_before || from.to || []).includes(to) && from.plan !== 'new' && by[to]?.plan !== 'new';
+    const is = (from.to || []).includes(to);
+    path.setAttribute('class', (before ? was : is) ? (!before && !was ? 'fresh' : '') : 'hide');
+  });
+}
+
+// The lines of two texts, as kept, taken out or put in.
+function diff(a, b) {
+  const x = a.split('\n'), y = b.split('\n');
+  if (x.length * y.length > 60000) return [...x.map(t => ['del', t]), ...y.map(t => ['add', t])];
+  const m = Array.from({length: x.length + 1}, () => new Uint16Array(y.length + 1));
+  for (let i = x.length - 1; i >= 0; i--) for (let j = y.length - 1; j >= 0; j--) m[i][j] = x[i] === y[j] ? m[i + 1][j + 1] + 1 : Math.max(m[i + 1][j], m[i][j + 1]);
+  const lines = [];
+  for (let i = 0, j = 0; i < x.length || j < y.length;) {
+    if (i < x.length && j < y.length && x[i] === y[j]) { lines.push(['', x[i]]); i++; j++; }
+    else if (i < x.length && (j === y.length || m[i + 1][j] >= m[i][j + 1])) lines.push(['del', x[i++]]);
+    else lines.push(['add', y[j++]]);
+  }
+  return lines;
+}
+
+function showResult(shown, label) {
+  const cap = shown.caption ? `<div class="cap">${esc(shown.caption)}</div>` : '';
+  if (shown.type === 'case') return `<div class="case"><span class="chip">${esc(shown.in)}</span><span class="pipe"><i></i></span><span class="box">${esc(label)}</span><span class="pipe two"><i></i></span><span class="chip out${shown.refused ? ' bad' : ''}">${esc(shown.out)}</span>${shown.was != null ? `<span class="was">${esc(shown.was)}</span>` : ''}</div>${cap}`;
+  if (shown.type === 'same') return `<div class="row"><span class="ok">behaves as before</span><span>${esc(shown.caption)}</span></div>`;
+  if (shown.type === 'number') {
+    const most = Math.max(...shown.bars.map(b => +b.value || 0)) || 1;
+    return cap + shown.bars.map(b => `<div class="bar"><span>${esc(b.label)}</span><span><div class="${b.tone === 'after' ? 'after' : ''}" style="width:${Math.round(100 * (+b.value || 0) / most)}%"></div></span><span>${esc(b.value)} ${esc(shown.unit || '')}</span></div>`).join('');
+  }
+  if (shown.type === 'pictures') return cap + '<div class="pics">' + ['before', 'after'].filter(side => shown[side]).map(side => `<figure><img src="/kept/${encodeURIComponent(S.stage)}/${esc(shown[side].split('/').pop())}" alt="${side}"><figcaption>${side}</figcaption></figure>`).join('') + '</div>';
+  if (shown.type === 'table') {
+    const cell = c => c && typeof c === 'object' ? `<s>${esc(c.before)}</s>${esc(c.after)}` : esc(c);
+    return cap + `<table><tr>${shown.columns.map(c => `<th>${esc(c)}</th>`).join('')}</tr>${shown.rows.map(r => `<tr>${r.map(c => `<td>${cell(c)}</td>`).join('')}</tr>`).join('')}</table>`;
+  }
+  if (shown.type === 'snippet') return cap + (shown.before ? `<pre>${diff(shown.before, shown.after || '').map(([c, t]) => `<span class="${c}">${esc(t)}</span>`).join('\n')}</pre>` : `<pre>${esc(shown.after)}</pre>`);
+  return '';
+}
+
+function showFiles(writes) {
+  const files = {};
+  writes.forEach(w => (files[w.path] ??= []).push(w));
+  return Object.entries(files).map(([path, list]) => {
+    const who = [...new Set(list.map(w => w.as || (w.who === 'main' ? 'session' : 'agent')))].join(', ');
+    const code = S.open.has(path) ? list.map(w => `<pre>${diff(w.before || '', w.after || '').map(([c, t]) => `<span class="${c}">${esc(t)}</span>`).join('\n')}</pre>`).join('') : '';
+    return `<div class="row file" data-file="${esc(path)}" title="${esc(path)}"><span class="path">${esc(short(path))}</span><span class="n">+${list.reduce((n, w) => n + w.added, 0)} −${list.reduce((n, w) => n + w.removed, 0)}${list[0].new ? ' new' : ''}</span><span class="n">${esc(who)}</span></div>${code}`;
+  }).join('');
+}
+
+function showProofs(proofs) {
+  const latest = {};
+  proofs.forEach(p => latest[p.what] = p);
+  return Object.values(latest).map(p => `<div class="row"><span class="${p.ok ? 'ok' : 'no'}">${p.ok ? '✓' : '✗'} ${esc(p.what)}</span><span class="n">${esc(p.line)}</span></div>`).join('');
+}
+
+function drawPanel(view, F) {
+  const p = view.parts.find(p => p.id === S.sel);
+  let html = '';
+  if (p) {
+    const slot = F.on[key(S.inside, p.id)] || {result: [], write: [], proof: []};
+    html = `<h2>${esc(p.label)}${!S.inside && F.maps[p.id] ? ` <button data-into="${esc(p.id)}">Open its own map</button>` : ''}</h2>`;
+    html += slot.result.slice().reverse().map(r => showResult(r.result, p.label)).join('');
+    html += showProofs(slot.proof) + showFiles(slot.write);
+    if (!slot.result.length && !slot.write.length && !slot.proof.length) html += '<div class="cap">Nothing has happened on it yet.</div>';
+  }
+  if (S.drawn.panel !== html) $('panel').innerHTML = S.drawn.panel = html;
+  const off = S.inside || S.mode === 'before' ? '' : (F.off.length ? '<h2>Changed, on no part of the map</h2>' + showFiles(F.off) : '') + (F.loose.length ? '<h2>Test results before the map was drawn</h2>' + showProofs(F.loose) : '');
+  if (S.drawn.off !== off) $('off').innerHTML = S.drawn.off = off;
+}
+
+function drawAsks() {
+  const html = S.cursor != null ? '' : S.asks.map(a => `<div class="ask"><b>${esc(a.question)}</b>${a.answered ? `<div class="cap">You chose ${esc(a.answered)}.</div>` : `<div class="opts">${a.options.map(o => `<button class="opt" data-ask="${esc(a.id)}" data-choice="${esc(o.label)}"><b>${esc(o.label)}</b>${o.label === a.recommend ? ' <small style="display:inline">recommended</small>' : ''}<small>${esc(o.why)}</small>${o.picture ? `<img src="/kept/${encodeURIComponent(S.stage)}/${esc(o.picture.split('/').pop())}" alt="">` : ''}</button>`).join('')}</div>${a.leaning ? `<div class="cap">The agent goes ahead with ${esc(a.recommend)} meanwhile.</div>` : ''}`}</div>`).join('');
+  if (S.drawn.asks !== html) $('asks').innerHTML = S.drawn.asks = html;
+}
+
+function render() {
+  const n = S.cursor ?? S.events.length, F = fold(S.events, n), main = F.maps[''];
+  const rail = S.stages.map(s => `<button data-stage="${esc(s.name)}" class="${s.name === S.stage ? 'on' : ''}">${esc(s.name)}<small>${esc(s.title)}</small></button>`).join('');
+  if (S.rail !== rail) $('rail').innerHTML = S.rail = rail;
+  if (S.inside && !F.maps[S.inside]) S.inside = '';
+  const view = F.maps[S.inside];
+  $('scrub').max = S.events.length;
+  $('scrub').value = n;
+  $('live').className = S.cursor == null ? 'on' : '';
+  $('play').textContent = S.timer ? 'Stop' : 'Play';
+  $('moment').textContent = n ? `${new Date(F.now).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})} · ${n} of ${S.events.length}` : '';
+  if (!view) {
+    $('title').textContent = S.stage || 'aiviz';
+    $('top').innerHTML = $('fit').innerHTML = $('panel').innerHTML = $('asks').innerHTML = '';
+    $('map').style.height = '0';
+    S.drawn = {};
+    $('off').innerHTML = `<div class="empty">${S.stage ? 'No map yet. It appears when the agent draws one.' : 'No session has drawn a map yet.'}</div>`;
+    return;
+  }
+  const inner = S.inside && main?.parts.find(p => p.id === S.inside);
+  $('title').innerHTML = inner ? `<a data-out="1">${esc(main.title)}</a> › ${esc(inner.label)}` : esc(view.title);
+  const planned = view.parts.some(p => p.plan || p.to_before);
+  const top = (planned ? `<button data-mode="before" class="${S.mode === 'before' ? 'on' : ''}">Before</button><button data-mode="now" class="${S.mode === 'now' ? 'on' : ''}">Now</button>` : '')
+    + '<span id="legend"><b style="color:var(--new)">new</b><b style="color:var(--change)">changed</b><b style="color:var(--remove)">removed</b><b>dashed: planned</b></span>';
+  if (S.drawn.top !== top) $('top').innerHTML = S.drawn.top = top;
+  if (!planned) S.mode = 'now';
+  drawAsks();
+  drawMap(view, F, S.cursor == null ? Date.now() : F.now);
+  drawPanel(view, F);
+}
+
+async function get(path) {
+  const answer = await fetch(path);
+  if (!answer.ok) throw new Error(path);
+  return answer.json();
+}
+function choose(stage) {
+  if (stage === S.stage) return;
+  Object.assign(S, {stage, events: [], next: 0, cursor: null, mode: 'now', inside: '', sel: null, asks: [], drawn: {}});
+  S.open.clear();
+  if (location.hash.slice(1) !== encodeURIComponent(stage)) history.replaceState(null, '', '#' + encodeURIComponent(stage));
+  render();
+  tick();
+}
+let busy = false;
+async function tick() {
+  if (busy) return;
+  busy = true;
+  try {
+    S.stages = await get('/api/stages');
+    const wanted = decodeURIComponent(location.hash.slice(1));
+    if (!S.stage) choose(wanted || S.stages[0]?.name || null);
+    const stage = S.stage;
+    if (stage) {
+      const read = await get(`/api/${encodeURIComponent(stage)}/journal?from=${S.next}`), asks = await get(`/api/${encodeURIComponent(stage)}/asks`);
+      if (stage === S.stage) {
+        if (read.next < S.next) Object.assign(S, {events: [], next: 0});
+        else { S.events.push(...read.events); S.next = read.next; }
+        S.asks = asks;
+      }
+    }
+  } catch (fault) { /* the session ended, or is starting: the page waits */ }
+  busy = false;
+  render();
+}
+
+document.addEventListener('click', async event => {
+  const hit = name => event.target.closest(`[data-${name}]`);
+  let at;
+  if (at = hit('stage')) choose(at.dataset.stage);
+  else if (at = hit('mode')) S.mode = at.dataset.mode;
+  else if (at = hit('into')) Object.assign(S, {inside: at.dataset.into, sel: null});
+  else if (at = hit('out')) Object.assign(S, {inside: '', sel: null});
+  else if (at = hit('id')) S.sel = S.sel === at.dataset.id ? null : at.dataset.id;
+  else if (at = hit('file')) S.open.has(at.dataset.file) ? S.open.delete(at.dataset.file) : S.open.add(at.dataset.file);
+  else if (at = hit('ask')) {
+    await fetch(`/api/${encodeURIComponent(S.stage)}/answer`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({id: at.dataset.ask, choice: at.dataset.choice})});
+    return tick();
+  } else return;
+  render();
+});
+function stop() { clearInterval(S.timer); S.timer = null; }
+$('scrub').addEventListener('input', event => { stop(); S.cursor = +event.target.value >= S.events.length ? null : +event.target.value; render(); });
+$('live').addEventListener('click', () => { stop(); S.cursor = null; render(); });
+$('play').addEventListener('click', () => {
+  if (S.timer) { stop(); return render(); }
+  S.cursor = 0;
+  S.timer = setInterval(() => { if (++S.cursor >= S.events.length) { S.cursor = null; stop(); } render(); }, 700);
+  render();
+});
+window.addEventListener('hashchange', () => choose(decodeURIComponent(location.hash.slice(1))));
+window.addEventListener('resize', render);
+setInterval(tick, 1000);
+tick();
+</script>
+</body>
+</html>

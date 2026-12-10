@@ -1,0 +1,13 @@
+{
+  "name": "aiviz",
+  "owner": {
+    "name": "xFile3160"
+  },
+  "plugins": [
+    {
+      "name": "aiviz",
+      "source": "./plugin",
+      "description": "Shows the person an agent's work on a page instead of telling it: the map of the thing being worked on, where it changes, each part shown working, and the agent's choices."
+    }
+  ]
+}

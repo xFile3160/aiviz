@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""A stage: the folder that holds one session's picture.
+
+It is live/<name>/: the live folder is AIVIZ_LIVE, or ~/.aiviz/live; <name>
+is AIVIZ_NAME, or the name of the folder the session works in.
+
+  view.json             the map as it stands
+  inside/<part>.json    the map drawn inside a part
+  journal.jsonl         everything that happened, a line each: what the page reads
+  agents/<agent>.json   what the hooks remember of each agent
+  asks/<id>.json        a choice put to the person
+  answers/<id>.json     the person's answer to it
+  kept/                 the files that results show, as they were
+
+The journal's lines, each with its time "t" and the map it is about
+("inside": "" for the session's map, or the id of the part whose own map it
+is):
+
+  {"kind": "picture", "view": {"title", "parts"}}       a map drawn or changed
+  {"kind": "result",  "part", "result": {a display}}    a part shown working
+  {"kind": "write",   "part", "also", "who", "as", "path", "added", "removed", "new", "touched", "before", "after"}
+  {"kind": "proof",   "part", "who", "as", "what", "ok", "line"}
+  {"kind": "placed",  "part", "path"}                   a file given to a part after it was written
+"""
+
+import datetime
+import json
+import os
+import pathlib
+import re
+
+LIVE = pathlib.Path(os.environ.get("AIVIZ_LIVE") or pathlib.Path.home() / ".aiviz" / "live")
+
+
+def name(folder) -> str:
+    """The name of the stage of a session that works in a folder."""
+    return os.environ.get("AIVIZ_NAME") or pathlib.Path(folder).name
+
+
+def write(path: pathlib.Path, value) -> None:
+    # Written beside and moved in, so the page never reads half a file.
+    path.parent.mkdir(parents=True, exist_ok=True)
+    beside = path.with_suffix(".part")
+    beside.write_text(json.dumps(value))
+    beside.replace(path)
+
+
+def read(path: pathlib.Path):
+    try:
+        return json.loads(path.read_text())
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+def record(stage: pathlib.Path, event: dict) -> None:
+    """Adds one line to the stage's journal, with the time."""
+    stage.mkdir(parents=True, exist_ok=True)
+    now = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    with open(stage / "journal.jsonl", "a") as journal:
+        journal.write(json.dumps({"t": now, **event}) + "\n")
+
+
+def journal(stage: pathlib.Path) -> list[dict]:
+    try:
+        return [json.loads(line) for line in (stage / "journal.jsonl").read_text().splitlines() if line.strip()]
+    except (OSError, json.JSONDecodeError):
+        return []
+
+
+def written(events: list[dict]) -> dict:
+    """Where each write landed: (inside, part) to the places in the journal
+    of its writes, as (index, who, whether it is the part the write is
+    recorded on, not one that only names a function it touched). A file
+    placed later counts where it was placed."""
+    placed = {event["path"]: event for event in events if event["kind"] == "placed"}
+    found = {}
+    for index, event in enumerate(events):
+        if event["kind"] != "write":
+            continue
+        at = event if event.get("part") is not None else placed.get(event.get("path"), event)
+        for part in [at.get("part"), *(at.get("also") or [])]:
+            found.setdefault((at.get("inside") or "", part), []).append((index, event.get("who"), part == at.get("part")))
+    return found
+
+
+def picture(stage: pathlib.Path, inside) -> pathlib.Path:
+    return stage / "inside" / (re.sub(r"[^\w.-]", "-", inside) + ".json") if inside else stage / "view.json"

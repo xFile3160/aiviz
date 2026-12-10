@@ -1,0 +1,253 @@
+#!/usr/bin/env python3
+"""Hooks that put an agent's work on its map and make it show each part:
+Claude Code's, and Codex's, which have the same form.
+
+  aiviz_hook.py started   when a session starts (SessionStart): it gets its
+                          stage, is told how the map is kept (the server's
+                          own instructions), and the person gets the page's
+                          address
+  aiviz_hook.py agent     when the session starts another agent
+                          (SubagentStart): that agent is told the parts of
+                          the map and how to show its own
+  aiviz_hook.py before    before a file is written (PreToolUse on Edit,
+                          Write, and Codex's apply_patch): with no map
+                          drawn, or three changed files on no part of it,
+                          the write is held once and the agent is told why
+  aiviz_hook.py changed   after a tool (PostToolUse on Edit, Write,
+                          apply_patch, Bash and the aiviz tools): a file
+                          written lands on the part whose files name it and
+                          on the parts that name a function it touches, a
+                          test result on the part the agent is at; the
+                          agent is told when a file is on no part, when it
+                          moves on from a part that shows nothing, and the
+                          person's answers to its choices
+  aiviz_hook.py stop      when an agent is about to end (Stop,
+                          SubagentStop): it is given answers still to be
+                          told, or told once which parts it changed show
+                          nothing yet and which files are on no part
+
+Each agent has its own state, live/<name>/agents/<agent>.json: the part it
+is at, the files it changed that are on no part, the map it drew inside a
+part. <name> and the live folder are found as the server finds them, from
+the folder the hook's input names.
+
+  {"hooks": {
+     "SessionStart": [{"hooks": [{"type": "command", "command": "python3 <this file> started"}]}],
+     "SubagentStart": [{"hooks": [{"type": "command", "command": "python3 <this file> agent"}]}],
+     "PreToolUse": [{"matcher": "Edit|Write|apply_patch", "hooks": [{"type": "command", "command": "python3 <this file> before"}]}],
+     "PostToolUse": [{"matcher": "Edit|Write|apply_patch|Bash|mcp__.*aiviz.*", "hooks": [{"type": "command", "command": "python3 <this file> changed"}]}],
+     "Stop": [{"hooks": [{"type": "command", "command": "python3 <this file> stop"}]}],
+     "SubagentStop": [{"hooks": [{"type": "command", "command": "python3 <this file> stop"}]}]}}
+"""
+
+import json
+import os
+import pathlib
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+import aiviz_changes
+import aiviz_mcp
+import aiviz_page
+import aiviz_stage
+
+LIVE = aiviz_stage.LIVE
+ENOUGH = 3  # changed files on no part that make a map too short to go on with
+SHOW = (
+    "one real case through it (`in`, `out`, and `was` if what comes out changed), a number or a picture "
+    "before and after, or `same` when only its shape changed and its tests have passed"
+)
+
+
+def says(event: str, message: str = "", **fields) -> None:
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": event, **fields}, **({"systemMessage": message} if message else {})}))
+
+
+def answers(stage: pathlib.Path, inside) -> list[str]:
+    """The person's answers to the choices of the agent that draws in [inside], told once."""
+    told = []
+    for answer in sorted((stage / "answers").glob("*.json")):
+        asked = stage / "asks" / answer.name
+        ask, given = aiviz_stage.read(asked), aiviz_stage.read(answer)
+        # A choice its agent still waits on is answered there.
+        if not ask or not given or ask.get("waited") or ask.get("inside", "") != inside:
+            continue
+        kept = "" if given["choice"] != ask.get("recommend") else ", as you recommended"
+        told.append(f"The person answered \"{ask['question']}\": {given['choice']}{kept}.")
+        asked.unlink(missing_ok=True)
+        answer.unlink(missing_ok=True)
+    return told
+
+
+def owner(parts: list[dict], path: str, root: str):
+    """The id of the part a file belongs to: the one whose files name it, or
+    the folder it is in, most closely; None when none does."""
+
+    def full(named: str) -> str:
+        return os.path.normpath(named if os.path.isabs(named) else os.path.join(root, named))
+
+    target, best = full(path), (0, None)
+    for part in parts:
+        for named in part.get("files") or []:
+            at = full(named)
+            if (target == at or target.startswith(at + os.sep)) and len(at) > best[0]:
+                best = (len(at), part["id"])
+    return best[1]
+
+
+def owners(parts: list[dict], path: str, touched: list[str], root: str) -> list[str]:
+    """The ids of the parts a change belongs to, first the one it is recorded
+    on: the part whose files name the file, and the parts that name a
+    function or class the change touches."""
+    by_file = owner(parts, path, root)
+    by_name = [part["id"] for part in parts if set(part.get("names") or []) & set(touched) and (not part.get("files") or owner([part], path, root))]
+    # A part that is some functions of a file does not take a change to others of them.
+    finer = by_name and any(part["id"] == by_file and part.get("names") for part in parts)
+    return ([by_file] if by_file and by_file not in by_name and not finer else []) + by_name
+
+
+def place(stage: pathlib.Path, agent: dict, path: str, touched: list[str], root: str) -> tuple[str, list[str]]:
+    """Where on the map a change is: in the map the agent drew inside a part, or in the session's."""
+    for inside in ([agent["inside"]] if agent["inside"] else []) + [""]:
+        view = aiviz_stage.read(aiviz_stage.picture(stage, inside)) or {}
+        found = owners(view.get("parts") or [], path, touched, root)
+        if found:
+            return inside, found
+    return "", []
+
+
+def drew(stage: pathlib.Path, tool: str, given: dict, agent: dict, root: str) -> None:
+    """An agent drew: files that were on no part may be on one now, and it says where it is."""
+    agent["held"] = False
+    if tool.endswith("show"):
+        agent["inside"] = given.get("inside") or ""
+    elif tool.endswith("update"):
+        agent["at_inside"], agent["at"] = given.get("inside") or "", given.get("id")
+    still = []
+    for path in agent["off"]:
+        inside, parts = place(stage, agent, path, [], root)
+        if parts:
+            aiviz_stage.record(stage, {"kind": "placed", "inside": inside, "part": parts[0], "path": path})
+        else:
+            still.append(path)
+    agent["off"] = still
+
+
+def did(tool: str, given: dict, response, root: str) -> list[dict]:
+    """What a tool call did, as the journal keeps it. Claude Code writes
+    files with Edit and Write; Codex with apply_patch, whose patch is its
+    command."""
+    answered = response if isinstance(response, dict) else {}
+    if tool == "Bash":
+        output = response if isinstance(response, str) else "\n".join(str(answered.get(key, "")) for key in ("stdout", "stderr", "output"))
+        return aiviz_changes.proofs(output)
+    if tool == "Edit":
+        return [aiviz_changes.change(given.get("file_path"), given.get("old_string", ""), given.get("new_string", ""), False)]
+    if tool == "Write":
+        before = answered.get("originalFile") or ""
+        return [aiviz_changes.change(given.get("file_path"), before, given.get("content", ""), answered.get("type") == "create")]
+    if tool == "apply_patch":
+        return aiviz_changes.patched(str(given.get("command", "")), root)
+    return []
+
+
+def bare(stage: pathlib.Path, who: str) -> list[tuple[str, str]]:
+    """The parts this agent changed that show nothing yet, as (inside, part)."""
+    events = aiviz_stage.journal(stage)
+    shown = {(event.get("inside") or "", event["part"]) for event in events if event["kind"] == "result"}
+    return [where for where, writes in aiviz_stage.written(events).items() if where[1] and where not in shown and any(by == who and first for _, by, first in writes)]
+
+
+def main(argv: list[str]) -> int:
+    given = json.load(sys.stdin)
+    root = given.get("cwd") or os.getcwd()
+    name = aiviz_stage.name(root)
+    stage = LIVE / name
+    who = given.get("agent_id") or "main"
+    file = stage / "agents" / f"{who}.json"
+    # The session draws the map; an agent it started draws one only inside a part, if it does.
+    agent = {"held": False, "off": [], "at": None, "at_inside": "", "nudged": [], "inside": "" if who == "main" else None, **(aiviz_stage.read(file) or {})}
+    mapped = (stage / "view.json").exists()
+    short = "{} you changed {} on no part of the map: {}. Add the part with the aiviz update tool (a new id, a label, its files), or give the file to the part it belongs to."
+    if argv[0] == "started":
+        stage.mkdir(parents=True, exist_ok=True)
+        says(
+            "SessionStart",
+            message=f"aiviz: this session's picture is at {aiviz_page.address(name)}",
+            additionalContext=f"{aiviz_mcp.INSTRUCTIONS}\nThe map is drawn with the aiviz tools: show, update, ask.",
+        )
+        return 0
+    if argv[0] == "agent":
+        parts = (aiviz_stage.read(stage / "view.json") or {}).get("parts") or []
+        if parts:
+            listed = "; ".join(f"{part['id']} ({part['label']}: {', '.join((part.get('files') or []) + (part.get('names') or [])) or 'no files named'})" for part in parts)
+            says(
+                "SubagentStart",
+                additionalContext=f"The person follows this work on a page, by looking. The session that started you drew a map of the thing being worked on, with these parts: {listed}. The files you change land on it by themselves, and so do test results: do not report them. When the part you work on works, call the aiviz update tool with its id and a `result`: {SHOW}. A file you change that is on no part: add the part with update (a new id, a label, its files). A label is a few words, a note one line.",
+            )
+        return 0
+    if argv[0] == "before":
+        if agent["held"] or (mapped and len(agent["off"]) < ENOUGH):
+            return 0
+        agent["held"] = True
+        aiviz_stage.write(file, agent)
+        says(
+            "PreToolUse",
+            permissionDecision="deny",
+            permissionDecisionReason=(
+                short.format(f"{len(agent['off'])} files", "are", ", ".join(agent["off"])) + " Then write the file again."
+                if mapped
+                else "The person watches this work on a page and there is no map yet. First call the aiviz show tool with the parts of the thing you are about to change and their neighbours: for each its files, what it feeds, and what you plan for it; then write the file again."
+            ),
+        )
+        return 0
+    if argv[0] == "changed":
+        tool = given.get("tool_name", "")
+        told = []
+        if "aiviz" in tool:
+            if "Drawn." in json.dumps(given.get("tool_response")):
+                drew(stage, tool, given.get("tool_input") or {}, agent, root)
+        else:
+            for event in did(tool, given.get("tool_input") or {}, given.get("tool_response"), root):
+                if event["kind"] == "write":
+                    path = os.path.normpath(os.path.join(root, event["path"] or ""))
+                    event = {**event, "path": path}
+                    inside, parts = place(stage, agent, path, event.get("touched") or [], root)
+                    part, also = (parts[0], parts[1:]) if parts else (None, [])
+                    left = (agent["at_inside"], agent["at"])
+                    if part is None:
+                        if path not in agent["off"]:
+                            agent["off"].append(path)
+                            if mapped and len(agent["off"]) % ENOUGH == 1:
+                                told.append(short.format("A file", "is", path))
+                    elif left != (inside, part):
+                        # It moved on: the part it left should show that it works.
+                        if left[1] and left[1] not in agent["nudged"] and left in bare(stage, who):
+                            agent["nudged"].append(left[1])
+                            told.append(f"You moved on from {left[1]}, which shows nothing the person can look at yet. With your next action, send the aiviz update for it with a result: {SHOW}.")
+                        agent["at_inside"], agent["at"] = inside, part
+                else:
+                    inside, part, also = agent["at_inside"], agent["at"], []
+                aiviz_stage.record(stage, {**event, "inside": inside, "part": part, "also": also, "who": who, "as": given.get("agent_type") or ""})
+        aiviz_stage.write(file, agent)
+        told += answers(stage, agent["inside"])
+        if told:
+            says("PostToolUse", additionalContext=" ".join(told))
+        return 0
+    told = answers(stage, agent["inside"])
+    if not told and not given.get("stop_hook_active"):
+        if not mapped and agent["off"]:
+            told.append("The person watches this work on a page and you have drawn nothing: call the aiviz show tool with the parts of the thing you changed, their files and what each feeds, then show each part you changed with update and a result, then finish.")
+        elif mapped:
+            parts = [part for _, part in bare(stage, who)]
+            if parts:
+                told.append(f"These parts you changed show nothing the person can look at: {', '.join(parts)}. For each, send the aiviz update with a result: {SHOW}. Then finish.")
+            if agent["off"]:
+                told.append(short.format(f"{len(agent['off'])} files" if len(agent["off"]) > 1 else "A file", "are" if len(agent["off"]) > 1 else "is", ", ".join(agent["off"])))
+    if told:
+        print(json.dumps({"decision": "block", "reason": " ".join(told)}))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

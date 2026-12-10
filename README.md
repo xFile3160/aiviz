@@ -1,0 +1,145 @@
+# aiviz
+
+Watch what a coding agent is doing as a picture, instead of reading what it
+says it did.
+
+aiviz is a plugin for [Claude Code](https://claude.com/claude-code) (and, by
+hand, for Codex). While a session works, a page in your browser shows a map
+of the thing being worked on, where it is changing, each changed part shown
+working with a real case, and the choices the agent leaves to you.
+
+![The page after a session: the map, and one part's case](docs/images/now.png)
+
+The picture above is a real session. It was asked to fix how an invoice's tax
+is rounded and to split one function into three. Nothing in the request
+mentioned pictures.
+
+## What you see
+
+- **The map.** The parts of the thing being worked on, by their real names,
+  laid out by what feeds what. A part the agent plans to touch is dashed. It
+  turns solid when a change lands on it: green for new, purple for changed,
+  red for removed.
+- **Before and Now.** The same map as the thing was, and as it is becoming.
+- **Each part shown working.** Under a part's name is what the agent showed
+  for it: a case that went through it (what went in, what came out, and what
+  came out before), a number before and after, or a picture. A click on the
+  part opens it, with its test results and its changed code.
+- **Choices.** A decision that is yours appears above the map, with the
+  option the agent recommends. You answer with a click.
+- **Replay.** The bar at the bottom plays the session back from its start.
+
+| Before | A choice |
+| --- | --- |
+| ![The map as the code was](docs/images/before.png) | ![A choice put by the agent, above the planned map](docs/images/choice.png) |
+
+aiviz knows nothing about your project. The agent draws the map and shows the
+cases; the plugin tells it how, records its changes and test results on the
+map without its help, and holds it to showing each part it changed. The same
+page serves a refactor, a new feature, a document, or a plan made before any
+file is touched.
+
+## Requirements
+
+- Python 3 on the `PATH` as `python3`. Nothing else is installed: the plugin
+  uses the standard library only, and the page is one HTML file.
+- Claude Code, or Codex CLI.
+- A browser.
+
+Developed and tested on Linux with Python 3.12. macOS should behave the
+same. Windows is untested.
+
+## Install in Claude Code
+
+```bash
+claude plugin marketplace add xFile3160/aiviz
+claude plugin install aiviz@aiviz
+```
+
+The same from inside a session: `/plugin marketplace add xFile3160/aiviz`,
+then `/plugin install aiviz@aiviz`.
+
+To try it for one session without installing anything:
+
+```bash
+git clone https://github.com/xFile3160/aiviz
+claude --plugin-dir aiviz/plugin
+```
+
+Codex needs two steps by hand; see [docs/codex.md](docs/codex.md).
+
+## Use
+
+1. Start a session in your project as usual. Its first line gives the page's
+   address: `http://127.0.0.1:8377/#<folder name>`. Open it.
+2. Ask for the work. Before its first change, the agent draws the map. The
+   first time it uses the aiviz tools, Claude Code asks for your permission;
+   allow them for the project and it will not ask again.
+3. Watch. Changes and test results land on the map as they happen. When the
+   agent puts a choice, answer it on the page.
+4. Afterwards, the session stays on the page and can be replayed. With no
+   session open, serve the page yourself:
+
+   ```bash
+   python3 aiviz/plugin/tools/aiviz_page.py
+   ```
+
+Each folder you work in has its own picture, named after the folder; the
+list on the left of the page switches between them.
+
+## Settings
+
+All are environment variables, set where the session is started.
+
+| Variable | Default | What it sets |
+| --- | --- | --- |
+| `AIVIZ_PORT` | `8377` | The port of the page. |
+| `AIVIZ_LIVE` | `~/.aiviz/live` | The folder the pictures are kept in. |
+| `AIVIZ_NAME` | the folder's name | The name of this session's picture. |
+| `AIVIZ_WAIT` | `600` | Seconds the agent waits for your answer to a choice before going on with what does not depend on it. |
+
+## What stays on your machine
+
+Everything. The page is served on `127.0.0.1` only and loads nothing from the
+network. The pictures are plain files under `~/.aiviz/live/`: for each change
+they hold the file's path and up to 1,200 characters of the code before and
+after. Delete a folder there to forget a picture.
+
+## What it does not do
+
+- A change made by a shell command (`sed`, a formatter, a code generator) is
+  not seen. Only the agent's own file tools are.
+- Test results are recognised by their wording, for Bazel, Flutter, pytest,
+  unittest, Cargo, go test and Jest. Others are not recorded.
+- The map is the agent's. A part or a link it leaves out is missing from the
+  picture, in Before as in Now.
+- A picture belongs to a folder, not to a session: a new session in the same
+  folder goes on with the map that is there until it draws a new one, and two
+  projects whose folders share a name share a picture unless `AIVIZ_NAME`
+  tells them apart.
+- A map holds at most 14 parts; a larger thing is drawn as parts that each
+  have their own map inside.
+
+## How it works
+
+[docs/](docs/) describes each piece:
+
+- [How it works](docs/how-it-works.md): the server, the hooks, the page, and
+  what passes between them.
+- [The map and the tools](docs/tools.md): what the agent draws, and with
+  which calls.
+- [The hooks](docs/hooks.md): how changes land on the map, and how the agent
+  is held to showing its work.
+- [The page](docs/page.md): what it shows, and the small server behind it.
+- [The stage](docs/stage.md): the files a picture is kept in.
+- [Codex](docs/codex.md): setting it up for Codex CLI.
+
+## Development
+
+```bash
+python3 plugin/tools/aiviz_mcp_test.py
+python3 plugin/tools/aiviz_changes_test.py
+claude plugin validate plugin
+```
+
+The tests need Python 3.11 or later.

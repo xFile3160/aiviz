@@ -1,0 +1,81 @@
+# The stage
+
+A stage is the folder one picture is kept in: `~/.aiviz/live/<name>/`, or
+`$AIVIZ_LIVE/<name>/`. `<name>` is the name of the folder the session works
+in, or `AIVIZ_NAME`. The server, the hooks and the page all find it the same
+way (`plugin/tools/aiviz_stage.py`), and nothing else connects them.
+
+```
+~/.aiviz/live/invoice/
+  view.json            the map as it stands
+  inside/<part>.json   the map drawn inside a part
+  journal.jsonl        everything that happened, a line each
+  agents/<agent>.json  what the hooks remember of each agent
+  asks/<id>.json       a choice put to the person
+  answers/<id>.json    the person's answer to it
+  kept/                the image files that results and options show
+```
+
+Every file is JSON, written beside its place and moved in, so a reader never
+sees half of one. A stage is safe to delete at any time; the next session in
+that folder starts a new one.
+
+## The journal
+
+`journal.jsonl` is the one file the page reads. Every line is an event with
+its time `t` (UTC) and `inside`: empty for the session's map, or the id of
+the part whose own map the event is about.
+
+A map drawn or changed:
+
+```json
+{"t": "…", "kind": "picture", "inside": "", "view": {"title": "…", "parts": [ … ]}}
+```
+
+A part shown working, with a result as [the tools](tools.md#results) take it:
+
+```json
+{"t": "…", "kind": "result", "inside": "", "part": "tax",
+ "result": {"type": "case", "in": "3 × 0.33 at 7.5%", "out": "tax 0.07", "was": "tax 0.06"}}
+```
+
+A file written:
+
+```json
+{"t": "…", "kind": "write", "inside": "", "part": "subtotal", "also": ["tax", "total"],
+ "who": "main", "as": "", "path": "/…/invoice/totals.py", "added": 14, "removed": 8,
+ "new": false, "touched": ["subtotal", "tax", "total"], "before": "…", "after": "…"}
+```
+
+- `part` is the part the change is recorded on, or `null` when the file is
+  on no part; `also` are the parts that name a function it touched.
+- `who` is `main` for the session, or the id of an agent it started; `as` is
+  that agent's kind.
+- `touched` are the names of the definitions in the changed text.
+- `before` and `after` are the changed text, 1,200 characters of each at
+  most.
+
+A test, build or lint result:
+
+```json
+{"t": "…", "kind": "proof", "inside": "", "part": "tests", "who": "main", "as": "",
+ "what": "tests", "ok": true, "line": "Ran 5 tests in 0.000s OK"}
+```
+
+A file given to a part after it was written, when the map was widened:
+
+```json
+{"t": "…", "kind": "placed", "inside": "", "part": "check", "path": "/…/check.py"}
+```
+
+The page draws any moment of a session by reading the journal up to that
+line: the last `picture` is the map, and each part carries the results,
+writes and test results recorded on it so far. That is all replay is.
+
+## Choices
+
+`ask` writes `asks/<id>.json`: the question, the options, the recommended
+one, the part it is about, and whether the agent is waiting. The page lists
+these files. Your click writes `answers/<id>.json` with the option chosen.
+The waiting `ask` call picks it up and removes both; for a choice the agent
+no longer waits on, a hook does.

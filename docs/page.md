@@ -1,0 +1,88 @@
+# The page
+
+The page is one file, `plugin/page/index.html`: plain HTML, CSS and
+JavaScript, with no dependency and nothing loaded from the network. It
+follows the light or dark setting of your system.
+
+![A part opened, with its changed code](images/code.png)
+
+## What it shows
+
+- **The list on the left**: every picture kept on this machine, the most
+  recently changed first. One is named after the folder its session works
+  in. The address `http://127.0.0.1:8377/#<name>` opens one directly.
+- **The map.** Parts are laid out in columns by what feeds what, and scaled
+  to fit the width.
+  - A part with a plan and no change yet is dashed, in the colour of its
+    plan, with *to come*, *will change* or *will go* in its corner.
+  - When a change lands on it, it becomes solid and says *new*, *changed* or
+    *gone*. For a minute and a half after a change it pulses, and its corner
+    names who is on it: the session, or the agent it started.
+  - The line under a part's name is the latest thing shown for it: its
+    result, else its last test result, else how many lines changed in how
+    many files.
+  - A part that a choice is about says *your choice*.
+- **Before and Now.** Shown when the map has plans. *Before* draws the thing
+  as it was: without the new parts, with the links of `to_before`. *Now*
+  draws it as it is becoming.
+- **A choice**, above the map: the question and its options, the recommended
+  one marked, each with its picture when it has one. A click answers it.
+- **A part's panel**, below the map, after a click on the part:
+  - what was shown for it. A case is played through the part, with what came
+    out before struck through; a number is drawn as bars; pictures are shown
+    before and after;
+  - its test results;
+  - its changed files, each with its lines added and removed and who changed
+    it. A click on a file opens the code, removed lines struck through and
+    added lines in green;
+  - *Open its own map*, when an agent drew one inside the part.
+- **Changed, on no part of the map**: files the agent changed that the map
+  does not cover yet.
+- **The bar at the bottom.** *Play* replays the session from its start, the
+  slider moves to any moment of it, *Live* comes back to now. Choices are
+  shown only when live.
+
+The page asks its server for news every second.
+
+## The server behind it
+
+`plugin/tools/aiviz_page.py` serves the page with Python's standard library.
+
+- The agent's server starts it and keeps it for as long as a session runs.
+  With several sessions open, one serves and the others stand by, taking
+  over when it ends.
+- With no session open, `python3 plugin/tools/aiviz_page.py` serves it until
+  stopped.
+- It listens on `127.0.0.1` only, on port 8377 or `AIVIZ_PORT`.
+
+| Request | Answer |
+| --- | --- |
+| `GET /` | The page. |
+| `GET /api/stages` | The pictures that have a journal: name, title, when last changed. |
+| `GET /api/<name>/journal?from=<byte>` | The journal's whole lines from that byte on, and the byte to ask from next. |
+| `GET /api/<name>/asks` | The choices waiting, and the answer to each if one was given. |
+| `POST /api/<name>/answer` | `{"id", "choice"}`: your answer to a choice. |
+| `GET /kept/<name>/<file>` | A picture a result or an option shows. |
+
+The one request that changes anything is the answer to a choice, and it can
+only do that: the choice must be one that is waiting, and the answer one of
+its options.
+
+## Who can reach it
+
+Only this machine. The server binds to `127.0.0.1`, and it also refuses:
+
+- a request whose `Host` is not `127.0.0.1` or `localhost` at its own port,
+  which is what a request sent through another name for this address would
+  carry;
+- a request whose `Origin` is another site, which is what a script on a web
+  page you have open would send;
+- an answer that is not sent as `application/json`.
+
+Names in addresses are checked against a plain pattern (letters, digits,
+`.`, `-`, `~`, `_`), so a request cannot reach outside the folder of
+pictures.
+
+To look from another device, forward the port yourself, for instance with
+`ssh -L 8377:127.0.0.1:8377 <this machine>`. The page has no sign-in: do
+not put it on a network as it is.

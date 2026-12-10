@@ -1,0 +1,325 @@
+#!/usr/bin/env python3
+"""python3 tools/aiviz_mcp_test.py"""
+
+import io
+import json
+import pathlib
+import sys
+import tempfile
+import threading
+import time
+import unittest
+import urllib.error
+import urllib.request
+from unittest import mock
+
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+import aiviz_hook
+import aiviz_mcp
+import aiviz_page
+import aiviz_stage
+
+PARTS = [
+    {"id": "a", "label": "Parser", "files": ["lib/parse.py", "tests/parse_test.py"], "plan": "change", "to": ["b"]},
+    {"id": "b", "label": "Formatter", "files": ["lib/fmt"]},
+]
+PASSED = {"tool_name": "Bash", "tool_input": {}, "tool_response": {"stdout": "Ran 4 tests in 0.01s\n\nOK\n", "stderr": ""}}
+
+
+def edit(path, old="def old():\n    pass\n", new="def old():\n    return 1\n"):
+    return {"tool_name": "Edit", "tool_input": {"file_path": path, "old_string": old, "new_string": new}, "tool_response": {}}
+
+
+class Stage(unittest.TestCase):
+    def setUp(self):
+        self.live = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.stage = self.live / "s"
+
+    def call(self, tool, patience=0.0, **given):
+        return aiviz_mcp.call(tool, given, live=self.live, name="s", wait=patience)
+
+    def view(self, inside=None):
+        return json.loads(aiviz_stage.picture(self.stage, inside).read_text())
+
+    def journal(self, kind=None):
+        return [line for line in aiviz_stage.journal(self.stage) if kind in (None, line["kind"])]
+
+    def hook(self, event, **given):
+        out = io.StringIO()
+        with mock.patch.object(aiviz_hook, "LIVE", self.live), mock.patch("sys.stdin", io.StringIO(json.dumps({"cwd": "/w/s", **given}))), mock.patch("sys.stdout", out):
+            aiviz_hook.main([event])
+        return out.getvalue()
+
+    def said(self, event, **given):
+        """What a hook tells the agent, whichever way it says it."""
+        out = self.hook(event, **given)
+        return out and json.dumps(json.loads(out))
+
+    def draws(self, tool, agent=None, **given):
+        """A drawing call as the app makes it: the server, then the hook that saw it."""
+        text, refused = self.call(tool, **given)
+        seen = {"tool_name": f"mcp__aiviz__{tool}", "tool_input": given, "tool_response": [{"type": "text", "text": text}]}
+        self.hook("changed", **seen, **({"agent_id": agent} if agent else {}))
+        return text, refused
+
+
+class ServerTest(Stage):
+    def test_show_draws_the_map_and_update_changes_adds_and_takes_off_a_part(self):
+        self.assertEqual(self.call("show", title="Fix the parser", parts=PARTS), ("Drawn.", False))
+        self.assertEqual(self.call("update", id="a", note="reads units once"), ("Drawn.", False))
+        self.assertEqual(self.view()["parts"][0], {**PARTS[0], "note": "reads units once"})
+        # A part is not there until it is given a label; then it is on the map.
+        text, refused = self.call("update", id="c", note="x")
+        self.assertTrue(refused)
+        self.assertIn("a, b. To add one", text)
+        self.assertEqual(self.call("update", id="c", label="Units", files=["lib/units.py"], plan="new", to=["a"])[0], "Drawn.")
+        self.call("update", id="b", to=["c"])
+        self.assertEqual([part["id"] for part in self.view()["parts"]], ["a", "b", "c"])
+        # Taken off, nothing leads to it any more.
+        self.call("update", id="c", gone=True)
+        self.assertEqual((len(self.view()["parts"]), self.view()["parts"][1]["to"]), (2, []))
+        self.assertEqual([len(line["view"]["parts"]) for line in self.journal("picture")], [2, 2, 3, 3, 2])
+
+    def test_a_map_that_is_not_one_is_refused(self):
+        text, refused = self.call("show", title="t", parts=[{"id": str(n), "label": "x"} for n in range(15)])
+        self.assertTrue(refused)
+        self.assertIn("15 parts", text)
+        text, refused = self.call("show", title="t", parts=[{"id": "a", "label": "x", "note": "n" * 200, "to": ["c"], "plan": "later", "files": ["f"] * 9}])
+        for why in ("note of a is 200 characters", "leads to c", "plan of a is one of new, change, remove", "names 9 files"):
+            self.assertIn(why, text)
+        self.assertFalse((self.stage / "view.json").exists())
+        self.assertEqual(self.call("update", id="a")[1], True)
+
+    def test_a_part_has_its_own_map_inside(self):
+        self.call("show", title="All", parts=PARTS)
+        self.call("show", title="The parser", parts=[{"id": "x", "label": "Tokens"}], inside="a")
+        self.call("update", id="x", note="split on units", inside="a")
+        self.assertEqual(self.view("a")["parts"][0]["note"], "split on units")
+        self.assertEqual(self.view()["title"], "All")
+        self.assertEqual([line["inside"] for line in self.journal("picture")], ["", "a", "a"])
+        text, refused = self.call("show", title="t", parts=PARTS, inside="zz")
+        self.assertTrue(refused)
+        self.assertIn("a, b", text)
+
+    def test_a_part_is_shown_working_with_a_result(self):
+        self.call("show", title="t", parts=PARTS)
+        case = {"type": "case", "in": "1h30m", "out": "5400", "was": "error"}
+        self.assertEqual(self.call("update", id="a", result=case)[0], "Drawn.")
+        image = self.live / "out.png"
+        image.write_bytes(b"png")
+        self.assertEqual(self.call("update", id="b", result={"type": "pictures", "after": str(image), "caption": "The render"})[0], "Drawn.")
+        first, second = self.journal("result")
+        self.assertEqual((first["part"], first["result"], second["part"]), ("a", case, "b"))
+        # The picture is kept in the stage, as it was when it was shown.
+        image.unlink()
+        self.assertEqual((self.stage / second["result"]["after"]).read_bytes(), b"png")
+        for wrong, why in [
+            ({"type": "chart"}, "one of case"),
+            ({"type": "case", "in": "x"}, 'needs "in" and "out"'),
+            ({"type": "case", "in": "x" * 301, "out": "y"}, "small real case"),
+            ({"type": "pictures", "after": "/no/such.png"}, "no file"),
+            ({"type": "snippet", "after": "x", "caption": "c" * 81}, "caption"),
+            ({"type": "table", "columns": ["a"], "rows": [["x" * 7000]]}, "at most 6000"),
+            ({"type": "same"}, "what stays as it was"),
+        ]:
+            text, refused = self.call("update", id="a", result=wrong)
+            self.assertTrue(refused)
+            self.assertIn(why, text)
+        self.assertEqual(len(self.journal("result")), 2)
+
+    def test_same_needs_a_change_and_tests_passed_since(self):
+        self.draws("show", title="t", parts=PARTS)
+        same = {"type": "same", "caption": "every duration parses as before"}
+        self.assertIn("nothing has changed on a", self.call("update", id="a", result=same)[0])
+        self.hook("changed", **PASSED)
+        self.hook("changed", **edit("/w/s/lib/parse.py"))
+        self.assertIn("no passing test result is recorded since a last changed", self.call("update", id="a", result=same)[0])
+        self.hook("changed", **PASSED)
+        self.assertEqual(self.call("update", id="a", result=same), ("Drawn.", False))
+
+    def test_a_choice_waits_for_the_person_or_goes_ahead(self):
+        self.call("show", title="t", parts=PARTS)
+        options = [{"label": "Keep", "why": "nothing moves"}, {"label": "Split", "why": "two files", "picture": str(self.live / "none.png")}]
+        self.assertIn("no file", self.call("ask", question="Split it?", options=options, recommend="Keep")[0])
+        (self.live / "none.png").write_bytes(b"png")
+        self.assertIn("by its label", self.call("ask", question="Split it?", options=options, recommend="Maybe")[0])
+        self.assertIn("No part zz", self.call("ask", question="Split it?", options=options, recommend="Keep", part="zz")[0])
+
+        # The person answers while the agent waits: it gets the answer, and nothing is left.
+        def person():
+            while not list((self.stage / "asks").glob("*.json")):
+                time.sleep(0.01)
+            asked = json.loads(next((self.stage / "asks").glob("*.json")).read_text())
+            self.assertEqual((asked["part"], asked["leaning"]), ("a", False))
+            self.assertEqual((self.stage / asked["options"][1]["picture"]).read_bytes(), b"png")
+            aiviz_stage.write(self.stage / "answers" / f"{asked['id']}.json", {"id": asked["id"], "choice": "Split"})
+
+        threading.Thread(target=person).start()
+        self.assertEqual(self.call("ask", patience=5, question="Split it?", options=options, recommend="Keep", part="a"), ("The person chose: Split.", False))
+        self.assertEqual(list((self.stage / "asks").glob("*")) + list((self.stage / "answers").glob("*")), [])
+
+        # No answer in time, and a choice the agent went ahead with: the hooks carry the answer later.
+        self.assertIn("No answer yet", self.call("ask", question="Split it?", options=options, recommend="Keep")[0])
+        self.assertIn("Go ahead with Keep", self.call("ask", question="Rename it?", options=options, recommend="Keep", wait=False)[0])
+        self.assertEqual(self.said("changed", tool_name="Bash", tool_input={}, tool_response={}), "")
+        for asked in (self.stage / "asks").glob("*.json"):
+            choice = "Split" if "Split it" in asked.read_text() else "Keep"
+            aiviz_stage.write(self.stage / "answers" / asked.name, {"id": asked.stem, "choice": choice})
+        # Another agent is not told; the one that asked is, once.
+        self.assertEqual(self.said("stop", agent_id="x1"), "")
+        self.assertEqual(self.said("changed", agent_id="x1", tool_name="Bash", tool_input={}, tool_response={}), "")
+        told = self.said("changed", tool_name="Bash", tool_input={}, tool_response={})
+        self.assertIn('Split it?\\": Split.', told)
+        self.assertIn('Rename it?\\": Keep, as you recommended.', told)
+        self.assertEqual(self.said("stop"), "")
+
+    def test_the_server_answers_the_protocol(self):
+        first = aiviz_mcp.answer({"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}})
+        self.assertEqual(first["protocolVersion"], "2025-06-18")
+        self.assertIn("without being asked", first["instructions"])
+        self.assertEqual([t["name"] for t in aiviz_mcp.answer({"id": 2, "method": "tools/list"})["tools"]], ["show", "update", "ask"])
+        self.assertIsNone(aiviz_mcp.answer({"id": 3, "method": "nothing/known"}))
+
+
+class HookTest(Stage):
+    def test_the_hooks_ask_for_a_map_first_and_for_the_files_on_no_part(self):
+        started = json.loads(self.hook("started"))
+        self.assertIn("without being asked", started["hookSpecificOutput"]["additionalContext"])
+        self.assertIn("http://127.0.0.1:8377/#s", started["systemMessage"])
+
+        # The first write is held once, with no map; never twice. The end of the turn asks too.
+        self.assertIn("there is no map yet", self.said("before"))
+        self.assertEqual(self.hook("before"), "")
+        self.assertEqual(self.hook("stop"), "")
+        self.assertEqual(self.hook("changed", **edit("/w/s/lib/parse.py")), "")
+        self.assertIn("you have drawn nothing", self.said("stop"))
+        self.assertEqual(self.hook("agent"), "")
+
+        # Mapped: the file written before is placed, and a write is not held.
+        self.draws("show", title="t", parts=PARTS)
+        self.assertEqual([(line["part"], line["path"]) for line in self.journal("placed")], [("a", "/w/s/lib/parse.py")])
+        self.assertIn("a (Parser: lib/parse.py, tests/parse_test.py); b (Formatter: lib/fmt)", self.said("agent"))
+        self.assertEqual(self.hook("before"), "")
+
+        # A file on no part is told at once; three of them hold the next write, once.
+        self.assertIn("A file you changed is on no part of the map: /w/s/lib/units.py", self.said("changed", **edit("/w/s/lib/units.py")))
+        self.assertEqual(self.hook("changed", **edit("/w/s/lib/units.py")), "")
+        self.assertEqual([self.hook("changed", **edit(f"/w/s/lib/{name}.py")) for name in ("x", "y")], ["", ""])
+        self.assertIn("3 files you changed are on no part", self.said("before"))
+        self.assertEqual(self.hook("before"), "")
+        self.assertIn("3 files you changed are on no part", self.said("stop"))
+        # A refused drawing changes nothing; a part added takes its files, and the rest still count.
+        self.assertTrue(self.draws("update", id="zz")[1])
+        self.draws("update", id="c", label="Units", files=["lib/units.py", "lib/x.py"])
+        self.assertEqual([line["part"] for line in self.journal("placed")], ["a", "c", "c"])
+        self.assertEqual(self.hook("before"), "")
+        self.assertIn("A file you changed is on no part of the map: /w/s/lib/y.py", self.said("stop", stop_hook_active=False))
+
+    def test_changes_land_on_the_map_by_file_and_test_results_where_the_agent_is(self):
+        self.draws("show", title="t", parts=PARTS)
+        self.draws("show", agent="x1", title="Inside", parts=[{"id": "t", "label": "Tokens", "files": ["lib/parse.py"]}], inside="a")
+        # An agent's file is on the map it drew inside a part, or on the session's.
+        self.hook("changed", agent_id="x1", agent_type="helper", **edit("/w/s/lib/parse.py", new="def old():\n    return 1\n\ndef fresh():\n    pass\n"))
+        self.hook("changed", agent_id="x1", **PASSED)
+        self.hook("changed", agent_id="x1", **edit("/w/s/lib/fmt/units.py"))
+        self.hook("changed", tool_name="Write", tool_input={"file_path": "/w/s/tests/parse_test.py", "content": "def test_it():\n    pass\n"}, tool_response={"type": "create"})
+        # Codex writes with a patch, with paths from the folder it works in, and prints a command's output as one text.
+        self.hook("changed", tool_name="apply_patch", tool_input={"command": "*** Begin Patch\n*** Add File: lib/fmt/u.py\n+def more():\n+    pass\n*** End Patch"}, tool_response="Done")
+        self.hook("changed", tool_name="Bash", tool_input={}, tool_response="Ran 2 tests in 0.01s\n\nOK\n")
+        wrote, other, made, patch = self.journal("write")
+        self.assertEqual((wrote["inside"], wrote["part"], wrote["who"], wrote["as"], wrote["added"]), ("a", "t", "x1", "helper", 3))
+        self.assertEqual(wrote["touched"], ["fresh", "old"])
+        self.assertEqual((other["inside"], other["part"]), ("", "b"))
+        self.assertEqual((made["inside"], made["part"], made["new"], made["who"]), ("", "a", True, "main"))
+        self.assertEqual((patch["path"], patch["part"]), ("/w/s/lib/fmt/u.py", "b"))
+        first, second = self.journal("proof")
+        self.assertEqual((first["inside"], first["part"], first["what"], first["ok"]), ("a", "t", "tests", True))
+        # A part finer than a file names its functions: a change that touches one lands on it too,
+        # and it is the file's part that is asked to show that it works.
+        self.draws("update", id="old", label="old()", names=["old"], plan="change")
+        self.draws("update", id="fresh", label="fresh()", names=["fresh"], files=["lib/parse.py"], plan="new")
+        self.hook("changed", **edit("/w/s/lib/parse.py"))
+        self.hook("changed", **edit("/w/s/lib/parse.py", old="x = 1\n", new="x = 2\n"))
+        named, plain = self.journal("write")[-2:]
+        self.assertEqual((named["part"], named["also"], plain["part"], plain["also"]), ("a", ["old"], "a", []))
+        self.assertIn("look at: b, a.", self.said("stop"))
+        self.assertEqual((second["part"], second["line"][:11]), ("b", "Ran 2 tests"))
+
+    def test_a_part_that_changed_is_asked_to_show_that_it_works(self):
+        self.draws("show", title="t", parts=PARTS)
+        self.assertEqual(self.hook("stop"), "")
+        self.assertEqual(self.hook("changed", **edit("/w/s/lib/parse.py")), "")
+        # Moving on from a part that shows nothing is told once; the end of the turn lists what is left.
+        self.assertIn("You moved on from a", self.said("changed", **edit("/w/s/lib/fmt/units.py")))
+        self.hook("changed", **edit("/w/s/lib/parse.py"))
+        self.assertEqual(self.hook("changed", **edit("/w/s/lib/fmt/units.py")), "")
+        self.assertIn("show nothing the person can look at: a, b.", self.said("stop"))
+        # Asked once: the turn that follows is let to end. Another agent is asked only for its own.
+        self.assertEqual(self.hook("stop", stop_hook_active=True), "")
+        self.assertEqual(self.hook("stop", agent_id="x1"), "")
+        self.draws("update", id="a", result={"type": "case", "in": "1h", "out": "3600"})
+        self.assertIn("look at: b.", self.said("stop"))
+        self.hook("changed", **PASSED)
+        self.draws("update", id="b", result={"type": "same", "caption": "formats as before"})
+        self.assertEqual(self.hook("stop"), "")
+
+
+class PageTest(Stage):
+    def setUp(self):
+        super().setUp()
+        self.server = aiviz_page.serve(self.live, 0)
+        self.at = f"http://127.0.0.1:{self.server.server_address[1]}"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+
+    def get(self, path, method="GET", body=None, **headers):
+        request = urllib.request.Request(self.at + path, method=method, data=body and json.dumps(body).encode(), headers=headers)
+        try:
+            with urllib.request.urlopen(request) as answer:
+                return answer.status, answer.read()
+        except urllib.error.HTTPError as fault:
+            return fault.code, b""
+
+    def test_the_page_reads_a_stage_and_answers_a_choice(self):
+        self.assertIn(b"<title>aiviz</title>", self.get("/")[1])
+        self.assertEqual(json.loads(self.get("/api/stages")[1]), [])
+        self.call("show", title="Fix the parser", parts=PARTS)
+        (self.stage / "kept").mkdir()
+        (self.stage / "kept" / "1.png").write_bytes(b"png")
+        listed = json.loads(self.get("/api/stages")[1])
+        self.assertEqual([(stage["name"], stage["title"]) for stage in listed], [("s", "Fix the parser")])
+        # The journal is read on from where the page is, in whole lines.
+        with open(self.stage / "journal.jsonl", "a") as journal:
+            journal.write('{"kind": "half')
+        first = json.loads(self.get("/api/s/journal?from=0")[1])
+        self.assertEqual([event["kind"] for event in first["events"]], ["picture"])
+        self.assertEqual(json.loads(self.get(f"/api/s/journal?from={first['next']}")[1]), {"next": first["next"], "events": []})
+        self.assertEqual(self.get("/kept/s/1.png"), (200, b"png"))
+        for missing in ("/api/zz/journal", "/api/../journal", "/kept/s/..%2Fview.json", "/kept/s/2.png", "/nothing"):
+            self.assertEqual(self.get(missing)[0], 404, missing)
+
+        options = [{"label": "Keep", "why": "nothing moves"}, {"label": "Split", "why": "two files"}]
+        self.call("ask", question="Split it?", options=options, recommend="Keep", wait=False)
+        asked = json.loads(self.get("/api/s/asks")[1])
+        self.assertEqual([(ask["question"], ask["answered"]) for ask in asked], [("Split it?", None)])
+        answer = {"id": asked[0]["id"], "choice": "Split"}
+        json_body = {"Content-Type": "application/json"}
+        # Only an option of a choice that waits, and only from this page.
+        self.assertEqual(self.get("/api/s/answer", "POST", {**answer, "choice": "Other"}, **json_body)[0], 400)
+        self.assertEqual(self.get("/api/s/answer", "POST", {"id": "../x", "choice": "Split"}, **json_body)[0], 400)
+        self.assertEqual(self.get("/api/s/answer", "POST", answer, **json_body, Origin="http://elsewhere.example")[0], 403)
+        self.assertEqual(self.get("/api/s/answer", "POST", answer, **{"Content-Type": "text/plain"})[0], 403)
+        self.assertEqual(self.get("/api/stages", Host="elsewhere.example")[0], 403)
+        self.assertEqual(list((self.stage / "answers").glob("*")), [])
+        self.assertEqual(self.get("/api/s/answer", "POST", answer, **json_body, Origin=self.at)[0], 200)
+        self.assertEqual(json.loads(self.get("/api/s/asks")[1])[0]["answered"], "Split")
+        self.assertIn('Split it?\\": Split.', self.said("stop"))
+
+    def test_one_session_serves_and_the_others_stand_by(self):
+        with self.assertRaises(OSError):
+            aiviz_page.serve(self.live, self.server.server_address[1])
+
+
+if __name__ == "__main__":
+    unittest.main()

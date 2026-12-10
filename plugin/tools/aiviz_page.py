@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+"""The page the person watches, and the small server behind it.
+
+  python3 aiviz_page.py    serves the page until stopped, to look at runs
+                           when no session is open
+
+The agent's server (aiviz_mcp.py) serves it too, for as long as a session
+runs. It listens on this machine only, 127.0.0.1, on AIVIZ_PORT or 8377;
+with several sessions open, one of them serves and the others stand by.
+
+  /                         the page (page/index.html)
+  /api/stages               the stages that have a map, newest first
+  /api/<stage>/journal      the stage's journal from byte ?from=, whole lines
+  /api/<stage>/asks         the choices waiting for the person
+  /api/<stage>/answer       POST {"id", "choice"}: the person's answer
+  /kept/<stage>/<file>      a picture a result shows
+"""
+
+import http.server
+import json
+import mimetypes
+import os
+import pathlib
+import re
+import sys
+import time
+import urllib.parse
+
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+import aiviz_stage
+
+PORT = int(os.environ.get("AIVIZ_PORT", 8377))
+PAGE = pathlib.Path(__file__).parent.parent / "page" / "index.html"
+NAMED = re.compile(r"[\w][\w.~-]*")
+
+
+def address(name: str = "", port: int = PORT) -> str:
+    return f"http://127.0.0.1:{port}/" + (f"#{urllib.parse.quote(name)}" if name else "")
+
+
+def stages(live: pathlib.Path) -> list[dict]:
+    found = []
+    for journal in live.glob("*/journal.jsonl"):
+        title = (aiviz_stage.read(journal.parent / "view.json") or {}).get("title", "")
+        found.append({"name": journal.parent.name, "title": title, "changed": journal.stat().st_mtime})
+    return sorted(found, key=lambda stage: -stage["changed"])
+
+
+def since(stage: pathlib.Path, start: int) -> dict:
+    """The journal's whole lines from a byte on, and the byte to ask from next."""
+    try:
+        with open(stage / "journal.jsonl", "rb") as file:
+            file.seek(start)
+            data = file.read()
+    except OSError:
+        return {"next": 0, "events": []}
+    whole = data[: data.rfind(b"\n") + 1]
+    events = []
+    for line in whole.splitlines():
+        try:
+            events.append(json.loads(line))
+        except json.JSONDecodeError:
+            pass
+    return {"next": start + len(whole), "events": events}
+
+
+def asks(stage: pathlib.Path) -> list[dict]:
+    found = []
+    for file in sorted((stage / "asks").glob("*.json")):
+        asked = aiviz_stage.read(file)
+        if asked:
+            answered = aiviz_stage.read(stage / "answers" / file.name)
+            found.append({**asked, "answered": answered["choice"] if answered else None})
+    return found
+
+
+def answer(stage: pathlib.Path, given: dict) -> bool:
+    """Keeps the person's answer to a choice that is waiting, if it is one of its options."""
+    name = str(given.get("id", ""))
+    asked = aiviz_stage.read(stage / "asks" / f"{name}.json") if name.isdigit() else None
+    if not asked or given.get("choice") not in [option.get("label") for option in asked["options"]]:
+        return False
+    aiviz_stage.write(stage / "answers" / f"{name}.json", {"id": name, "choice": given["choice"]})
+    return True
+
+
+def handler(live: pathlib.Path, hosts: set):
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *_):  # the agent's server speaks on the standard streams
+            pass
+
+        def send(self, status: int, body: bytes = b"", kind: str = "application/json") -> None:
+            self.send_response(status)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def stage(self, name: str):
+            name = urllib.parse.unquote(name)
+            return live / name if NAMED.fullmatch(name) and (live / name).is_dir() else None
+
+        def ours(self) -> bool:
+            # Only this machine's own page: not another site's script, nor another name for this address.
+            origin = self.headers.get("Origin")
+            return self.headers.get("Host") in hosts and (origin is None or origin.split("//")[-1] in hosts)
+
+        def do_GET(self):
+            url = urllib.parse.urlparse(self.path)
+            parts = [part for part in url.path.split("/") if part]
+            if not self.ours():
+                return self.send(403)
+            if not parts:
+                return self.send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
+            if parts == ["api", "stages"]:
+                return self.send(200, json.dumps(stages(live)).encode())
+            stage = self.stage(parts[1]) if len(parts) == 3 else None
+            if stage and parts[0] == "api" and parts[2] == "journal":
+                start = urllib.parse.parse_qs(url.query).get("from", ["0"])[0]
+                return self.send(200, json.dumps(since(stage, int(start) if start.isdigit() else 0)).encode())
+            if stage and parts[0] == "api" and parts[2] == "asks":
+                return self.send(200, json.dumps(asks(stage)).encode())
+            if stage and parts[0] == "kept" and NAMED.fullmatch(parts[2]) and (stage / "kept" / parts[2]).is_file():
+                kind = mimetypes.guess_type(parts[2])[0] or "application/octet-stream"
+                return self.send(200, (stage / "kept" / parts[2]).read_bytes(), kind)
+            return self.send(404)
+
+        def do_POST(self):
+            parts = [part for part in self.path.split("/") if part]
+            stage = self.stage(parts[1]) if len(parts) == 3 and parts[0] == "api" and parts[2] == "answer" else None
+            if not self.ours() or not stage or self.headers.get("Content-Type") != "application/json":
+                return self.send(403)
+            try:
+                given = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 4096)))
+            except (ValueError, json.JSONDecodeError):
+                return self.send(400)
+            return self.send(200 if isinstance(given, dict) and answer(stage, given) else 400)
+
+    return Handler
+
+
+def serve(live: pathlib.Path, port: int = PORT) -> http.server.ThreadingHTTPServer:
+    """A server for the page on this machine only; OSError when the port is taken."""
+    hosts = set()
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", port), handler(live, hosts))
+    hosts.update(f"{name}:{server.server_address[1]}" for name in ("127.0.0.1", "localhost"))
+    return server
+
+
+def keep(live: pathlib.Path, port: int = PORT) -> None:
+    """Serves the page, or stands by while another session does, for as long as the process runs."""
+    while True:
+        try:
+            serve(live, port).serve_forever()
+        except OSError:
+            time.sleep(5)
+
+
+def main() -> int:
+    try:
+        server = serve(aiviz_stage.LIVE)
+    except OSError:
+        print(f"The page is already served at {address()}")
+        return 0
+    print(f"The page is at {address()}")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
