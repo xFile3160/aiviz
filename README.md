@@ -59,6 +59,18 @@ claude plugin install aiviz@aiviz
 The same from inside a session: `/plugin marketplace add xFile3160/aiviz`,
 then `/plugin install aiviz@aiviz`.
 
+To update it later:
+
+```bash
+claude plugin marketplace update aiviz
+claude plugin update aiviz@aiviz
+```
+
+Or let Claude Code do it: in a session, `/plugin`, then *Marketplaces*,
+then `aiviz`, and turn auto-update on. It is off by default for a
+marketplace you add yourself. A session that was open during an update
+takes the new version after `/reload-plugins` or a restart.
+
 To try it for one session without installing anything:
 
 ```bash

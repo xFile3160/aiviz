@@ -45,6 +45,7 @@ import secrets
 import shutil
 import socket
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -60,6 +61,8 @@ ARCHIVE = ".archive"  # in the live folder: the stages put away, each as <name>~
 
 
 SHARED = sys.platform == "linux"  # there a port is shared only among one user's processes
+BEAT = 5.0  # seconds between two looks at who else serves the page
+LOOKS = 4  # how many times a look asks
 PATIENCE = 3.0  # seconds a starting session's server is given to take the port
 
 
@@ -78,18 +81,33 @@ def holder(live: pathlib.Path, port=None) -> str:
     """Who holds the page's port: "free", "ours" (a session of this live
     folder serves the page there) or "other" (another program, to which the
     key must not be sent)."""
+    return serving(live, port)[0]
+
+
+def serving(live: pathlib.Path, port=None) -> tuple:
+    """Who holds the page's port, as holder says it, and the version of the
+    plugin that answered when it is ours. Where sessions share the port,
+    one of them answers, not always the same."""
     nonce = secrets.token_hex(8)
     direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
         with direct.open(f"http://127.0.0.1:{PORT if port is None else port}/api/proof?nonce={nonce}", timeout=2) as answer:
             shown = json.loads(answer.read())
     except urllib.error.HTTPError:
-        return "other"
+        return "other", ""
     except urllib.error.URLError as fault:
-        return "free" if isinstance(fault.reason, ConnectionRefusedError) else "other"
+        return ("free" if isinstance(fault.reason, ConnectionRefusedError) else "other"), ""
     except (OSError, ValueError):
-        return "other"
-    return "ours" if isinstance(shown, dict) and hmac.compare_digest(str(shown.get("proof")), proof(live, nonce)) else "other"
+        return "other", ""
+    if isinstance(shown, dict) and hmac.compare_digest(str(shown.get("proof")), proof(live, nonce)):
+        return "ours", str(shown.get("version", ""))
+    return "other", ""
+
+
+def newer(version: str, than: str) -> bool:
+    """Whether a version of the plugin is later than another; one that does not say is the earliest."""
+    number = lambda text: tuple(int(part) for part in text.split(".")) if re.fullmatch(r"\d+(\.\d+)*", text) else ()
+    return number(version) > number(than)
 
 
 def stages(root: pathlib.Path) -> list[dict]:
@@ -212,7 +230,7 @@ def handler(live: pathlib.Path, hosts: set):
             if not parts:
                 return self.send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
             if parts == ["api", "proof"]:
-                return self.send(200, json.dumps({"proof": proof(live, query.get("nonce", [""])[0][:64])}).encode())
+                return self.send(200, json.dumps({"proof": proof(live, query.get("nonce", [""])[0][:64]), "version": self.server.version}).encode())
             if not self.keyed():
                 return self.send(403)
             if parts == ["api", "stages"]:
@@ -252,11 +270,31 @@ def handler(live: pathlib.Path, hosts: set):
 
 class Server(http.server.ThreadingHTTPServer):
     allow_reuse_address = sys.platform != "win32"  # there it would let another program take a port in use
+    version = aiviz_stage.VERSION
+    live = None
+    look = 0.0  # when it next looks at who else serves
 
     def server_bind(self):
         if SHARED:
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
         super().server_bind()
+
+    def service_actions(self):
+        # Sessions that share the port may run different versions of the plugin, after an update.
+        # Each looks now and then at who else answers, and leaves the page to a newer one.
+        if SHARED and time.monotonic() >= self.look:
+            self.look = time.monotonic() + BEAT
+            threading.Thread(target=self.yields, daemon=True).start()
+
+    def yields(self) -> bool:
+        """Stops serving when a newer version of the plugin serves the page too.
+        It asks a few times: which of the servers on the port answers is the system's pick."""
+        for _ in range(LOOKS):
+            held, version = serving(self.live, self.server_address[1])
+            if held == "ours" and newer(version, self.version):
+                self.shutdown()
+                return True
+        return False
 
 
 def serve(live: pathlib.Path, port: int = PORT) -> Server:
@@ -280,9 +318,11 @@ def serve(live: pathlib.Path, port: int = PORT) -> Server:
     server = Server(("127.0.0.1", port), handler(live, hosts), bind_and_activate=False)
     try:
         server.server_bind()
-        held = holder(live, server.server_address[1])
+        held, version = serving(live, server.server_address[1])
         if held == "other":
             raise OSError(f"port {server.server_address[1]} is held by another program")
+        if held == "ours" and newer(version, server.version):
+            raise OSError(f"version {version} of the plugin serves the page")
         if held != "ours":
             aiviz_stage.renew(live)
         server.server_activate()
@@ -290,6 +330,7 @@ def serve(live: pathlib.Path, port: int = PORT) -> Server:
         server.server_close()
         raise
     hosts.update(f"{name}:{server.server_address[1]}" for name in ("127.0.0.1", "localhost"))
+    server.live, server.look = live, time.monotonic() + BEAT
     return server
 
 
@@ -308,24 +349,32 @@ def keep(live: pathlib.Path, port: int = PORT) -> None:
     """Serves the page, or stands by while the port is not ours to take, for as long as the process runs."""
     while True:
         try:
-            serve(live, port).serve_forever()
+            with serve(live, port) as server:
+                server.serve_forever()  # until a newer version serves the page
         except OSError:
-            time.sleep(5)
+            pass
+        time.sleep(5)
 
 
 def main() -> int:
     live = aiviz_stage.LIVE
+    aiviz_stage.private(live)
+    held = holder(live)
+    if held == "ours":  # a session serves it: there is nothing to keep running here
+        print(f"The page is already served at {address(live)}")
+        return 0
     try:
         server = serve(live)
     except OSError:
-        if holder(live) == "ours":
-            print(f"The page is already served at {address(live)}", flush=True)
-            return 0
+        held = "other"
+    if held == "other":
         print(f"Port {PORT} is held by another program. Set AIVIZ_PORT to a free port.")
         return 1
     print(f"The page is at {address(live)}", flush=True)
     try:
-        server.serve_forever()
+        with server:
+            server.serve_forever()
+        print("A session with a newer version of the plugin serves the page now.")
     except KeyboardInterrupt:
         pass
     return 0

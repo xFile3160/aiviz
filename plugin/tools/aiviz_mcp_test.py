@@ -403,9 +403,40 @@ class PageTest(Stage):
         self.server = aiviz_page.serve(self.live, port)
         self.addCleanup(self.server.server_close)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.shutdown)  # before it is closed: a loop left waiting on it would keep it listening a moment more
         self.assertNotEqual(aiviz_stage.key(self.live), first)
         self.assertEqual(self.get("/api/stages", **{"X-Aiviz-Key": first})[0], 403)
         self.assertEqual(self.get("/api/stages")[0], 200)
+
+    def test_a_server_leaves_the_page_to_a_newer_version(self):
+        port, key = self.server.server_address[1], aiviz_stage.key(self.live)
+        # Each says which version of the plugin it is: the one its manifest gives.
+        said = json.loads(self.get("/api/proof?nonce=n")[1])["version"]
+        self.assertEqual(said, json.loads((pathlib.Path(aiviz_page.__file__).parent.parent / ".claude-plugin" / "plugin.json").read_text())["version"])
+        self.assertTrue(aiviz_page.newer("0.10.0", "0.9.9") and aiviz_page.newer("0.4.1", "") and not aiviz_page.newer("0.4", "0.4"))
+        if not aiviz_page.SHARED:
+            self.skipTest("one server at a time holds the port on this system")
+        # Among its own version it stays. A session with a later one joins; the earlier one, once it
+        # has seen it, stops serving, and does not come back while the later one is there.
+        self.assertFalse(self.server.yields())
+        later = aiviz_page.serve(self.live, port)
+        later.version = "99.0.0"
+        self.addCleanup(later.server_close)
+        threading.Thread(target=later.serve_forever, daemon=True).start()
+        self.addCleanup(later.shutdown)
+        self.assertTrue(any(self.server.yields() for _ in range(100)))
+        self.server.server_close()
+        for _ in range(8):
+            self.assertEqual(aiviz_page.serving(self.live, port), ("ours", "99.0.0"))
+        with self.assertRaisesRegex(OSError, "99.0.0 of the plugin serves the page"):
+            aiviz_page.serve(self.live, port)
+        self.assertEqual(aiviz_stage.key(self.live), key)
+
+    def test_the_address_is_printed_without_a_second_server_when_a_session_serves(self):
+        port = self.server.server_address[1]
+        with mock.patch.object(aiviz_page, "PORT", port), mock.patch.object(aiviz_stage, "LIVE", self.live), mock.patch("sys.stdout", io.StringIO()) as out:
+            self.assertEqual(aiviz_page.main(), 0)
+        self.assertEqual(out.getvalue(), f"The page is already served at http://127.0.0.1:{port}/#key={aiviz_stage.key(self.live)}\n")
 
     def test_a_port_held_by_another_program_is_left_alone(self):
         port = self.server.server_address[1]
@@ -432,7 +463,16 @@ class PageTest(Stage):
             other.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
         other.bind(("127.0.0.1", 0))
         other.listen()
-        threading.Thread(target=lambda: [connection.close() for connection, _ in iter(other.accept, None)], daemon=True).start()
+
+        def answers():  # until the socket is shut: closing it alone would leave it listening under the waiting accept
+            try:
+                while True:
+                    other.accept()[0].close()
+            except OSError:
+                pass
+
+        self.addCleanup(other.shutdown, socket.SHUT_RDWR)
+        threading.Thread(target=answers, daemon=True).start()
         before = aiviz_stage.key(self.live)
         with self.assertRaises(OSError):
             aiviz_page.serve(self.live, other.getsockname()[1])

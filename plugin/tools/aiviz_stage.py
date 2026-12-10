@@ -34,6 +34,8 @@ import pathlib
 import re
 import secrets
 
+MANIFEST = pathlib.Path(__file__).parent.parent / ".claude-plugin" / "plugin.json"
+VERSION = json.loads(MANIFEST.read_text())["version"]  # of this copy of the plugin
 LIVE = pathlib.Path(os.environ.get("AIVIZ_LIVE") or pathlib.Path.home() / ".aiviz" / "live")
 
 

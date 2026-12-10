@@ -65,9 +65,14 @@ The page asks its server for news every second.
   With several sessions open, on Linux each of them serves on the same
   port, which the system lets only one user's processes share; elsewhere
   one serves and the others stand by, taking over when it ends.
-- With no session open, `python3 plugin/tools/aiviz_page.py` serves it until
-  stopped. It prints the page's address, also when a session is already
-  serving it.
+- After an update, sessions with the version from before may still run.
+  Each server says its version, and every few seconds looks at who else
+  answers on the port: one that finds a newer version there stops serving
+  and stands by, so within seconds the page comes from the newest version
+  only. The key stays the same through it.
+- `python3 plugin/tools/aiviz_page.py` prints the page's address. When a
+  session is serving the page it prints and ends; with no session open it
+  serves the page itself until stopped.
 - It listens on `127.0.0.1` only, on port 8377 or `AIVIZ_PORT`.
 
 | Request | Answer |
