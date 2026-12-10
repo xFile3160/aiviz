@@ -326,8 +326,11 @@ def main(argv: list[str]) -> int:
             if run:
                 aiviz_stage.write(run, {"started": aiviz_stage.timestamp(), "ran": what})
         if "aiviz" in tool:
-            # Clients without Codex's MCP metadata get their session from the hook.
-            if session:
+            # Clients without Codex's MCP metadata get their session from the hook. Claude Code tells its
+            # server the session itself: there the call is left as it is (auto mode refuses a call a hook
+            # changed), unless a subagent asks, as only the hook knows which agent that is.
+            asks = tool.endswith("__ask") and who != "main"
+            if session and (asks or os.environ.get("CLAUDE_CODE_SESSION_ID") != session):
                 routed = {**args, "session": session}
                 if tool.endswith("__ask"):
                     routed["agent"] = who

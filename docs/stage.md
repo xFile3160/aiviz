@@ -17,8 +17,11 @@ one a hook is called from.
 Codex includes the session and thread IDs in its MCP metadata. The session
 chooses the map and the thread identifies the agent. The hooks remember the
 project folder at session start so the MCP server and hooks agree on the
-map when they start in different directories. For clients that use the
-hook-supplied ID, `PreToolUse` adds `session` to the aiviz tool call. A client
+map when they start in different directories. Claude Code tells the server
+its session as `CLAUDE_CODE_SESSION_ID`, so the call is left as it is (auto
+mode refuses a call a hook changed); only an `ask` from a subagent still gets
+`session` and `agent` added. For other clients that use the hook-supplied ID,
+`PreToolUse` adds `session` to the aiviz tool call. A client
 that supplies neither uses the folder's stage, recorded by an `unsent` file.
 
 What a session leaves without ever drawing a map is its hooks' notes only.

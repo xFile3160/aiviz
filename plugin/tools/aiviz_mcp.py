@@ -578,7 +578,8 @@ def answer(message: dict):
     if method == "tools/call":
         params = message.get("params", {})
         given = dict(params.get("arguments") or {})
-        session = str(given.pop("session", "") or "")
+        # The session: as the hook adds it to the call, else as Claude Code tells its server.
+        session = str(given.pop("session", "") or os.environ.get("CLAUDE_CODE_SESSION_ID") or "")
         meta = params.get("_meta") or {}
         native, thread = meta.get("sessionId"), meta.get("threadId")
         if native and thread:

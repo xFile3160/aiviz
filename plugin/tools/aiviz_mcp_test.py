@@ -45,7 +45,7 @@ class Stage(unittest.TestCase):
         self.stage = self.live / "s"
         # As outside any session, whoever runs the tests.
         self.enterContext(mock.patch.dict(os.environ))
-        for named in ("CLAUDE_PROJECT_DIR", "AIVIZ_NAME"):
+        for named in ("CLAUDE_PROJECT_DIR", "AIVIZ_NAME", "CLAUDE_CODE_SESSION_ID"):
             os.environ.pop(named, None)
         # No test opens a browser: what a server would open again is noted.
         self.again, self.opened = aiviz_page.again, []
@@ -449,6 +449,33 @@ class HookTest(Stage):
         # A file elsewhere that a part names is that part's.
         self.hook("changed", tool_name="Write", tool_input={"file_path": "/home/p/notes/kept.md", "content": "x\n"}, tool_response={"type": "create"})
         self.assertEqual([(line["part"], line["path"]) for line in self.journal("write")], [("n", "/home/p/notes/kept.md")])
+
+    def test_a_drawing_call_is_left_as_it_is_where_the_app_gives_the_server_its_session(self):
+        session, name = "6b895f96-ef2c-433c-8927-0bfb190d8f3b", "mcp__plugin_aiviz_aiviz__show"
+        shown = {"title": "Mine", "parts": PARTS}
+        self.addCleanup(aiviz_mcp.SHOWN.clear)
+        with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": "/w/s", "CLAUDE_CODE_SESSION_ID": session}):
+            # Changed by a hook, the call would be refused in auto mode: the hook says nothing.
+            self.assertEqual(self.hook("before", session_id=session, tool_name=name, tool_input=shown), "")
+            with mock.patch.object(aiviz_mcp, "LIVE", self.live), mock.patch.object(aiviz_page, "shows"):
+                answered = aiviz_mcp.answer({"method": "tools/call", "params": {"name": "show", "arguments": dict(shown)}})
+            self.hook("changed", session_id=session, tool_name=name, tool_input=shown, tool_response=answered["content"])
+            # The map is the session's own, and the hooks work on it: no note that the server was not told.
+            own = self.live / "s~6b895f96"
+            self.assertTrue((own / "view.json").exists(), "the map is not on the session's own stage")
+            self.assertEqual(json.loads((own / "view.json").read_text())["title"], "Mine")
+            self.assertFalse((self.live / "s" / "view.json").exists())
+            self.assertFalse((own / "unsent").exists())
+            self.assertEqual(self.hook("before", session_id=session, tool_name="Read", tool_input={"file_path": "/w/s/lib/parse.py"}), "")
+            self.assertEqual([line["part"] for line in aiviz_stage.journal(own) if line["kind"] == "focus"], ["a"])
+            # Only the hook knows which subagent asks: that call still names it.
+            asked = self.hook("before", session_id=session, agent_id="sub1", tool_name="mcp__plugin_aiviz_aiviz__ask", tool_input={"question": "Which?"})
+            self.assertIn("updatedInput", asked)
+            self.assertEqual(json.loads(asked)["hookSpecificOutput"]["updatedInput"]["agent"], "sub1")
+        # An app that does not give its server the session still has the hook add it.
+        said = self.hook("before", session_id=session, tool_name=name, tool_input=shown)
+        self.assertIn("updatedInput", said)
+        self.assertEqual(json.loads(said)["hookSpecificOutput"]["updatedInput"], {**shown, "session": session})
 
     def test_each_session_has_its_own_picture(self):
         one, two, three = "6b895f96-ef2c-433c-8927-0bfb190d8f3b", "0a1b2c3d-0000-4000-8000-000000000000", "ffffffff-0000-4000-8000-000000000000"
