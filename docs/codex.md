@@ -45,7 +45,8 @@ in one project, and replace `${CLAUDE_PLUGIN_ROOT}` in it with
 - Codex writes files with `apply_patch`. The hooks read the patch as one
   change for each file it adds or updates, with the lines of the patch as
   the text before and after. A file a patch deletes is not recorded.
-- The page is at `http://127.0.0.1:8377/#<folder name>`, as with Claude Code.
+- If the session's start does not show the page's address, this prints it:
+  `python3 /full/path/to/aiviz/plugin/tools/aiviz_page.py`.
 
 ## What has been checked
 

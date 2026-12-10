@@ -10,7 +10,8 @@ follows the light or dark setting of your system.
 
 - **The list on the left**: every picture kept on this machine, the most
   recently changed first. One is named after the folder its session works
-  in. The address `http://127.0.0.1:8377/#<name>` opens one directly.
+  in. The address `http://127.0.0.1:8377/?key=<key>#<name>` opens one
+  directly.
 - **The map.** Parts are laid out in columns by what feeds what, and scaled
   to fit the width.
   - A part with a plan and no change yet is dashed, in the colour of its
@@ -52,17 +53,23 @@ The page asks its server for news every second.
   With several sessions open, one serves and the others stand by, taking
   over when it ends.
 - With no session open, `python3 plugin/tools/aiviz_page.py` serves it until
-  stopped.
+  stopped. It prints the page's address, also when a session is already
+  serving it.
 - It listens on `127.0.0.1` only, on port 8377 or `AIVIZ_PORT`.
 
 | Request | Answer |
 | --- | --- |
-| `GET /` | The page. |
+| `GET /` | The page. It holds no data. |
+| `GET /api/proof?nonce=<text>` | A proof that this server knows the key, which does not reveal it. |
 | `GET /api/stages` | The pictures that have a journal: name, title, when last changed. |
 | `GET /api/<name>/journal?from=<byte>` | The journal's whole lines from that byte on, and the byte to ask from next. |
 | `GET /api/<name>/asks` | The choices waiting, and the answer to each if one was given. |
 | `POST /api/<name>/answer` | `{"id", "choice"}`: your answer to a choice. |
 | `GET /kept/<name>/<file>` | A picture a result or an option shows. |
+
+Every request but the first two must carry the key: in the `X-Aiviz-Key`
+header, as the page sends it, or as `?key=` in the address, as the pictures
+do. Without it the answer is 403.
 
 The one request that changes anything is the answer to a choice, and it can
 only do that: the choice must be one that is waiting, and the answer one of
@@ -70,19 +77,33 @@ its options.
 
 ## Who can reach it
 
-Only this machine. The server binds to `127.0.0.1`, and it also refuses:
+You, on this machine.
 
-- a request whose `Host` is not `127.0.0.1` or `localhost` at its own port,
-  which is what a request sent through another name for this address would
-  carry;
-- a request whose `Origin` is another site, which is what a script on a web
-  page you have open would send;
-- an answer that is not sent as `application/json`.
-
-Names in addresses are checked against a plain pattern (letters, digits,
-`.`, `-`, `~`, `_`), so a request cannot reach outside the folder of
-pictures.
+- **The key.** A random key is made once for the folder of pictures and kept
+  in it (`~/.aiviz/live/.key`, readable by your user only). The page's
+  address carries it and the page sends it with every request. Another user
+  of the machine can reach the port, and reads nothing without the key.
+- **The folder.** `~/.aiviz/live/` is opened to your user only, since the
+  journals in it hold code.
+- **This machine only.** The server binds to `127.0.0.1`. It also refuses a
+  request whose `Host` is not `127.0.0.1` or `localhost` at its own port
+  (what a request sent through another name for this address would carry),
+  a request whose `Origin` is another site (what a script on a web page you
+  have open would send), and an answer that is not sent as
+  `application/json`.
+- **Another program on the port.** A session that finds the port taken does
+  not assume the page is there. It asks whoever holds the port to prove it
+  knows the key, with a question that does not reveal the key. If the proof
+  fails, the session gives you no address and tells you to set `AIVIZ_PORT`
+  instead of sending you, and the key, to a stranger.
+- **Names.** Names in addresses are checked against a plain pattern
+  (letters, digits, `.`, `-`, `~`, `_`), so a request cannot reach outside
+  the folder of pictures.
+- **Pictures.** The only files the page serves besides itself are the
+  pictures the agent attached, and the agent can attach only real image
+  files ([the tools](tools.md#results)).
 
 To look from another device, forward the port yourself, for instance with
-`ssh -L 8377:127.0.0.1:8377 <this machine>`. The page has no sign-in: do
-not put it on a network as it is.
+`ssh -L 8377:127.0.0.1:8377 <this machine>`, and open the same address
+there. Do not put the server on a network as it is: the key travels in
+plain HTTP.

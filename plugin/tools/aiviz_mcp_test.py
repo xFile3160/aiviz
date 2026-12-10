@@ -4,6 +4,7 @@
 import io
 import json
 import pathlib
+import socket
 import sys
 import tempfile
 import threading
@@ -23,6 +24,7 @@ PARTS = [
     {"id": "a", "label": "Parser", "files": ["lib/parse.py", "tests/parse_test.py"], "plan": "change", "to": ["b"]},
     {"id": "b", "label": "Formatter", "files": ["lib/fmt"]},
 ]
+PNG = b"\x89PNG\r\n\x1a\n" + b"a picture"
 PASSED = {"tool_name": "Bash", "tool_input": {}, "tool_response": {"stdout": "Ran 4 tests in 0.01s\n\nOK\n", "stderr": ""}}
 
 
@@ -106,13 +108,20 @@ class ServerTest(Stage):
         case = {"type": "case", "in": "1h30m", "out": "5400", "was": "error"}
         self.assertEqual(self.call("update", id="a", result=case)[0], "Drawn.")
         image = self.live / "out.png"
-        image.write_bytes(b"png")
+        image.write_bytes(PNG)
         self.assertEqual(self.call("update", id="b", result={"type": "pictures", "after": str(image), "caption": "The render"})[0], "Drawn.")
         first, second = self.journal("result")
         self.assertEqual((first["part"], first["result"], second["part"]), ("a", case, "b"))
         # The picture is kept in the stage, as it was when it was shown.
         image.unlink()
-        self.assertEqual((self.stage / second["result"]["after"]).read_bytes(), b"png")
+        self.assertEqual((self.stage / second["result"]["after"]).read_bytes(), PNG)
+        # Only a picture is kept, whatever the file is called: the page serves what is kept.
+        secret = self.live / "id.png"
+        secret.write_text("a private key")
+        text, refused = self.call("update", id="b", result={"type": "pictures", "after": str(secret)})
+        self.assertTrue(refused)
+        self.assertIn("is not a picture", text)
+        self.assertEqual(len(list((self.stage / "kept").iterdir())), 1)
         for wrong, why in [
             ({"type": "chart"}, "one of case"),
             ({"type": "case", "in": "x"}, 'needs "in" and "out"'),
@@ -141,7 +150,7 @@ class ServerTest(Stage):
         self.call("show", title="t", parts=PARTS)
         options = [{"label": "Keep", "why": "nothing moves"}, {"label": "Split", "why": "two files", "picture": str(self.live / "none.png")}]
         self.assertIn("no file", self.call("ask", question="Split it?", options=options, recommend="Keep")[0])
-        (self.live / "none.png").write_bytes(b"png")
+        (self.live / "none.png").write_bytes(PNG)
         self.assertIn("by its label", self.call("ask", question="Split it?", options=options, recommend="Maybe")[0])
         self.assertIn("No part zz", self.call("ask", question="Split it?", options=options, recommend="Keep", part="zz")[0])
 
@@ -151,7 +160,7 @@ class ServerTest(Stage):
                 time.sleep(0.01)
             asked = json.loads(next((self.stage / "asks").glob("*.json")).read_text())
             self.assertEqual((asked["part"], asked["leaning"]), ("a", False))
-            self.assertEqual((self.stage / asked["options"][1]["picture"]).read_bytes(), b"png")
+            self.assertEqual((self.stage / asked["options"][1]["picture"]).read_bytes(), PNG)
             aiviz_stage.write(self.stage / "answers" / f"{asked['id']}.json", {"id": asked["id"], "choice": "Split"})
 
         threading.Thread(target=person).start()
@@ -183,9 +192,16 @@ class ServerTest(Stage):
 
 class HookTest(Stage):
     def test_the_hooks_ask_for_a_map_first_and_for_the_files_on_no_part(self):
-        started = json.loads(self.hook("started"))
+        with socket.socket() as free:
+            free.bind(("127.0.0.1", 0))
+            port = free.getsockname()[1]
+        with mock.patch.object(aiviz_page, "PORT", port):
+            started = json.loads(self.hook("started"))
         self.assertIn("without being asked", started["hookSpecificOutput"]["additionalContext"])
-        self.assertIn("http://127.0.0.1:8377/#s", started["systemMessage"])
+        # The person gets the page's address with its key; the folder that holds code is theirs only.
+        self.assertIn(f"http://127.0.0.1:{port}/?key={aiviz_stage.key(self.live)}#s", started["systemMessage"])
+        self.assertEqual(self.live.stat().st_mode & 0o777, 0o700)
+        self.assertEqual((self.live / ".key").stat().st_mode & 0o777, 0o600)
 
         # The first write is held once, with no map; never twice. The end of the turn asks too.
         self.assertIn("there is no map yet", self.said("before"))
@@ -274,6 +290,7 @@ class PageTest(Stage):
         self.addCleanup(self.server.shutdown)
 
     def get(self, path, method="GET", body=None, **headers):
+        headers = {"X-Aiviz-Key": aiviz_stage.key(self.live), **headers}
         request = urllib.request.Request(self.at + path, method=method, data=body and json.dumps(body).encode(), headers=headers)
         try:
             with urllib.request.urlopen(request) as answer:
@@ -286,7 +303,7 @@ class PageTest(Stage):
         self.assertEqual(json.loads(self.get("/api/stages")[1]), [])
         self.call("show", title="Fix the parser", parts=PARTS)
         (self.stage / "kept").mkdir()
-        (self.stage / "kept" / "1.png").write_bytes(b"png")
+        (self.stage / "kept" / "1.png").write_bytes(PNG)
         listed = json.loads(self.get("/api/stages")[1])
         self.assertEqual([(stage["name"], stage["title"]) for stage in listed], [("s", "Fix the parser")])
         # The journal is read on from where the page is, in whole lines.
@@ -295,7 +312,13 @@ class PageTest(Stage):
         first = json.loads(self.get("/api/s/journal?from=0")[1])
         self.assertEqual([event["kind"] for event in first["events"]], ["picture"])
         self.assertEqual(json.loads(self.get(f"/api/s/journal?from={first['next']}")[1]), {"next": first["next"], "events": []})
-        self.assertEqual(self.get("/kept/s/1.png"), (200, b"png"))
+        self.assertEqual(self.get("/kept/s/1.png"), (200, PNG))
+        # Without the key nothing is read: only the page itself, which holds nothing. A picture takes it in its address.
+        nobody = {"X-Aiviz-Key": "guess"}
+        for kept in ("/api/stages", "/api/s/journal?from=0", "/api/s/asks", "/kept/s/1.png"):
+            self.assertEqual(self.get(kept, **nobody)[0], 403, kept)
+        self.assertEqual(self.get("/", **nobody)[0], 200)
+        self.assertEqual(self.get(f"/kept/s/1.png?key={aiviz_stage.key(self.live)}", **{"X-Aiviz-Key": ""}), (200, PNG))
         for missing in ("/api/zz/journal", "/api/../journal", "/kept/s/..%2Fview.json", "/kept/s/2.png", "/nothing"):
             self.assertEqual(self.get(missing)[0], 404, missing)
 
@@ -311,14 +334,28 @@ class PageTest(Stage):
         self.assertEqual(self.get("/api/s/answer", "POST", answer, **json_body, Origin="http://elsewhere.example")[0], 403)
         self.assertEqual(self.get("/api/s/answer", "POST", answer, **{"Content-Type": "text/plain"})[0], 403)
         self.assertEqual(self.get("/api/stages", Host="elsewhere.example")[0], 403)
+        self.assertEqual(self.get("/api/s/answer", "POST", answer, **json_body, **nobody)[0], 403)
         self.assertEqual(list((self.stage / "answers").glob("*")), [])
         self.assertEqual(self.get("/api/s/answer", "POST", answer, **json_body, Origin=self.at)[0], 200)
         self.assertEqual(json.loads(self.get("/api/s/asks")[1])[0]["answered"], "Split")
         self.assertIn('Split it?\\": Split.', self.said("stop"))
 
     def test_one_session_serves_and_the_others_stand_by(self):
+        port = self.server.server_address[1]
         with self.assertRaises(OSError):
-            aiviz_page.serve(self.live, self.server.server_address[1])
+            aiviz_page.serve(self.live, port)
+        # A session tells the page's own server from another program on its port, without sending the key.
+        self.assertEqual(aiviz_page.holder(self.live, port), "ours")
+        elsewhere = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.assertEqual(aiviz_page.holder(elsewhere, port), "other")
+        with mock.patch.object(aiviz_page, "PORT", port), mock.patch.object(aiviz_hook, "LIVE", elsewhere), mock.patch("sys.stdin", io.StringIO('{"cwd": "/w/s"}')), mock.patch("sys.stdout", io.StringIO()) as out:
+            aiviz_hook.main(["started"])
+        told = json.loads(out.getvalue())["systemMessage"]
+        self.assertIn("held by another program", told)
+        self.assertNotIn(aiviz_stage.key(elsewhere), told)
+        self.server.shutdown()
+        self.server.server_close()
+        self.assertEqual(aiviz_page.holder(self.live, port), "free")
 
 
 if __name__ == "__main__":

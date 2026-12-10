@@ -8,7 +8,14 @@ The agent's server (aiviz_mcp.py) serves it too, for as long as a session
 runs. It listens on this machine only, 127.0.0.1, on AIVIZ_PORT or 8377;
 with several sessions open, one of them serves and the others stand by.
 
+The page's address carries a key (aiviz_stage.key), which the page sends
+with every request: another user of the machine, who can reach the port,
+reads nothing without it.
+
   /                         the page (page/index.html)
+  /api/proof?nonce=         shows that this server knows the key, without
+                            giving it: how a session tells the page's own
+                            server from another program on the port
   /api/stages               the stages that have a map, newest first
   /api/<stage>/journal      the stage's journal from byte ?from=, whole lines
   /api/<stage>/asks         the choices waiting for the person
@@ -16,15 +23,20 @@ with several sessions open, one of them serves and the others stand by.
   /kept/<stage>/<file>      a picture a result shows
 """
 
+import hashlib
+import hmac
 import http.server
 import json
 import mimetypes
 import os
 import pathlib
 import re
+import secrets
 import sys
 import time
+import urllib.error
 import urllib.parse
+import urllib.request
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import aiviz_stage
@@ -34,8 +46,31 @@ PAGE = pathlib.Path(__file__).parent.parent / "page" / "index.html"
 NAMED = re.compile(r"[\w][\w.~-]*")
 
 
-def address(name: str = "", port: int = PORT) -> str:
-    return f"http://127.0.0.1:{port}/" + (f"#{urllib.parse.quote(name)}" if name else "")
+def address(live: pathlib.Path, name: str = "", port=None) -> str:
+    """Where the person opens the page: the key, then the stage to show."""
+    return f"http://127.0.0.1:{port or PORT}/?key={aiviz_stage.key(live)}" + (f"#{urllib.parse.quote(name)}" if name else "")
+
+
+def proof(live: pathlib.Path, nonce: str) -> str:
+    return hmac.new(aiviz_stage.key(live).encode(), nonce.encode(), hashlib.sha256).hexdigest()
+
+
+def holder(live: pathlib.Path, port=None) -> str:
+    """Who holds the page's port: "free", "ours" (a session of this live
+    folder serves the page there) or "other" (another program, to which the
+    key must not be sent)."""
+    nonce = secrets.token_hex(8)
+    direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with direct.open(f"http://127.0.0.1:{port or PORT}/api/proof?nonce={nonce}", timeout=2) as answer:
+            shown = json.loads(answer.read())
+    except urllib.error.HTTPError:
+        return "other"
+    except urllib.error.URLError as fault:
+        return "free" if isinstance(fault.reason, ConnectionRefusedError) else "other"
+    except (OSError, ValueError):
+        return "other"
+    return "ours" if isinstance(shown, dict) and hmac.compare_digest(str(shown.get("proof")), proof(live, nonce)) else "other"
 
 
 def stages(live: pathlib.Path) -> list[dict]:
@@ -95,6 +130,7 @@ def handler(live: pathlib.Path, hosts: set):
             self.send_header("Content-Type", kind)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
             self.wfile.write(body)
 
@@ -107,18 +143,27 @@ def handler(live: pathlib.Path, hosts: set):
             origin = self.headers.get("Origin")
             return self.headers.get("Host") in hosts and (origin is None or origin.split("//")[-1] in hosts)
 
+        def keyed(self, query: dict) -> bool:
+            given = self.headers.get("X-Aiviz-Key") or query.get("key", [""])[0]
+            return hmac.compare_digest(given.encode(), aiviz_stage.key(live).encode())
+
         def do_GET(self):
             url = urllib.parse.urlparse(self.path)
             parts = [part for part in url.path.split("/") if part]
+            query = urllib.parse.parse_qs(url.query)
             if not self.ours():
                 return self.send(403)
             if not parts:
                 return self.send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
+            if parts == ["api", "proof"]:
+                return self.send(200, json.dumps({"proof": proof(live, query.get("nonce", [""])[0][:64])}).encode())
+            if not self.keyed(query):
+                return self.send(403)
             if parts == ["api", "stages"]:
                 return self.send(200, json.dumps(stages(live)).encode())
             stage = self.stage(parts[1]) if len(parts) == 3 else None
             if stage and parts[0] == "api" and parts[2] == "journal":
-                start = urllib.parse.parse_qs(url.query).get("from", ["0"])[0]
+                start = query.get("from", ["0"])[0]
                 return self.send(200, json.dumps(since(stage, int(start) if start.isdigit() else 0)).encode())
             if stage and parts[0] == "api" and parts[2] == "asks":
                 return self.send(200, json.dumps(asks(stage)).encode())
@@ -130,7 +175,7 @@ def handler(live: pathlib.Path, hosts: set):
         def do_POST(self):
             parts = [part for part in self.path.split("/") if part]
             stage = self.stage(parts[1]) if len(parts) == 3 and parts[0] == "api" and parts[2] == "answer" else None
-            if not self.ours() or not stage or self.headers.get("Content-Type") != "application/json":
+            if not self.ours() or not self.keyed({}) or not stage or self.headers.get("Content-Type") != "application/json":
                 return self.send(403)
             try:
                 given = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 4096)))
@@ -144,6 +189,7 @@ def handler(live: pathlib.Path, hosts: set):
 def serve(live: pathlib.Path, port: int = PORT) -> http.server.ThreadingHTTPServer:
     """A server for the page on this machine only; OSError when the port is taken."""
     hosts = set()
+    aiviz_stage.private(live)
     server = http.server.ThreadingHTTPServer(("127.0.0.1", port), handler(live, hosts))
     hosts.update(f"{name}:{server.server_address[1]}" for name in ("127.0.0.1", "localhost"))
     return server
@@ -159,12 +205,16 @@ def keep(live: pathlib.Path, port: int = PORT) -> None:
 
 
 def main() -> int:
+    live = aiviz_stage.LIVE
     try:
-        server = serve(aiviz_stage.LIVE)
+        server = serve(live)
     except OSError:
-        print(f"The page is already served at {address()}")
-        return 0
-    print(f"The page is at {address()}")
+        if holder(live) == "ours":
+            print(f"The page is already served at {address(live)}", flush=True)
+            return 0
+        print(f"Port {PORT} is held by another program. Set AIVIZ_PORT to a free port.")
+        return 1
+    print(f"The page is at {address(live)}", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

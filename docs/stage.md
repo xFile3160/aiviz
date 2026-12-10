@@ -6,6 +6,8 @@ in, or `AIVIZ_NAME`. The server, the hooks and the page all find it the same
 way (`plugin/tools/aiviz_stage.py`), and nothing else connects them.
 
 ```
+~/.aiviz/live/         opened to your user only
+  .key                 the key the page's address carries, made once
 ~/.aiviz/live/invoice/
   view.json            the map as it stands
   inside/<part>.json   the map drawn inside a part

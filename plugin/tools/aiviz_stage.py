@@ -10,7 +10,10 @@ is AIVIZ_NAME, or the name of the folder the session works in.
   agents/<agent>.json   what the hooks remember of each agent
   asks/<id>.json        a choice put to the person
   answers/<id>.json     the person's answer to it
-  kept/                 the files that results show, as they were
+  kept/                 the pictures that results and options show, as they were
+
+The live folder is readable by its owner only, and holds .key: the key the
+page's address carries, made once.
 
 The journal's lines, each with its time "t" and the map it is about
 ("inside": "" for the session's map, or the id of the part whose own map it
@@ -28,6 +31,7 @@ import json
 import os
 import pathlib
 import re
+import secrets
 
 LIVE = pathlib.Path(os.environ.get("AIVIZ_LIVE") or pathlib.Path.home() / ".aiviz" / "live")
 
@@ -35,6 +39,31 @@ LIVE = pathlib.Path(os.environ.get("AIVIZ_LIVE") or pathlib.Path.home() / ".aivi
 def name(folder) -> str:
     """The name of the stage of a session that works in a folder."""
     return os.environ.get("AIVIZ_NAME") or pathlib.Path(folder).name
+
+
+def private(live: pathlib.Path) -> None:
+    """Makes the live folder, for its owner's eyes only: it holds code."""
+    live.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(live, 0o700)
+    except OSError:
+        pass
+
+
+def key(live: pathlib.Path) -> str:
+    """The key the page asks for: made once for a live folder and kept in it."""
+    file = live / ".key"
+    if not file.exists():
+        private(live)
+        beside = live / f".key.{os.getpid()}"
+        with os.fdopen(os.open(beside, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as made:
+            made.write(secrets.token_urlsafe(16))
+        try:
+            os.link(beside, file)  # whole, and only if no other session made one meanwhile
+        except FileExistsError:
+            pass
+        beside.unlink()
+    return file.read_text().strip()
 
 
 def write(path: pathlib.Path, value) -> None:

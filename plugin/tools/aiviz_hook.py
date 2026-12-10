@@ -5,7 +5,8 @@ Claude Code's, and Codex's, which have the same form.
   aiviz_hook.py started   when a session starts (SessionStart): it gets its
                           stage, is told how the map is kept (the server's
                           own instructions), and the person gets the page's
-                          address
+                          address with its key, or is told that another
+                          program holds the page's port
   aiviz_hook.py agent     when the session starts another agent
                           (SubagentStart): that agent is told the parts of
                           the map and how to show its own
@@ -170,10 +171,17 @@ def main(argv: list[str]) -> int:
     mapped = (stage / "view.json").exists()
     short = "{} you changed {} on no part of the map: {}. Add the part with the aiviz update tool (a new id, a label, its files), or give the file to the part it belongs to."
     if argv[0] == "started":
+        aiviz_stage.private(LIVE)
         stage.mkdir(parents=True, exist_ok=True)
+        # The key goes only to the page's own server: not to another program that holds its port.
+        taken = aiviz_page.holder(LIVE) == "other"
         says(
             "SessionStart",
-            message=f"aiviz: this session's picture is at {aiviz_page.address(name)}",
+            message=(
+                f"aiviz: port {aiviz_page.PORT} is held by another program, so this session has no page. Start it with AIVIZ_PORT set to a free port."
+                if taken
+                else f"aiviz: this session's picture is at {aiviz_page.address(LIVE, name)}"
+            ),
             additionalContext=f"{aiviz_mcp.INSTRUCTIONS}\nThe map is drawn with the aiviz tools: show, update, ask.",
         )
         return 0

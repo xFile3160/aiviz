@@ -78,7 +78,7 @@ sentence saying so. Any of them may have a `caption` (80 characters).
 | `case` | `in`, `out`; `was` when what comes out changed; `refused: true` when the part rightly turns the input down | One real input through the part. Each side is 300 characters at most. |
 | `same` | `caption`: what stays as it was | A part whose shape changed and whose behaviour did not. |
 | `number` | `unit`, `bars`: `[{"label", "value", "tone"}]` with `tone` `before` or `after` | A measurement before and after. |
-| `pictures` | `after`, and `before` when there is one: image files | A picture of the work. The files are copied into the stage, so they stay as they were. |
+| `pictures` | `after`, and `before` when there is one: image files | A picture of the work. The files are copied into the stage, so they stay as they were. Only a PNG, JPEG, GIF or WebP file of 20 MB at most is accepted, recognised by its content, not its name: the page serves what is copied, so nothing else on the machine can be put there. |
 | `table` | `columns`, `rows`; a cell is a value or `{"before", "after"}` | A few values side by side. |
 | `snippet` | `after`, and `before` when there is one | A few lines of code or text (1,200 characters a side). |
 
@@ -107,7 +107,8 @@ Puts a choice to you.
 
 - Two to four `options`, each with a `label`, a `why` (what it gives and
   costs, in a line) and optionally a `picture`: an image file of the work
-  with that option, shown on the page inside the option.
+  with that option, shown on the page inside the option. It is accepted on
+  the same terms as a result's pictures.
 - `recommend` is the label of the option the agent would take.
 - `part` is the part the choice is about; the page marks it.
 - `wait` (true unless given) decides what the agent does meanwhile. Waiting,

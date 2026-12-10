@@ -8,7 +8,7 @@ and showing what it changed.
 
 | Moment | Called as | What it does |
 | --- | --- | --- |
-| `SessionStart` | `started` | Creates the stage, gives the agent the instructions, tells you the page's address. |
+| `SessionStart` | `started` | Creates the stage, gives the agent the instructions, tells you the page's address with its key (or that another program holds the page's port). |
 | `SubagentStart` | `agent` | Tells an agent the session started the parts of the map, and to show its own. |
 | `PreToolUse` on `Edit`, `Write`, `apply_patch` | `before` | Holds a write once when there is no map, or when three changed files are on no part. |
 | `PostToolUse` on `Edit`, `Write`, `apply_patch`, `Bash` and the aiviz tools | `changed` | Records the change or the test result on its part; tells the agent what is missing; hands it your answers. |

@@ -71,14 +71,17 @@ Codex needs two steps by hand; see [docs/codex.md](docs/codex.md).
 ## Use
 
 1. Start a session in your project as usual. Its first line gives the page's
-   address: `http://127.0.0.1:8377/#<folder name>`. Open it.
+   address: `http://127.0.0.1:8377/?key=<key>#<folder name>`. Open it. The
+   key is made once on your machine and stays the same, so a bookmark keeps
+   working.
 2. Ask for the work. Before its first change, the agent draws the map. The
    first time it uses the aiviz tools, Claude Code asks for your permission;
    allow them for the project and it will not ask again.
 3. Watch. Changes and test results land on the map as they happen. When the
    agent puts a choice, answer it on the page.
 4. Afterwards, the session stays on the page and can be replayed. With no
-   session open, serve the page yourself:
+   session open, serve the page yourself; the same command prints the
+   address again whenever you have lost it:
 
    ```bash
    python3 aiviz/plugin/tools/aiviz_page.py
@@ -101,9 +104,11 @@ All are environment variables, set where the session is started.
 ## What stays on your machine
 
 Everything. The page is served on `127.0.0.1` only and loads nothing from the
-network. The pictures are plain files under `~/.aiviz/live/`: for each change
-they hold the file's path and up to 1,200 characters of the code before and
-after. Delete a folder there to forget a picture.
+network. Its address carries a key, and nothing is served without it, so
+another user of the same machine cannot read it. The pictures are plain
+files under `~/.aiviz/live/`, a folder only your user can open: for each
+change they hold the file's path and up to 1,200 characters of the code
+before and after. Delete a folder there to forget a picture.
 
 ## What it does not do
 

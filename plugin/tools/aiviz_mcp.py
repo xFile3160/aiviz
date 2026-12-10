@@ -35,6 +35,8 @@ DISPLAYS = ["case", "same", "number", "pictures", "table", "snippet"]
 KEPT = 1200  # characters kept on each side of a snippet
 SHORT = 300  # characters of each side of a case
 LARGEST = 6000  # characters of a result
+HEAVIEST = 20_000_000  # bytes of a picture
+PICTURES = [(b"\x89PNG\r\n\x1a\n", ".png"), (b"\xff\xd8\xff", ".jpg"), (b"GIF87a", ".gif"), (b"GIF89a", ".gif")]
 
 INSTRUCTIONS = """\
 The person follows this session on a page, by looking, not by reading your messages. \
@@ -84,7 +86,7 @@ RESULT = {
         '{"type": "case", "in": "<what goes in>", "out": "<what comes out>", "was": "<what came out before, if it changed>", "refused": true when the part rightly turns the input down}; '
         '{"type": "same", "caption": "<what stays as it was>"} for a part whose shape changed and behaviour did not, once its tests have passed; '
         '{"type": "number", "unit": "ms", "bars": [{"label": "Before", "value": 48, "tone": "before"}, {"label": "After", "value": 24, "tone": "after"}]}; '
-        '{"type": "pictures", "after": "<image file>", "before": "<image file, optional>"}; '
+        '{"type": "pictures", "after": "<image file: PNG, JPEG, GIF or WebP>", "before": "<image file, optional>"}; '
         '{"type": "table", "columns": ["", "A", "B"], "rows": [["first", 11, {"before": 10, "after": 11}]]}; '
         '{"type": "snippet", "after": "<a few lines>", "before": "<optional>"}. '
         'Any of them may have a "caption". Not for files changed or test results: those are recorded by themselves.'
@@ -136,7 +138,7 @@ TOOLS = [
                         "properties": {
                             "label": {"type": "string", "description": "A few words."},
                             "why": {"type": "string", "description": "What it gives and costs, in a line."},
-                            "picture": {"type": "string", "description": "An image file of the work with this option, when there is one."},
+                            "picture": {"type": "string", "description": "An image file (PNG, JPEG, GIF, WebP) of the work with this option, when there is one."},
                         },
                     },
                 },
@@ -181,12 +183,27 @@ def faults(view: dict) -> list[str]:
     return found
 
 
+def pictured(head: bytes):
+    """The kind of picture a file is, by how it starts: its suffix, or None."""
+    if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return ".webp"
+    return next((suffix for start, suffix in PICTURES if head.startswith(start)), None)
+
+
 def kept(stage: pathlib.Path, path: str) -> str:
-    """Copies a file a result shows into the stage, so it stays as it was; its name there."""
+    """Copies a picture a result shows into the stage, so it stays as it was;
+    its name there. Only a picture is copied: the page serves what is kept,
+    so no other file of the machine may be put there."""
     source = pathlib.Path(path).expanduser().resolve()
     if not source.is_file():
         raise ValueError(f"no file {path}")
-    name = f"{time.time_ns()}{source.suffix}"
+    with open(source, "rb") as file:
+        suffix = pictured(file.read(12))
+    if not suffix:
+        raise ValueError(f"{path} is not a picture: PNG, JPEG, GIF or WebP")
+    if source.stat().st_size > HEAVIEST:
+        raise ValueError(f"{path} is over {HEAVIEST // 1_000_000} MB")
+    name = f"{time.time_ns()}{suffix}"
     (stage / "kept").mkdir(parents=True, exist_ok=True)
     shutil.copyfile(source, stage / "kept" / name)
     return f"kept/{name}"
@@ -359,7 +376,7 @@ def answer(message: dict):
         return {
             "protocolVersion": message.get("params", {}).get("protocolVersion", "2024-11-05"),
             "capabilities": {"tools": {}},
-            "serverInfo": {"name": "aiviz", "version": "0.3"},
+            "serverInfo": {"name": "aiviz", "version": "0.3.1"},
             "instructions": INSTRUCTIONS,
         }
     if method == "tools/list":
