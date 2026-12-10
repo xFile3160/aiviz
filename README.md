@@ -136,6 +136,9 @@ before and after. Delete a folder there to forget a picture.
 
 - A change made by a shell command (`sed`, a formatter, a code generator) is
   not seen. Only the agent's own file tools are.
+- A file outside the folder the session started in and the one it works in
+  is recorded only when a part names it. An agent's own notes are not the
+  work.
 - Test results are recognised by their wording, for Bazel, Flutter, pytest,
   unittest, Cargo, go test and Jest. Others are not recorded.
 - The map is the agent's. A part or a link it leaves out is missing from the

@@ -294,6 +294,18 @@ class HookTest(Stage):
         self.assertEqual(self.hook("before"), "")
         self.assertIn("A file you changed is on no part of the map: /w/s/lib/y.py", self.said("stop", stop_hook_active=False))
 
+    def test_a_file_outside_the_folders_of_the_session_is_not_its_work(self):
+        # The agent's own notes, kept outside the folder the session started in and the one it works in.
+        self.draws("show", title="t", parts=[*PARTS, {"id": "n", "label": "Notes", "files": ["/home/p/notes/kept.md"]}])
+        note = lambda name: {"tool_name": "Write", "tool_input": {"file_path": f"/home/p/.claude/memory/{name}.md", "content": "x\n"}, "tool_response": {"type": "create"}}
+        self.assertEqual([self.hook("changed", **note(name)) for name in ("a", "b", "c")], ["", "", ""])
+        self.assertEqual(self.hook("before"), "")
+        self.assertEqual(self.hook("stop"), "")
+        self.assertEqual(self.journal("write"), [])
+        # A file elsewhere that a part names is that part's.
+        self.hook("changed", tool_name="Write", tool_input={"file_path": "/home/p/notes/kept.md", "content": "x\n"}, tool_response={"type": "create"})
+        self.assertEqual([(line["part"], line["path"]) for line in self.journal("write")], [("n", "/home/p/notes/kept.md")])
+
     def test_each_session_has_its_own_picture(self):
         one, two, three = "6b895f96-ef2c-433c-8927-0bfb190d8f3b", "0a1b2c3d-0000-4000-8000-000000000000", "ffffffff-0000-4000-8000-000000000000"
         show = lambda title: {"title": title, "parts": PARTS}

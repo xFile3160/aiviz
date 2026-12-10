@@ -115,6 +115,11 @@ def owners(parts: list[dict], path: str, touched: list[str], roots: tuple) -> li
     return ([by_file] if by_file and by_file not in by_name and not finer else []) + by_name
 
 
+def within(path: str, roots: tuple) -> bool:
+    """Whether a file is in one of [roots]: the folder the session started in, or the one it works in."""
+    return any(path == os.path.normpath(root) or path.startswith(os.path.normpath(root).rstrip(os.sep) + os.sep) for root in roots)
+
+
 def place(stage: pathlib.Path, agent: dict, path: str, touched: list[str], roots: tuple) -> tuple[str, list[str]]:
     """Where on the map a change is: in the map the agent drew inside a part, or in the session's."""
     for inside in ([agent["inside"]] if agent["inside"] else []) + [""]:
@@ -252,6 +257,8 @@ def main(argv: list[str]) -> int:
                     path = os.path.normpath(os.path.join(root, event["path"] or ""))
                     event = {**event, "path": path}
                     inside, parts = place(stage, agent, path, event.get("touched") or [], roots)
+                    if not parts and not within(path, roots):
+                        continue  # outside both folders and named by no part: the agent's own notes, not the work
                     part, also = (parts[0], parts[1:]) if parts else (None, [])
                     left = (agent["at_inside"], agent["at"])
                     if part is None:

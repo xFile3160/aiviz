@@ -33,6 +33,12 @@ finds the parts the change belongs to:
 The change is recorded on the first of these and noted on the others. If an
 agent drew a map inside a part, its changes are looked for there first.
 
+A file that is neither in the folder the session started in nor in the one
+the agent works in, and that no part names, is not the work: the agent's own
+notes, its memory, a plan kept elsewhere. It is not recorded, and the agent
+is not told it is on no part. A part that names such a file by its full path
+takes its changes as any other.
+
 A change is read from the agent's own file tools: `Edit` and `Write` in
 Claude Code, `apply_patch` in Codex (one change for each file the patch adds
 or updates; a file it deletes is not recorded). A file changed by a shell
