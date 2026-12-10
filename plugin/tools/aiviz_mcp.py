@@ -57,7 +57,9 @@ shape but not behaviour, the result is `same`, once its tests have passed.
 - A file you change that is on no part means the map is short: add the part with `update`, or \
 give the file to the part it belongs to.
 - When the work needs the person's decision, call `ask` with the options; do not put the \
-question in your message.
+question in your message. Show every option, the ones you would not take as much as the one you \
+recommend: `shows` with what it gives (one real case through it, a number, a snippet, a \
+picture), `parts` with what it changes on the map. Mark as `sketch` what you have not run or built.
 - Use the real names of things. A label is a few words; a note is one line. No prose.
 - If you start subagents, tell each which part is theirs. Their changes land on the map as \
 yours do, and each shows its own part with `update`. A part too large for one box gets its own \
@@ -123,7 +125,7 @@ TOOLS = [
     },
     {
         "name": "ask",
-        "description": "Puts a choice to the person, who answers it on the page. With wait (the default) it returns the option chosen, or, after a while with no answer, says so: go on with what does not depend on it, the answer reaches you when it comes. Without wait you go ahead with the option you recommend and are told if the person changes it.",
+        "description": "Puts a choice to the person, who answers it on the page, looking at what each option shows. With wait (the default) it returns the option chosen, or, after a while with no answer, says so: go on with what does not depend on it, the answer reaches you when it comes. Without wait you go ahead with the option you recommend and are told if the person changes it.",
         "inputSchema": {
             "type": "object",
             "required": ["question", "options", "recommend"],
@@ -138,7 +140,26 @@ TOOLS = [
                         "properties": {
                             "label": {"type": "string", "description": "A few words."},
                             "why": {"type": "string", "description": "What it gives and costs, in a line."},
-                            "picture": {"type": "string", "description": "An image file (PNG, JPEG, GIF, WebP) of the work with this option, when there is one."},
+                            "shows": {
+                                "type": "object",
+                                "description": "What the person looks at for this option, as a result is given to update: a case, a number, a snippet, a table or pictures (not same). Give one to every option, in the same kind where you can, so they compare side by side.",
+                            },
+                            "parts": {
+                                "type": "array",
+                                "description": "What this option changes on the map, shown when the person points at it: for a part that is there, its id and a plan (change or remove); for one it adds, a new id, a label and what it leads to.",
+                                "items": {
+                                    "type": "object",
+                                    "required": ["id"],
+                                    "properties": {
+                                        "id": {"type": "string"},
+                                        "label": {"type": "string", "description": "For a part this option adds."},
+                                        "plan": {"type": "string", "enum": PLANS},
+                                        "note": {"type": "string", "description": "How, in one line."},
+                                        "to": {"type": "array", "items": {"type": "string"}, "description": "What it leads to with this option."},
+                                    },
+                                },
+                            },
+                            "sketch": {"type": "boolean", "description": "True when what this option shows is not run or built: a mock-up, an expected value."},
                         },
                     },
                 },
@@ -258,6 +279,34 @@ def result(stage: pathlib.Path, given: dict, inside: str = "", part: str = "") -
     return shown
 
 
+WORDS = set()  # the choices sent back once for showing nothing: (stage, question)
+
+
+def changes(view, option: dict) -> list[dict]:
+    """What an option changes on a map, checked against it; ValueError says what is wrong."""
+    if view is None:
+        raise ValueError("there is no map yet for an option to change: call show first")
+    by = {part["id"]: part for part in view["parts"]}
+    found, under = [], [dict(part) for part in view["parts"]]
+    for given in option["parts"]:
+        change = {key: given[key] for key in ("id", "label", "plan", "note", "to") if key in given}
+        there = by.get(change.get("id"))
+        if there is None:
+            if not change.get("id") or not change.get("label"):
+                raise ValueError(f"{option.get('label')} adds a part with no id or no label")
+            change["plan"] = "new"
+            under.append(change)
+        else:
+            if change.get("plan") not in ("change", "remove"):
+                raise ValueError(f"{option.get('label')} names {change['id']}, which is on the map: say what it does to it, change or remove")
+            next(part for part in under if part["id"] == change["id"]).update(change)
+        found.append(change)
+    faulty = faults({"title": view.get("title", ""), "parts": under})
+    if faulty:
+        raise ValueError(f"with {option.get('label')}, " + "; ".join(faulty))
+    return found
+
+
 def ask(stage: pathlib.Path, given: dict, wait: float) -> tuple[str, bool]:
     options = [dict(option) for option in given.get("options") or []]
     labels = [option.get("label") for option in options]
@@ -265,12 +314,31 @@ def ask(stage: pathlib.Path, given: dict, wait: float) -> tuple[str, bool]:
         return "A choice has two to four options.", True
     if given.get("recommend") not in labels:
         return f"Recommend one of the options by its label: {', '.join(map(str, labels))}.", True
-    for option in options:
-        if option.get("picture"):
-            try:
-                option["picture"] = kept(stage, option["picture"])
-            except ValueError as fault:
-                return f"Not asked: {fault}.", True
+    # Every option is shown, or none is: the one recommended must not look better for being the only one drawn.
+    bare = [str(option.get("label")) for option in options if not option.get("shows") and not option.get("parts")]
+    told = (str(stage), given.get("question", ""))
+    if bare and (len(bare) < len(options) or told not in WORDS):
+        if len(bare) == len(options):
+            WORDS.add(told)
+        only = "No option shows" if len(bare) == len(options) else f"{', '.join(bare)} shows nothing, while the other options show"
+        again = " If this choice is between words and there is nothing to look at, send it again as it is." if len(bare) == len(options) else ""
+        return (
+            f"Not asked: {only} something the person can look at. Give every option `shows` (one real case through it, a number, "
+            "a snippet, a table or pictures, the same kind for each where you can) or `parts` (what it changes on the map), "
+            f"and mark with `sketch` what you have not run or built.{again}"
+        ), True
+    view = aiviz_stage.read(aiviz_stage.picture(stage, given.get("inside") or ""))
+    try:
+        for option in options:
+            if option.get("parts"):
+                option["parts"] = changes(view, option)
+        for option in options:
+            if option.get("shows"):
+                if option["shows"].get("type") == "same":
+                    raise ValueError("an option shows a case, a number, a snippet, a table or pictures, not same")
+                option["shows"] = result(stage, option["shows"])
+    except ValueError as fault:
+        return f"Not asked: {fault}.", True
     waits = given.get("wait", True)
     asked = {
         "id": str(time.time_ns()),

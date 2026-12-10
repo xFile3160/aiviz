@@ -61,9 +61,15 @@ h2{font-size:12px;font-weight:600;color:var(--soft);margin:18px 0 6px;text-trans
 #panel,#off,#asks{max-width:980px}
 .ask{border:1.5px solid var(--ink);border-radius:10px;padding:12px 14px;margin-bottom:14px}
 .ask .opts{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
-.ask .opt{flex:1 1 200px;text-align:left;padding:10px 12px}
-.ask .opt small{display:block;color:var(--soft)}
-.ask .opt img{display:block;max-width:100%;border-radius:6px;margin-top:6px}
+.ask .opt{flex:1 1 260px;min-width:0;display:flex;flex-direction:column;gap:6px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;cursor:default}
+.ask .opt.peek{border-color:var(--ink)}
+.ask .opt small{color:var(--soft)}
+.ask .opt .shown{min-width:0;overflow-x:auto}
+.ask .opt .pick{align-self:flex-start;margin-top:auto}
+.ask .sketch{font-size:11px;color:var(--soft);border:1px dashed var(--soft);border-radius:5px;padding:0 5px;margin-left:4px}
+.ask .differs{font-weight:700;color:var(--change)}
+.ask .opts+.cap{margin-top:10px}
+.part.dim{opacity:.35}
 .case{display:flex;align-items:center;margin:10px 0;flex-wrap:wrap;row-gap:6px}
 .chip{font-family:var(--mono);font-size:13px;border:1px solid var(--line);border-radius:16px;padding:6px 12px;max-width:40%;overflow-wrap:anywhere;background:var(--card);white-space:pre-wrap}
 .chip.bad{border-color:var(--remove);color:var(--remove)}
@@ -111,8 +117,9 @@ pre .add{color:var(--new)}pre .del{color:var(--remove);text-decoration:line-thro
 const $ = id => document.getElementById(id);
 const esc = text => String(text ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 const W = 240, H = 92, GX = 70, GY = 20, WARM = 90000;
+// hover, pin: the option of a choice pointed at, or held by a click; peek: the one of them drawn on the map.
 // away: the stages put away; shelf: the list shows them; shelved: the stage open is one of them; menu: the row whose actions are open.
-const S = {stage: null, stages: [], away: [], shelf: false, shelved: false, menu: null, events: [], next: 0, cursor: null, mode: 'now', inside: '', sel: null, asks: [], open: new Set(), timer: null, drawn: {}};
+const S = {stage: null, stages: [], away: [], shelf: false, shelved: false, menu: null, hover: null, pin: null, peek: null, events: [], next: 0, cursor: null, mode: 'now', inside: '', sel: null, asks: [], open: new Set(), timer: null, drawn: {}};
 const key = (inside, part) => (inside || '') + '\u0000' + part;
 
 // The journal up to a moment, as the page shows it.
@@ -185,7 +192,7 @@ function drawMap(view, F, now) {
     }));
     fit.innerHTML = `<svg width="${L.width}" height="${L.height}"><defs><marker id="head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M2 1L8 5L2 9" style="stroke:context-stroke;fill:none"/></marker></defs>${paths}</svg>`
       + parts.map(p => `<button class="part" data-id="${esc(p.id)}" style="left:${L.at[p.id].x}px;top:${L.at[p.id].y}px"><span class="tag"></span><b class="label"></b><span class="note"></span><span class="head"></span></button>`).join('');
-    S.drawn = {signature, L};
+    Object.assign(S.drawn, {signature, L});
   }
   const L = S.drawn.L, room = $('map').clientWidth, scale = Math.min(1, room / L.width);
   fit.style.transform = `scale(${scale})`;
@@ -196,10 +203,10 @@ function drawMap(view, F, now) {
   fit.querySelectorAll('.part').forEach(box => {
     const p = by[box.dataset.id], slot = F.on[key(S.inside, p.id)], touched = !!slot?.write.length;
     const last = slot?.write.at(-1), active = !before && last && now - Date.parse(last.t) < WARM;
-    box.className = 'part' + (p.plan ? ` p-${p.plan}` : '') + (!before && touched ? ' touched' : '') + (p.plan && (before || !touched) ? ' planned' : '')
+    box.className = 'part' + (p.plan ? ` p-${p.plan}` : '') + (!before && touched && !p.peek ? ' touched' : '') + (p.plan && (before || !touched || p.peek) ? ' planned' : '') + (view.peeking && !p.peek ? ' dim' : '')
       + (!before && p.plan === 'remove' && touched ? ' gone' : '') + (before && p.plan === 'new' ? ' hide' : '') + (S.sel === p.id ? ' sel' : '') + (active ? ' active' : '');
     const who = active ? (last.as || (last.who === 'main' ? 'session' : 'agent')) + ' on it' : '';
-    box.querySelector('.tag').textContent = before ? '' : asked.has(p.id) ? 'your choice' : who || (p.plan ? TAGS[p.plan][+touched] : touched ? 'changed' : '');
+    box.querySelector('.tag').textContent = before ? '' : p.peek ? TAGS[p.plan][0] : asked.has(p.id) ? 'your choice' : who || (p.plan ? TAGS[p.plan][+touched] : touched ? 'changed' : '');
     box.querySelector('.label').textContent = p.label;
     box.querySelector('.label').style.paddingRight = box.querySelector('.tag').textContent.length * 6 + 10 + 'px';
     box.querySelector('.note').textContent = p.note || '';
@@ -229,7 +236,7 @@ function diff(a, b) {
   return lines;
 }
 
-function showResult(shown, label) {
+function showResult(shown, label, differs = () => false) {
   const cap = shown.caption ? `<div class="cap">${esc(shown.caption)}</div>` : '';
   if (shown.type === 'case') return `<div class="case"><span class="chip">${esc(shown.in)}</span><span class="pipe"><i></i></span><span class="box">${esc(label)}</span><span class="pipe two"><i></i></span><span class="chip out${shown.refused ? ' bad' : ''}">${esc(shown.out)}</span>${shown.was != null ? `<span class="was">${esc(shown.was)}</span>` : ''}</div>${cap}`;
   if (shown.type === 'same') return `<div class="row"><span class="ok">behaves as before</span><span>${esc(shown.caption)}</span></div>`;
@@ -240,7 +247,7 @@ function showResult(shown, label) {
   if (shown.type === 'pictures') return cap + '<div class="pics">' + ['before', 'after'].filter(side => shown[side]).map(side => `<figure><img data-kept="/kept/${where()}/${esc(shown[side].split('/').pop())}" alt="${side}"><figcaption>${side}</figcaption></figure>`).join('') + '</div>';
   if (shown.type === 'table') {
     const cell = c => c && typeof c === 'object' ? `<s>${esc(c.before)}</s>${esc(c.after)}` : esc(c);
-    return cap + `<table><tr>${shown.columns.map(c => `<th>${esc(c)}</th>`).join('')}</tr>${shown.rows.map(r => `<tr>${r.map(c => `<td>${cell(c)}</td>`).join('')}</tr>`).join('')}</table>`;
+    return cap + `<table><tr>${shown.columns.map(c => `<th>${esc(c)}</th>`).join('')}</tr>${shown.rows.map((r, i) => `<tr>${r.map((c, j) => `<td${differs(i, j) ? ' class="differs"' : ''}>${cell(c)}</td>`).join('')}</tr>`).join('')}</table>`;
   }
   if (shown.type === 'snippet') return cap + (shown.before ? `<pre>${diff(shown.before, shown.after || '').map(([c, t]) => `<span class="${c}">${esc(t)}</span>`).join('\n')}</pre>` : `<pre>${esc(shown.after)}</pre>`);
   return '';
@@ -277,9 +284,35 @@ function drawPanel(view, F) {
   if (S.drawn.off !== off) $('off').innerHTML = S.drawn.off = off;
 }
 
-function drawAsks() {
-  const html = S.cursor != null ? '' : S.asks.map(a => `<div class="ask"><b>${esc(a.question)}</b>${a.answered ? `<div class="cap">You chose ${esc(a.answered)}.</div>` : `<div class="opts">${a.options.map(o => `<button class="opt" data-ask="${esc(a.id)}" data-choice="${esc(o.label)}"><b>${esc(o.label)}</b>${o.label === a.recommend ? ' <small style="display:inline">recommended</small>' : ''}<small>${esc(o.why)}</small>${o.picture ? `<img data-kept="/kept/${where()}/${esc(o.picture.split('/').pop())}" alt="">` : ''}</button>`).join('')}</div>${a.leaning ? `<div class="cap">The agent goes ahead with ${esc(a.recommend)} meanwhile.</div>` : ''}`}</div>`).join('');
+// A choice: every option with what it shows, side by side. Pointing at one draws on the map what it changes.
+function drawAsks(view) {
+  const html = S.cursor != null ? '' : S.asks.map(a => {
+    if (a.answered) return `<div class="ask"><b>${esc(a.question)}</b><div class="cap">You chose ${esc(a.answered)}.</div></div>`;
+    const about = view.parts.find(p => p.id === a.part)?.label, here = (a.inside || '') === S.inside;
+    // Where the options' tables say different things, the cell stands out.
+    const tables = a.options.map(o => o.shows?.type === 'table' ? o.shows.rows : null);
+    const differs = rows => (i, j) => tables.some(other => other && other !== rows && other[i] && j in other[i] && JSON.stringify(other[i][j]) !== JSON.stringify(rows[i][j]));
+    return `<div class="ask"><b>${esc(a.question)}</b><div class="opts">` + a.options.map(o => {
+      const peeked = S.peek?.ask === a.id && S.peek.choice === o.label;
+      return `<div class="opt${peeked ? ' peek' : ''}" data-peek="${esc(a.id)}" data-option="${esc(o.label)}">`
+        + `<div><b>${esc(o.label)}</b>${o.label === a.recommend ? ' <small>recommended</small>' : ''}${o.sketch ? '<span class="sketch" title="The agent has not run or built this">sketch</span>' : ''}</div>`
+        + `<small>${esc(o.why)}</small>`
+        + (o.shows ? `<div class="shown">${showResult(o.shows, about || o.label, o.shows.type === 'table' ? differs(o.shows.rows) : undefined)}</div>` : '')
+        + `<button class="pick" data-ask="${esc(a.id)}" data-choice="${esc(o.label)}">Choose ${esc(o.label)}</button></div>`;
+    }).join('') + '</div>'
+      + (here && a.options.some(o => o.parts?.length) ? '<div class="cap">Point at an option to see on the map what it changes.</div>' : '')
+      + (a.leaning ? `<div class="cap">The agent goes ahead with ${esc(a.recommend)} meanwhile.</div>` : '') + '</div>';
+  }).join('');
   if (S.drawn.asks !== html) $('asks').innerHTML = S.drawn.asks = html;
+}
+// The map as it would be with an option of a choice: its parts as plans, the rest as it is.
+function under(view, option) {
+  const parts = view.parts.map(p => ({...p})), by = Object.fromEntries(parts.map(p => [p.id, p]));
+  for (const change of option.parts) {
+    if (by[change.id]) Object.assign(by[change.id], change, {peek: true}, change.to ? {to_before: by[change.id].to_before || by[change.id].to || []} : {});
+    else parts.push({...change, plan: 'new', peek: true});
+  }
+  return {...view, parts, peeking: true};
 }
 
 // The sessions, or the ones put away: each row opens its stage, and its dots open what can be done with it.
@@ -345,8 +378,12 @@ function render() {
     + '<span id="legend"><b style="color:var(--new)">new</b><b style="color:var(--change)">changed</b><b style="color:var(--remove)">removed</b><b>dashed: planned</b></span>';
   if (S.drawn.top !== top) $('top').innerHTML = S.drawn.top = top;
   if (!planned) S.mode = 'now';
-  drawAsks();
-  drawMap(view, F, S.cursor == null ? Date.now() : F.now);
+  // The option pointed at, or held by a click where there is no pointer, when it changes this map.
+  const at = S.cursor == null && S.mode === 'now' ? S.hover || S.pin : null;
+  const option = at && S.asks.find(a => a.id === at.ask && !a.answered && (a.inside || '') === S.inside)?.options.find(o => o.label === at.choice);
+  S.peek = option?.parts?.length ? at : null;
+  drawAsks(view);
+  drawMap(S.peek ? under(view, option) : view, F, S.cursor == null ? Date.now() : F.now);
   drawPanel(view, F);
   drawPictures();
 }
@@ -440,8 +477,14 @@ document.addEventListener('click', async event => {
   else if (at = hit('ask')) {
     if (await proven()) await fetch(`/api/${encodeURIComponent(S.stage)}/answer`, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Aiviz-Key': named('key')}, body: JSON.stringify({id: at.dataset.ask, choice: at.dataset.choice})});
     return tick();
-  } else if (!menu) return;
+  } else if (at = hit('peek')) S.pin = S.pin?.ask === at.dataset.peek && S.pin.choice === at.dataset.option ? null : {ask: at.dataset.peek, choice: at.dataset.option};
+  else if (!menu) return;
   render();
+});
+// The option under the pointer, or the one whose button has the focus.
+for (const kind of ['mouseover', 'focusin']) document.addEventListener(kind, event => {
+  const at = event.target.closest?.('[data-peek]'), hover = at ? {ask: at.dataset.peek, choice: at.dataset.option} : null;
+  if (JSON.stringify(hover) !== JSON.stringify(S.hover ?? null)) { S.hover = hover; render(); }
 });
 document.addEventListener('keydown', event => { if (event.key === 'Escape' && S.menu) { S.menu = null; render(); } });
 function stop() { clearInterval(S.timer); S.timer = null; }

@@ -148,7 +148,10 @@ class ServerTest(Stage):
 
     def test_a_choice_waits_for_the_person_or_goes_ahead(self):
         self.call("show", title="t", parts=PARTS)
-        options = [{"label": "Keep", "why": "nothing moves"}, {"label": "Split", "why": "two files", "picture": str(self.live / "none.png")}]
+        options = [
+            {"label": "Keep", "why": "nothing moves", "shows": {"type": "case", "in": "a.py", "out": "one file"}},
+            {"label": "Split", "why": "two files", "shows": {"type": "pictures", "after": str(self.live / "none.png")}, "sketch": True},
+        ]
         self.assertIn("no file", self.call("ask", question="Split it?", options=options, recommend="Keep")[0])
         (self.live / "none.png").write_bytes(PNG)
         self.assertIn("by its label", self.call("ask", question="Split it?", options=options, recommend="Maybe")[0])
@@ -160,7 +163,8 @@ class ServerTest(Stage):
                 time.sleep(0.01)
             asked = json.loads(next((self.stage / "asks").glob("*.json")).read_text())
             self.assertEqual((asked["part"], asked["leaning"]), ("a", False))
-            self.assertEqual((self.stage / asked["options"][1]["picture"]).read_bytes(), PNG)
+            self.assertEqual((self.stage / asked["options"][1]["shows"]["after"]).read_bytes(), PNG)
+            self.assertEqual([option.get("sketch", False) for option in asked["options"]], [False, True])
             aiviz_stage.write(self.stage / "answers" / f"{asked['id']}.json", {"id": asked["id"], "choice": "Split"})
 
         threading.Thread(target=person).start()
@@ -181,6 +185,48 @@ class ServerTest(Stage):
         self.assertIn('Split it?\\": Split.', told)
         self.assertIn('Rename it?\\": Keep, as you recommended.', told)
         self.assertEqual(self.said("stop"), "")
+
+    def test_every_option_of_a_choice_is_shown_or_none_is(self):
+        self.call("show", title="t", parts=PARTS)
+        ask = lambda *options, **given: self.call("ask", question=given.pop("question", "Round how?"), options=list(options), recommend=options[0]["label"], wait=False, **given)
+        up = {"label": "Half-up", "why": "what the invoices say"}
+        even = {"label": "Half-even", "why": "no drift over many lines"}
+        case = lambda out: {"shows": {"type": "case", "in": "12.345", "out": out}}
+        # The option recommended is not the only one drawn: this is sent back every time, naming the bare one.
+        for _ in range(2):
+            told, refused = ask({**up, **case("12.35")}, even)
+            self.assertTrue(refused)
+            self.assertIn("Half-even shows nothing, while the other options show", told)
+        # A choice whose options all show nothing is sent back once; sent again as it is, it is between words.
+        told, refused = ask(up, even)
+        self.assertTrue(refused)
+        self.assertIn("No option shows something the person can look at", told)
+        self.assertIn("send it again as it is", told)
+        self.assertEqual(list((self.stage / "asks").glob("*.json")), [])
+        self.assertEqual(ask(up, even)[1], False)
+        self.assertEqual(ask(up, even, question="Another?")[1], True)
+        # Shown, each option is kept with what it shows, as a result is: checked, and its pictures copied.
+        self.assertEqual(ask({**up, **case("12.35")}, {**even, **case("12.34"), "sketch": True})[1], False)
+        kept = json.loads(sorted((self.stage / "asks").glob("*.json"))[-1].read_text())["options"]
+        self.assertEqual([(option["shows"]["out"], option.get("sketch", False)) for option in kept], [("12.35", False), ("12.34", True)])
+        self.assertIn('a case needs "in" and "out"', ask({**up, "shows": {"type": "case", "in": "1"}}, {**even, **case("2")})[0])
+        self.assertIn("not same", ask({**up, "shows": {"type": "same", "caption": "x"}}, {**even, **case("2")})[0])
+        # What an option changes on the map is checked against the map: a part that is there is
+        # changed or removed, a part it adds has a label, and what a part leads to is a part.
+        change = lambda *parts: {"parts": list(parts)}
+        self.assertEqual(ask({**up, **change({"id": "a", "plan": "change", "note": "one rule"})}, {**even, **change({"id": "c", "label": "Rounding", "to": ["b"]}, {"id": "a", "plan": "change", "to": ["c"]})})[1], False)
+        kept = json.loads(sorted((self.stage / "asks").glob("*.json"))[-1].read_text())["options"]
+        self.assertEqual(kept[1]["parts"], [{"id": "c", "label": "Rounding", "to": ["b"], "plan": "new"}, {"id": "a", "plan": "change", "to": ["c"]}])
+        self.assertEqual(self.view()["parts"], PARTS)  # the map itself is as it was
+        for wrong, said in (
+            ({"id": "a"}, "say what it does to it, change or remove"),
+            ({"id": "a", "plan": "new"}, "say what it does to it, change or remove"),
+            ({"id": "c"}, "adds a part with no id or no label"),
+            ({"id": "c", "label": "Rounding", "to": ["zz"]}, "c leads to zz, which is not a part"),
+            ({"id": "c", "label": "A label that is far too long to be one"}, "at most 30"),
+        ):
+            told, refused = ask({**up, **change(wrong)}, {**even, **case("2")})
+            self.assertTrue(refused and said in told, (wrong, told))
 
     def test_the_server_answers_the_protocol(self):
         first = aiviz_mcp.answer({"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}})
@@ -330,8 +376,8 @@ class PageTest(Stage):
         for missing in ("/api/zz/journal", "/api/../journal", "/kept/s/..%2Fview.json", "/kept/s/2.png", "/nothing"):
             self.assertEqual(self.get(missing)[0], 404, missing)
 
-        options = [{"label": "Keep", "why": "nothing moves"}, {"label": "Split", "why": "two files"}]
-        self.call("ask", question="Split it?", options=options, recommend="Keep", wait=False)
+        options = [{"label": "Keep", "why": "nothing moves", "parts": [{"id": "a", "plan": "change"}]}, {"label": "Split", "why": "two files", "parts": [{"id": "c", "label": "Lexer", "to": ["a"]}]}]
+        self.assertEqual(self.call("ask", question="Split it?", options=options, recommend="Keep", wait=False)[1], False)
         asked = json.loads(self.get("/api/s/asks")[1])
         self.assertEqual([(ask["question"], ask["answered"]) for ask in asked], [("Split it?", None)])
         answer = {"id": asked[0]["id"], "choice": "Split"}

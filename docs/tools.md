@@ -91,24 +91,46 @@ hooks, and the agent is told not to report them.
 
 ## `ask`
 
-Puts a choice to you.
+Puts a choice to you, with every option shown.
 
 ```json
 {
-  "question": "Tax on the subtotal: which way does an exact half cent round?",
+  "question": "How should tax round?",
   "options": [
-    {"label": "Half-up", "why": "0.125 → 0.13; what receipts expect"},
-    {"label": "Half-even", "why": "0.125 → 0.12; no bias over many invoices"}
+    {"label": "Half-up", "why": "what the printed invoices say",
+     "shows": {"type": "table", "columns": ["subtotal", "tax 7.5%"], "rows": [["164.60", "12.35"], ["164.20", "12.32"]]},
+     "parts": [{"id": "tax", "plan": "change", "note": "ROUND_HALF_UP in tax()"}]},
+    {"label": "Half-even", "why": "no drift over many invoices",
+     "shows": {"type": "table", "columns": ["subtotal", "tax 7.5%"], "rows": [["164.60", "12.34"], ["164.20", "12.32"]]},
+     "parts": [{"id": "tax", "plan": "change", "note": "ROUND_HALF_EVEN in tax()"}]},
+    {"label": "A rounding module", "why": "one rule for tax and totals", "sketch": true,
+     "shows": {"type": "snippet", "after": "def rounded(amount, rule=HALF_UP): ..."},
+     "parts": [{"id": "rounding", "label": "rounding.py", "to": ["tax", "total"]},
+               {"id": "tax", "plan": "change", "note": "calls rounded()"}]}
   ],
   "recommend": "Half-up",
   "part": "tax"
 }
 ```
 
-- Two to four `options`, each with a `label`, a `why` (what it gives and
-  costs, in a line) and optionally a `picture`: an image file of the work
-  with that option, shown on the page inside the option. It is accepted on
-  the same terms as a result's pictures.
+- Two to four `options`, each with a `label` and a `why`: what it gives and
+  costs, in a line.
+- `shows` is what you look at for an option. It is a [result](#results) of
+  any type but `same`, checked and kept as a result is. Given in the same
+  type for each option, they compare side by side; where two options' tables
+  differ, the page makes the cell stand out.
+- `parts` is what an option changes on the map, drawn when you point at the
+  option. For a part that is on the map: its `id` and a `plan`, `change` or
+  `remove`, with a `note` and its `to` when they change. For a part the
+  option adds: a new `id`, a `label`, and its `to`. The map itself is not
+  changed by a choice.
+- `sketch` says that what an option shows is not run or built: a mock-up, an
+  expected value. The page marks it.
+- **Every option is shown, or none is.** A choice in which some options show
+  something and others nothing is refused, naming the bare ones: the option
+  recommended must not look better for being the only one drawn. A choice
+  in which no option shows anything is sent back once; sent again as it is,
+  it is taken as a choice between words.
 - `recommend` is the label of the option the agent would take.
 - `part` is the part the choice is about; the page marks it.
 - `wait` (true unless given) decides what the agent does meanwhile. Waiting,
@@ -119,8 +141,8 @@ Puts a choice to you.
   hooks.
 
 This is how a plan is reviewed before anything is built: a map whose parts
-carry a `plan` and no change yet, and a choice with a picture for each
-option.
+carry a `plan` and no change yet, and a choice whose options each show what
+they would give and what they would change.
 
 ## The instructions the agent gets
 
@@ -133,5 +155,7 @@ them. They are the `INSTRUCTIONS` text in `aiviz_mcp.py`; in short:
 - when a part works, show it with a result, in the same message as the next
   action;
 - a changed file that is on no part means the map is short: add the part;
-- a decision that is the person's goes through `ask`, not into a message;
+- a decision that is the person's goes through `ask`, not into a message,
+  with every option shown, the ones not recommended as much as the one that
+  is, and what was not run or built marked as a sketch;
 - real names, a few words, no prose.

@@ -38,8 +38,16 @@ follows the light or dark setting of your system.
 - **Before and Now.** Shown when the map has plans. *Before* draws the thing
   as it was: without the new parts, with the links of `to_before`. *Now*
   draws it as it is becoming.
-- **A choice**, above the map: the question and its options, the recommended
-  one marked, each with its picture when it has one. A click answers it.
+- **A choice**, above the map: the question and its options side by side,
+  the recommended one marked. Each option shows what the agent gave for it:
+  a case, a number, a table, a snippet or a picture, with *sketch* beside
+  its name when the agent has not run or built it. Where the tables of two
+  options differ, the cell stands out. Pointing at an option, or clicking
+  it where there is no pointer, draws on the map what it changes: the parts
+  it adds, changes or removes as plans, the rest dimmed. Its *Choose* button
+  answers.
+
+  ![An option pointed at, with what it changes on the map](images/option.png)
 - **A part's panel**, below the map, after a click on the part:
   - what was shown for it. A case is played through the part, with what came
     out before struck through; a number is drawn as bars; pictures are shown

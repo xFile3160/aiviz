@@ -25,13 +25,15 @@ mentioned pictures.
   for it: a case that went through it (what went in, what came out, and what
   came out before), a number before and after, or a picture. A click on the
   part opens it, with its test results and its changed code.
-- **Choices.** A decision that is yours appears above the map, with the
-  option the agent recommends. You answer with a click.
+- **Choices.** A decision that is yours appears above the map: every
+  option with what it gives, side by side, and the one the agent recommends
+  marked. Point at an option to see on the map what it changes. You answer
+  with a click.
 - **Replay.** The bar at the bottom plays the session back from its start.
 
 | Before | A choice |
 | --- | --- |
-| ![The map as the code was](docs/images/before.png) | ![A choice put by the agent, above the planned map](docs/images/choice.png) |
+| ![The map as the code was](docs/images/before.png) | ![A choice put by the agent: every option with what it shows](docs/images/choice.png) |
 
 aiviz knows nothing about your project. The agent draws the map and shows the
 cases; the plugin tells it how, records its changes and test results on the
