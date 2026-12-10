@@ -1,0 +1,101 @@
+[
+  {
+    "name": "focus-on-writes-only",
+    "why": "lights a part only for a write, as before: reads and tests stay dark",
+    "edits": [
+      {
+        "file": "plugin/tools/aiviz_hook.py",
+        "old": "        if mapped:\n            # What the agent is about to work on",
+        "new": "        if mapped and tool in WRITERS:\n            # What the agent is about to work on"
+      }
+    ]
+  },
+  {
+    "name": "paths-need-a-slash",
+    "why": "a command's word is a file only with / or . in it: misses `pytest tests`",
+    "edits": [
+      {
+        "file": "plugin/tools/aiviz_hook.py",
+        "old": "if word and not word.startswith(\"-\") and \"=\" not in word",
+        "new": "if word and not word.startswith(\"-\") and (\"/\" in word or \".\" in word) and \"=\" not in word"
+      }
+    ]
+  },
+  {
+    "name": "no-fallback-to-where-it-is",
+    "why": "a command that names no file lights nothing, though the agent is at a part",
+    "edits": [
+      {
+        "file": "plugin/tools/aiviz_hook.py",
+        "old": "    if command and agent[\"at\"] and shown(stage, agent[\"at_inside\"], agent[\"at\"]):",
+        "new": "    if False:"
+      }
+    ]
+  },
+  {
+    "name": "never-idle",
+    "why": "an agent that ended stays lit on the page",
+    "edits": [
+      {
+        "file": "plugin/tools/aiviz_hook.py",
+        "old": "        aiviz_stage.record(stage, {\"kind\": \"idle\", \"who\": who, \"as\": given.get(\"agent_type\") or \"\"})",
+        "new": "        pass"
+      }
+    ]
+  },
+  {
+    "name": "everyone-is-the-session",
+    "why": "every agent's focus is the session's: one chip, each agent's work overwrites the other's",
+    "edits": [
+      {
+        "file": "plugin/tools/aiviz_hook.py",
+        "old": "\"also\": parts[1:], \"who\": who,",
+        "new": "\"also\": parts[1:], \"who\": \"main\","
+      }
+    ]
+  },
+  {
+    "name": "no-hold",
+    "why": "the journal is answered at once, so the page only hears news when it next asks",
+    "edits": [
+      {
+        "file": "plugin/tools/aiviz_page.py",
+        "old": "    while time.monotonic() < until and news(stage, start) is False:",
+        "new": "    while False:"
+      }
+    ]
+  },
+  {
+    "name": "slow-hold",
+    "why": "a held journal is looked at every half second: news reaches the page late",
+    "edits": [
+      {
+        "file": "plugin/tools/aiviz_page.py",
+        "old": "LOOK = 0.02  #",
+        "new": "LOOK = 0.5  #"
+      }
+    ]
+  },
+  {
+    "name": "eager-imports",
+    "why": "the hook loads the page's server before every call",
+    "edits": [
+      {
+        "file": "plugin/tools/aiviz_hook.py",
+        "old": "import aiviz_changes\nimport aiviz_stage\n",
+        "new": "import aiviz_changes\nimport aiviz_page\nimport aiviz_stage\n"
+      }
+    ]
+  },
+  {
+    "name": "keeps-the-command",
+    "why": "the focus keeps a command's text, and with it any secret typed on the line",
+    "edits": [
+      {
+        "file": "plugin/tools/aiviz_hook.py",
+        "old": "                return inside, found, said(path)",
+        "new": "                return inside, found, command or said(path)"
+      }
+    ]
+  }
+]

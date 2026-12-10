@@ -8,7 +8,9 @@ on the fix, and fail on each wrong fix that a test too weak would let through.
 Each run takes the code from one place and the tests from the working tree:
 the tests are the yardstick, the code is what is measured.
 
-  base     the code at --base (a commit), with the working tree's tests
+  base     the code at --base (a commit), with the working tree's tests,
+           and any --yardstick file of the working tree: a tool the tests
+           measure with, new with the change, such as a scorer
            expected: FAIL
   fix      the working tree as it is
            expected: PASS
@@ -56,11 +58,11 @@ def tests(root: pathlib.Path) -> list[pathlib.Path]:
     return [path.relative_to(root) for path in (root / CODE).rglob("*_test.py")]
 
 
-def at_ref(ref: str, into: pathlib.Path) -> None:
-    """The code at a commit, with the working tree's tests laid over it."""
+def at_ref(ref: str, into: pathlib.Path, yardsticks=()) -> None:
+    """The code at a commit, with the working tree's tests, and the tools they measure with, laid over it."""
     archive = subprocess.run(["git", "-C", str(REPO), "archive", ref, CODE], capture_output=True, check=True).stdout
     subprocess.run(["tar", "-x", "-C", str(into)], input=archive, check=True)
-    for test in tests(REPO):
+    for test in [*tests(REPO), *map(pathlib.Path, yardsticks)]:
         shutil.copy2(REPO / test, into / test)
 
 
@@ -83,9 +85,10 @@ def main() -> int:
     given.add_argument("--name", default="", help="one test of the file, as Class.method: the one this fix is about")
     given.add_argument("--base", default="HEAD", help="the commit before the fix (default HEAD)")
     given.add_argument("--mutants", help="a JSON file of wrong fixes the test must catch")
+    given.add_argument("--yardstick", action="append", default=[], help="a file of the working tree laid over the base too: a tool the tests measure with")
     args = given.parse_args()
     mutants = json.loads((REPO / args.mutants).read_text()) if args.mutants else []
-    runs = [("base", f"code at {args.base}", "FAIL", lambda into: at_ref(args.base, into)),
+    runs = [("base", f"code at {args.base}", "FAIL", lambda into: at_ref(args.base, into, args.yardstick)),
             ("fix", "working tree", "PASS", working)]
     for mutant in mutants:
         runs.append((f"mutant {mutant['name']}", mutant["why"], "FAIL", lambda into, mutant=mutant: (working(into), mutate(into, mutant))))

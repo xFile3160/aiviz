@@ -20,7 +20,9 @@ long as the port is held without a break, and no longer.
                             giving it: how a session tells the page's own
                             server from another program on the port
   /api/stages               the stages that have a map, newest first
-  /api/<stage>/journal      the stage's journal from byte ?from=, whole lines
+  /api/<stage>/journal      the stage's journal from byte ?from=, whole lines;
+                            with ?wait=<seconds> (at most 25) it answers as
+                            soon as there is a new line, or when the wait ends
   /api/<stage>/asks         the choices waiting for the person
   /api/<stage>/answer       POST {"id", "choice"}: the person's answer
   /kept/<stage>/<file>      a picture a result shows
@@ -70,6 +72,8 @@ WATCHED = 90.0  # seconds since a page last asked for news within which one coun
 OPEN = os.environ.get("AIVIZ_OPEN", "1") != "0"  # whether a session's first map opens the page for the person
 SAID = 2000  # characters of what a person writes on a choice
 PATIENCE = 3.0  # seconds a starting session's server is given to take the port
+HOLD = 25.0  # seconds at most a page's request for news is held until there is some
+LOOK = 0.02  # seconds between two looks at a held journal
 
 
 def address(live: pathlib.Path, name: str = "", port=None) -> str:
@@ -236,10 +240,17 @@ def delete(stage: pathlib.Path) -> bool:
     return True
 
 
-def since(stage: pathlib.Path, start: int) -> dict:
-    """The journal's whole lines from a byte on, and the byte to ask from next."""
+def since(stage: pathlib.Path, start: int, wait: float = 0.0) -> dict:
+    """The journal's whole lines from a byte on, and the byte to ask from next.
+    With [wait], held until there is a whole line from that byte on, or for that
+    many seconds: a page asks again at once, and so hears of a line as it is written."""
+    until = time.monotonic() + min(max(wait, 0.0), HOLD)
+    while time.monotonic() < until and news(stage, start) is False:
+        time.sleep(LOOK)
     try:
         with open(stage / "journal.jsonl", "rb") as file:
+            if start > os.fstat(file.fileno()).st_size:
+                return {"next": 0, "events": []}  # it began again: the page reads it from its start
             file.seek(start)
             data = file.read()
     except OSError:
@@ -252,6 +263,23 @@ def since(stage: pathlib.Path, start: int) -> dict:
         except json.JSONDecodeError:
             pass
     return {"next": start + len(whole), "events": events}
+
+
+def news(stage: pathlib.Path, start: int):
+    """Whether the journal has a whole line from a byte on: None when it is
+    shorter than that, which the page is told at once. A journal not yet
+    written has nothing yet."""
+    try:
+        size = (stage / "journal.jsonl").stat().st_size
+    except OSError:
+        return False
+    if size < start:
+        return None
+    if size == start:
+        return False
+    with open(stage / "journal.jsonl", "rb") as file:
+        file.seek(start)
+        return b"\n" in file.read()
 
 
 def asks(stage: pathlib.Path) -> list[dict]:
@@ -337,8 +365,9 @@ def handler(live: pathlib.Path, hosts: set):
             root, parts = self.placed(parts)
             stage = self.stage(root, parts[1]) if len(parts) == 3 else None
             if stage and parts[0] == "api" and parts[2] == "journal":
-                start = query.get("from", ["0"])[0]
-                return self.send(200, json.dumps(since(stage, int(start) if start.isdigit() else 0)).encode())
+                start, wait = query.get("from", ["0"])[0], query.get("wait", ["0"])[0]
+                held = float(wait) if re.fullmatch(r"\d{1,3}(\.\d{1,3})?", wait) else 0.0
+                return self.send(200, json.dumps(since(stage, int(start) if start.isdigit() else 0, held)).encode())
             if stage and parts[0] == "api" and parts[2] == "asks":
                 return self.send(200, json.dumps(asks(stage)).encode())
             if stage and parts[0] == "kept" and NAMED.fullmatch(parts[2]) and (stage / "kept" / parts[2]).is_file():

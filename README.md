@@ -20,6 +20,9 @@ mentioned pictures.
   laid out by what feeds what. A part the agent plans to touch is dashed. It
   turns solid when a change lands on it: green for new, purple for changed,
   red for removed.
+- **Who is at work, and where.** The part an agent is working on right now
+  is outlined and says what it does; a chip with the agent's name glides
+  from part to part as it moves on, one for each agent at work.
 - **Before and Now.** The same map as the thing was, and as it is becoming.
 - **Each part shown working.** Under a part's name is what the agent showed
   for it: a case that went through it (what went in, what came out, and what
@@ -168,7 +171,21 @@ before and after. Delete a folder there to forget a picture.
 python3 plugin/tools/aiviz_mcp_test.py
 python3 plugin/tools/aiviz_changes_test.py
 python3 plugin/tools/aiviz_model_test.py
+python3 plugin/tools/aiviz_live_test.py
 claude plugin validate plugin
+```
+
+`aiviz_live_test.py` measures how closely the page follows the agents
+(`AIVIZ_KPI=1` prints the numbers): a scripted session of two agents, run
+through the real hooks and server, scored for the share of working time the
+right part is lit, the reaction, the actions missed and the longest blind
+stretch; how soon a waiting page hears of a new line; and what the hook
+before every call costs. The same scores for a real session, from its
+transcript and its stage:
+
+```bash
+python3 plugin/tools/aiviz_smooth.py ~/.claude/projects/<project>/<session>.jsonl
+python3 dev/page_latency.py --base main   # in headless Chrome: line written -> part lit, old page vs new
 ```
 
 `aiviz_model_test.py` checks the hooks against a model of the page over 400
