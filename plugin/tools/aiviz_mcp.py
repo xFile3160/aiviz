@@ -301,6 +301,7 @@ def ask(stage: pathlib.Path, given: dict, wait: float) -> tuple[str, bool]:
 
 
 DRAWING = threading.Lock()
+SHOWN = threading.Event()  # this session has drawn its first map
 
 
 def call(tool: str, given: dict, live: pathlib.Path = LIVE, name: str = NAME, wait: float = WAIT) -> tuple[str, bool]:
@@ -383,7 +384,11 @@ def answer(message: dict):
         return {"tools": TOOLS}
     if method == "tools/call":
         params = message.get("params", {})
-        text, refused = call(params.get("name"), params.get("arguments") or {})
+        given = params.get("arguments") or {}
+        text, refused = call(params.get("name"), given)
+        if params.get("name") == "show" and not refused and not given.get("inside") and not SHOWN.is_set():
+            SHOWN.set()  # once a session: a person who closed the page is not given it again
+            aiviz_page.shows(LIVE, NAME)
         return {"content": [{"type": "text", "text": text}], "isError": refused}
     if method == "ping":
         return {}

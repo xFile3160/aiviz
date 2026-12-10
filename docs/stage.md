@@ -8,6 +8,8 @@ way (`plugin/tools/aiviz_stage.py`), and nothing else connects them.
 ```
 ~/.aiviz/live/         opened to your user only
   .key                 the key the page's address carries
+  open.html            leads a browser to the page as it is served now
+  .seen                touched when a page asks for news: one is open
 ~/.aiviz/live/invoice/
   view.json            the map as it stands
   inside/<part>.json   the map drawn inside a part

@@ -64,11 +64,16 @@ def key(live: pathlib.Path) -> str:
 def renew(live: pathlib.Path) -> str:
     """Puts a new key in place of the one before, and returns it."""
     private(live)
-    beside = live / f".key.{os.getpid()}"
-    with os.fdopen(os.open(beside, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as made:
-        made.write(secrets.token_urlsafe(16))
-    beside.replace(live / ".key")
+    secret(live / ".key", secrets.token_urlsafe(16))
     return key(live)
+
+
+def secret(path: pathlib.Path, text: str) -> None:
+    """Writes a file for its owner's eyes only, whole or not at all."""
+    beside = path.with_name(f"{path.name}.{os.getpid()}")
+    with os.fdopen(os.open(beside, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as made:
+        made.write(text)
+    beside.replace(path)
 
 
 def write(path: pathlib.Path, value) -> None:

@@ -73,6 +73,20 @@ The page asks its server for news every second.
 - `python3 plugin/tools/aiviz_page.py` prints the page's address. When a
   session is serving the page it prints and ends; with no session open it
   serves the page itself until stopped.
+- **It opens by itself**, once a session, when the session draws its first
+  map: there is something to look at from then on. It does not when a page
+  is open already, in any tab: a page that asks for news with the key is
+  noted for every session, and one that asked in the last minute and a half
+  counts as open (a tab out of sight asks about once a minute). It does not
+  either when `AIVIZ_OPEN` is `0`, in a session reached over SSH, or on a
+  machine with no desktop. A page you closed is not opened again by the
+  same session.
+- **What your browser is handed** is the file `open.html` of the live
+  folder, not the address: a command's arguments can be seen by the
+  machine's other users for a moment, and the address carries the key. The
+  file is yours only; it sends the browser on to the page's address. It is
+  written again whenever the page is served, so a bookmark of it keeps
+  leading to the page after the key has changed.
 - It listens on `127.0.0.1` only, on port 8377 or `AIVIZ_PORT`.
 
 | Request | Answer |

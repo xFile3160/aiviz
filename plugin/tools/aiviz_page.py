@@ -44,6 +44,7 @@ import re
 import secrets
 import shutil
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -63,6 +64,8 @@ ARCHIVE = ".archive"  # in the live folder: the stages put away, each as <name>~
 SHARED = sys.platform == "linux"  # there a port is shared only among one user's processes
 BEAT = 5.0  # seconds between two looks at who else serves the page
 LOOKS = 4  # how many times a look asks
+WATCHED = 90.0  # seconds since a page last asked for news within which one counts as open: a tab out of sight asks once a minute
+OPEN = os.environ.get("AIVIZ_OPEN", "1") != "0"  # whether a session's first map opens the page for the person
 PATIENCE = 3.0  # seconds a starting session's server is given to take the port
 
 
@@ -108,6 +111,58 @@ def newer(version: str, than: str) -> bool:
     """Whether a version of the plugin is later than another; one that does not say is the earliest."""
     number = lambda text: tuple(int(part) for part in text.split(".")) if re.fullmatch(r"\d+(\.\d+)*", text) else ()
     return number(version) > number(than)
+
+
+def watched(live: pathlib.Path) -> bool:
+    """Whether a page is open in a browser: one asked for news not long ago."""
+    try:
+        return time.time() - (live / ".seen").stat().st_mtime < WATCHED
+    except OSError:
+        return False
+
+
+def doorway(live: pathlib.Path, name: str = "", port=None) -> pathlib.Path:
+    """Writes the file that leads a browser to the page, and says where it is.
+
+    It carries the key, so it is for the person's eyes only, like the key's
+    own file. What is handed to a browser, and so seen for a moment by the
+    machine's other users, is this file's path and not the key. The browser
+    reads it from the disk and goes on to the page's address, which keeps
+    the key after its #."""
+    at = json.dumps(address(live, name, port)).replace("<", "\\u003c")
+    aiviz_stage.secret(live / "open.html", f'<!doctype html><meta charset="utf-8"><title>aiviz</title><script>location.replace({at})</script>\n')
+    return live / "open.html"
+
+
+def launch(file: pathlib.Path) -> bool:
+    """Hands a file to the person's browser, when this machine has a screen of theirs to show it on."""
+    if os.environ.get("SSH_CONNECTION") or os.environ.get("SSH_TTY"):
+        return False
+    try:
+        if sys.platform == "win32":
+            os.startfile(file)
+            return True
+        if sys.platform == "darwin":
+            command = ["open", str(file)]
+        elif (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")) and shutil.which("xdg-open"):
+            command = ["xdg-open", str(file)]
+        else:
+            return False
+        # Away from this process's streams: the agent's server speaks on them.
+        subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    except OSError:
+        return False
+    return True
+
+
+def shows(live: pathlib.Path, name: str, port=None, launch=launch) -> bool:
+    """Opens the page on a session's stage for the person, unless a page is
+    open already, a setting says not to, or the port is not ours."""
+    if not OPEN or watched(live) or holder(live, port) != "ours":
+        return False
+    file = doorway(live, name, port)
+    (live / ".seen").touch()  # so that two sessions that start together open one page
+    return launch(file)
 
 
 def stages(root: pathlib.Path) -> list[dict]:
@@ -233,6 +288,7 @@ def handler(live: pathlib.Path, hosts: set):
                 return self.send(200, json.dumps({"proof": proof(live, query.get("nonce", [""])[0][:64]), "version": self.server.version}).encode())
             if not self.keyed():
                 return self.send(403)
+            self.server.seen()
             if parts == ["api", "stages"]:
                 return self.send(200, json.dumps(stages(live)).encode())
             if parts == ["api", "archive"]:
@@ -273,6 +329,7 @@ class Server(http.server.ThreadingHTTPServer):
     version = aiviz_stage.VERSION
     live = None
     look = 0.0  # when it next looks at who else serves
+    told = 0.0  # when it last noted that a page is open
 
     def server_bind(self):
         if SHARED:
@@ -285,6 +342,15 @@ class Server(http.server.ThreadingHTTPServer):
         if SHARED and time.monotonic() >= self.look:
             self.look = time.monotonic() + BEAT
             threading.Thread(target=self.yields, daemon=True).start()
+
+    def seen(self) -> None:
+        """Notes, for every session, that a page is open: it has just asked with the key."""
+        if time.monotonic() - self.told >= 1:
+            self.told = time.monotonic()
+            try:
+                (self.live / ".seen").touch()
+            except OSError:
+                pass
 
     def yields(self) -> bool:
         """Stops serving when a newer version of the plugin serves the page too.
@@ -331,6 +397,7 @@ def serve(live: pathlib.Path, port: int = PORT) -> Server:
         raise
     hosts.update(f"{name}:{server.server_address[1]}" for name in ("127.0.0.1", "localhost"))
     server.live, server.look = live, time.monotonic() + BEAT
+    doorway(live, port=server.server_address[1])
     return server
 
 

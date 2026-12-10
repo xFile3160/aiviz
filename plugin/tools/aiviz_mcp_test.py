@@ -438,6 +438,49 @@ class PageTest(Stage):
             self.assertEqual(aiviz_page.main(), 0)
         self.assertEqual(out.getvalue(), f"The page is already served at http://127.0.0.1:{port}/#key={aiviz_stage.key(self.live)}\n")
 
+    def test_the_page_is_opened_once_for_a_person_who_has_none_open(self):
+        port, handed = self.server.server_address[1], []
+        shows = lambda **given: aiviz_page.shows(self.live, "s", port, **{"launch": lambda file: handed.append(file) or True, **given})
+        # What a browser is handed is a file, not the key: the file is the person's only and leads to the stage.
+        self.assertTrue(shows())
+        (file,) = handed
+        self.assertEqual((file, file.stat().st_mode & 0o777), (self.live / "open.html", 0o600))
+        self.assertIn(f'location.replace("http://127.0.0.1:{port}/#key={aiviz_stage.key(self.live)}&stage=s")', file.read_text())
+        # A session that starts at the same moment does not open a second one, and nor does one that
+        # starts while a page is open: a page that asks with the key is noted for every session.
+        self.assertFalse(shows())
+        (self.live / ".seen").unlink()
+        self.assertEqual(self.get("/api/proof?nonce=n", **{"X-Aiviz-Key": ""})[0], 200)
+        self.assertFalse(aiviz_page.watched(self.live))
+        self.assertEqual(self.get("/api/stages")[0], 200)
+        self.assertTrue(aiviz_page.watched(self.live))
+        self.assertFalse(shows())
+        # Once no page has asked for a while, the next first map opens one.
+        with mock.patch.object(aiviz_page, "WATCHED", 0):
+            self.assertTrue(shows())
+            # Not when the setting says no, nor on a port that is not ours.
+            with mock.patch.object(aiviz_page, "OPEN", False):
+                self.assertFalse(shows())
+            elsewhere = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+            self.assertFalse(aiviz_page.shows(elsewhere, "s", port, launch=lambda file: handed.append(file) or True))
+        self.assertEqual(len(handed), 2)
+        # With no screen of the person's to show it on, nothing is started.
+        with mock.patch.dict("os.environ", {"SSH_CONNECTION": "1"}), mock.patch("subprocess.Popen") as started:
+            self.assertFalse(aiviz_page.launch(file))
+        started.assert_not_called()
+
+    def test_a_session_opens_the_page_at_its_first_map_only(self):
+        ask = lambda tool, **given: aiviz_mcp.answer({"method": "tools/call", "params": {"name": tool, "arguments": given}})
+        drawn = iter([("refused", True), ("Drawn.", False), ("Drawn.", False), ("Drawn.", False)])
+        self.addCleanup(aiviz_mcp.SHOWN.clear)
+        with mock.patch.object(aiviz_mcp, "call", lambda *_: next(drawn)), mock.patch.object(aiviz_page, "shows") as shows:
+            ask("show", title="t", parts=[])  # refused: no map yet
+            ask("update", id="a")
+            shows.assert_not_called()
+            ask("show", title="t", parts=PARTS)
+            ask("show", title="t", parts=PARTS)
+        shows.assert_called_once_with(aiviz_mcp.LIVE, aiviz_mcp.NAME)
+
     def test_a_port_held_by_another_program_is_left_alone(self):
         port = self.server.server_address[1]
         # Told from the page's own server without the key being sent: by another folder's key here.
