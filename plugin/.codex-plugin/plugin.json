@@ -1,7 +1,7 @@
 {
   "name": "aiviz",
   "description": "Shows the person the work instead of telling them: a page with the map of the thing being worked on, where it changes, each part shown working with a real case, and the agent's choices.",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "keywords": [
     "page",
     "progress",

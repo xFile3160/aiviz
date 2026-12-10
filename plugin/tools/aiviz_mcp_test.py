@@ -250,6 +250,7 @@ class HookTest(Stage):
         with mock.patch.object(aiviz_page, "PORT", port), mock.patch.object(aiviz_page, "PATIENCE", 0.3):
             started = json.loads(self.hook("started"))
             self.assertIn("without being asked", started["hookSpecificOutput"]["additionalContext"])
+            self.assertIn("before you propose such a change", started["hookSpecificOutput"]["additionalContext"])
             self.assertIn("not up yet", started["systemMessage"])
             self.assertNotIn("key=", started["systemMessage"])
             # With the session's server up, the person gets the page's address with its key.

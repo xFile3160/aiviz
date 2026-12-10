@@ -41,7 +41,8 @@ INSTRUCTIONS = """\
 The person follows this session on a page, by looking, not by reading your messages. \
 Keep one picture of the thing you are working on current there, without being asked.
 
-- Before you change anything in a task of more than a few steps, call `show` with a map of \
+- Before you change anything in a task of more than a few steps, and before you propose such \
+a change and wait for the person's word, call `show` with a map of \
 the thing as it is: its parts as the person would name them (modules, files, stages, sections), \
 `to` for what each feeds or is used by, `files` for where each lives (its source and its tests), \
 and `names` when a part is a function or a class inside a file. \

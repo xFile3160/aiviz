@@ -149,8 +149,9 @@ they would give and what they would change.
 The server sends them when it starts, and the `SessionStart` hook repeats
 them. They are the `INSTRUCTIONS` text in `aiviz_mcp.py`; in short:
 
-- before changing anything in a task of more than a few steps, draw the map
-  of the thing as it is, with what is planned for each part;
+- before changing anything in a task of more than a few steps, and before
+  proposing such a change and waiting for the person's word, draw the map of
+  the thing as it is, with what is planned for each part;
 - do not report changes or test results, they land by themselves;
 - when a part works, show it with a result, in the same message as the next
   action;

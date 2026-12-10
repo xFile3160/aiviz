@@ -38,7 +38,8 @@ flowchart LR
 1. **The session starts.** The `SessionStart` hook gives the agent the
    instructions and tells you the address of this session's picture, which
    carries the key the page asks for. The agent's server starts with the session and serves the page.
-2. **The agent is asked for something.** Before changing anything it calls
+2. **The agent is asked for something.** Before changing anything, or
+   proposing a change that waits for your word, it calls
    `show` with a map: the parts of the thing it will work on and their
    neighbours, what each feeds, the files each lives in, and its plan for
    each (new, change, remove). If it tries to write a file first, the
