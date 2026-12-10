@@ -89,7 +89,9 @@ Codex needs two steps by hand; see [docs/codex.md](docs/codex.md).
    ```
 
 Each folder you work in has its own picture, named after the folder; the
-list on the left of the page switches between them.
+list on the left of the page switches between them. The three dots on a
+row archive a picture you are done with, or delete it; *Archive*, under the
+list, shows the archived ones and restores them.
 
 ## Settings
 

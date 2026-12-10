@@ -24,6 +24,11 @@ long as the port is held without a break, and no longer.
   /api/<stage>/asks         the choices waiting for the person
   /api/<stage>/answer       POST {"id", "choice"}: the person's answer
   /kept/<stage>/<file>      a picture a result shows
+  /api/<stage>/archive      POST: puts the stage away, off the list
+  /api/<stage>/delete       POST: removes the stage for good
+  /api/archive              the stages put away, newest first
+  /api/archive/<stage>/...  journal and delete as above, and restore
+  /kept/archive/<stage>/<file>
 
 All but the first two ask for the key, in the X-Aiviz-Key header.
 """
@@ -37,6 +42,7 @@ import os
 import pathlib
 import re
 import secrets
+import shutil
 import socket
 import sys
 import time
@@ -50,6 +56,7 @@ import aiviz_stage
 PORT = int(os.environ.get("AIVIZ_PORT", 8377))
 PAGE = pathlib.Path(__file__).parent.parent / "page" / "index.html"
 NAMED = re.compile(r"[\w][\w.~-]*")
+ARCHIVE = ".archive"  # in the live folder: the stages put away, each as <name>~<date>-<time>
 
 
 SHARED = sys.platform == "linux"  # there a port is shared only among one user's processes
@@ -85,12 +92,44 @@ def holder(live: pathlib.Path, port=None) -> str:
     return "ours" if isinstance(shown, dict) and hmac.compare_digest(str(shown.get("proof")), proof(live, nonce)) else "other"
 
 
-def stages(live: pathlib.Path) -> list[dict]:
+def stages(root: pathlib.Path) -> list[dict]:
+    """The stages of a folder, the live one or its archive, newest first."""
     found = []
-    for journal in live.glob("*/journal.jsonl"):
+    for journal in root.glob("*/journal.jsonl"):
         title = (aiviz_stage.read(journal.parent / "view.json") or {}).get("title", "")
         found.append({"name": journal.parent.name, "title": title, "changed": journal.stat().st_mtime})
     return sorted(found, key=lambda stage: -stage["changed"])
+
+
+def archive(live: pathlib.Path, stage: pathlib.Path) -> bool:
+    """Puts a stage away, whole, under its name and the moment: off the list,
+    and a session that draws for the same folder afterwards starts afresh."""
+    (live / ARCHIVE).mkdir(exist_ok=True)
+    return moved(stage, live / ARCHIVE / f"{stage.name}~{time.strftime('%Y%m%d-%H%M%S')}")
+
+
+def restore(live: pathlib.Path, stage: pathlib.Path) -> bool:
+    """Brings an archived stage back under its name, unless a stage has that name by now."""
+    return moved(stage, live / stage.name.rpartition("~")[0])
+
+
+def moved(stage: pathlib.Path, to: pathlib.Path) -> bool:
+    if to.exists():
+        return False
+    try:
+        stage.rename(to)
+    except OSError:
+        return False
+    return True
+
+
+def delete(stage: pathlib.Path) -> bool:
+    """Removes a stage for good: its maps, its journal, its pictures."""
+    try:
+        shutil.rmtree(stage)
+    except OSError:
+        return False
+    return True
 
 
 def since(stage: pathlib.Path, start: int) -> dict:
@@ -146,9 +185,15 @@ def handler(live: pathlib.Path, hosts: set):
             self.end_headers()
             self.wfile.write(body)
 
-        def stage(self, name: str):
+        def placed(self, parts: list) -> tuple:
+            """The folder a request is about, the live one or its archive, and the request without that."""
+            if len(parts) == 4 and parts[1] == "archive":
+                return live / ARCHIVE, [parts[0], *parts[2:]]
+            return live, parts
+
+        def stage(self, root: pathlib.Path, name: str):
             name = urllib.parse.unquote(name)
-            return live / name if NAMED.fullmatch(name) and (live / name).is_dir() else None
+            return root / name if NAMED.fullmatch(name) and (root / name).is_dir() and not (root / name).is_symlink() else None
 
         def ours(self) -> bool:
             # Only this machine's own page: not another site's script, nor another name for this address.
@@ -172,7 +217,10 @@ def handler(live: pathlib.Path, hosts: set):
                 return self.send(403)
             if parts == ["api", "stages"]:
                 return self.send(200, json.dumps(stages(live)).encode())
-            stage = self.stage(parts[1]) if len(parts) == 3 else None
+            if parts == ["api", "archive"]:
+                return self.send(200, json.dumps(stages(live / ARCHIVE)).encode())
+            root, parts = self.placed(parts)
+            stage = self.stage(root, parts[1]) if len(parts) == 3 else None
             if stage and parts[0] == "api" and parts[2] == "journal":
                 start = query.get("from", ["0"])[0]
                 return self.send(200, json.dumps(since(stage, int(start) if start.isdigit() else 0)).encode())
@@ -184,15 +232,20 @@ def handler(live: pathlib.Path, hosts: set):
             return self.send(404)
 
         def do_POST(self):
-            parts = [part for part in self.path.split("/") if part]
-            stage = self.stage(parts[1]) if len(parts) == 3 and parts[0] == "api" and parts[2] == "answer" else None
+            root, parts = self.placed([part for part in self.path.split("/") if part])
+            away = root != live
+            act = parts[2] if len(parts) == 3 and parts[0] == "api" else ""
+            stage = self.stage(root, parts[1]) if act in (("restore", "delete") if away else ("answer", "archive", "delete")) else None
             if not self.ours() or not self.keyed() or not stage or self.headers.get("Content-Type") != "application/json":
                 return self.send(403)
             try:
                 given = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 4096)))
             except (ValueError, json.JSONDecodeError):
                 return self.send(400)
-            return self.send(200 if isinstance(given, dict) and answer(stage, given) else 400)
+            if act == "answer":
+                return self.send(200 if isinstance(given, dict) and answer(stage, given) else 400)
+            done = {"archive": lambda: archive(live, stage), "restore": lambda: restore(live, stage), "delete": lambda: delete(stage)}[act]()
+            return self.send(200 if done else 409)
 
     return Handler
 

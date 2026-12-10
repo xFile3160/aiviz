@@ -16,11 +16,16 @@ way (`plugin/tools/aiviz_stage.py`), and nothing else connects them.
   asks/<id>.json       a choice put to the person
   answers/<id>.json    the person's answer to it
   kept/                the image files that results and options show
+~/.aiviz/live/.archive/
+  invoice~20260314-101502/   a stage archived from the page, whole, under
+                             its name and the moment
 ```
 
 Every file is JSON, written beside its place and moved in, so a reader never
 sees half of one. A stage is safe to delete at any time; the next session in
-that folder starts a new one.
+that folder starts a new one. The page's *Archive* moves a stage's folder
+into `.archive/`, *Restore* moves it back, and *Delete* removes the folder;
+doing the same by hand has the same effect.
 
 ## The journal
 

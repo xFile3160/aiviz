@@ -12,6 +12,18 @@ follows the light or dark setting of your system.
   recently changed first. One is named after the folder its session works
   in. The address `http://127.0.0.1:8377/#key=<key>&stage=<name>` opens one
   directly.
+  - The three dots on a row, shown when you point at it, open what can be
+    done with that picture. *Archive* takes it off the list, whole: a
+    session that draws for the same folder afterwards starts a new picture.
+    *Delete* removes its map, its history and its pictures from the machine,
+    after asking once.
+  - *Archive (n)*, under the list, shows the archived pictures in place of
+    the sessions, each with the moment it was archived. One opens like any
+    other, map and replay; nothing is answered there. Its dots offer
+    *Restore*, which brings it back to the list unless a newer picture has
+    its name, and *Delete*.
+
+  ![The actions of a row](images/menu.png)
 - **The map.** Parts are laid out in columns by what feeds what, and scaled
   to fit the width.
   - A part with a plan and no change yet is dashed, in the colour of its
@@ -67,6 +79,12 @@ The page asks its server for news every second.
 | `GET /api/<name>/asks` | The choices waiting, and the answer to each if one was given. |
 | `POST /api/<name>/answer` | `{"id", "choice"}`: your answer to a choice. |
 | `GET /kept/<name>/<file>` | A picture a result or an option shows. |
+| `POST /api/<name>/archive` | Moves the picture to the archive. |
+| `POST /api/<name>/delete` | Removes the picture for good. |
+| `GET /api/archive` | The archived pictures, as `/api/stages` gives the others. |
+| `GET /api/archive/<name>/journal`, `GET /kept/archive/<name>/<file>` | An archived picture, read as the others are. |
+| `POST /api/archive/<name>/restore` | Brings it back; 409 when a picture has its name by now. |
+| `POST /api/archive/<name>/delete` | Removes it for good. |
 
 Every request but the first two must carry the key in the `X-Aiviz-Key`
 header. Without it the answer is 403. The key is never part of a request's

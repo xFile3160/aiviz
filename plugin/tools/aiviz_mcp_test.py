@@ -348,6 +348,44 @@ class PageTest(Stage):
         self.assertEqual(json.loads(self.get("/api/s/asks")[1])[0]["answered"], "Split")
         self.assertIn('Split it?\\": Split.', self.said("stop"))
 
+    def test_a_stage_is_put_away_brought_back_and_removed(self):
+        post = {"method": "POST", "body": {"by": "the page"}, "Content-Type": "application/json"}
+        names = lambda path: [stage["name"] for stage in json.loads(self.get(path)[1])]
+        self.call("show", title="Fix the parser", parts=PARTS)
+        (self.stage / "kept").mkdir()
+        (self.stage / "kept" / "1.png").write_bytes(PNG)
+        # Put away, it is off the list and whole in the archive, readable there as it was.
+        self.assertEqual(self.get("/api/s/archive", **post)[0], 200)
+        self.assertEqual(names("/api/stages"), [])
+        (away,) = names("/api/archive")
+        self.assertRegex(away, r"^s~\d{8}-\d{6}$")
+        self.assertEqual([event["kind"] for event in json.loads(self.get(f"/api/archive/{away}/journal?from=0")[1])["events"]], ["picture"])
+        self.assertEqual(self.get(f"/kept/archive/{away}/1.png"), (200, PNG))
+        # A session that draws for the same folder afterwards starts afresh, and nothing is answered in the archive.
+        self.assertTrue(self.call("update", id="lexer", note="x")[1])
+        self.assertEqual(self.get(f"/api/archive/{away}/answer", method="POST", body={"id": "1", "choice": "a"}, **{"Content-Type": "application/json"})[0], 403)
+        # It does not come back over a stage that has its name by now; once that one is gone it does.
+        self.call("show", title="Another task", parts=PARTS)
+        self.assertEqual(self.get(f"/api/archive/{away}/restore", **post)[0], 409)
+        self.assertEqual(self.get("/api/s/delete", **post)[0], 200)
+        self.assertFalse(self.stage.exists())
+        self.assertEqual(self.get(f"/api/archive/{away}/restore", **post)[0], 200)
+        self.assertEqual((names("/api/stages"), names("/api/archive")), (["s"], []))
+        self.assertEqual(self.view()["title"], "Fix the parser")
+        # None of it without the key, as a plain form another site could send, or on a folder that is no stage.
+        for refused in ({**post, "X-Aiviz-Key": "guess"}, {"method": "POST", "body": {"by": "a form"}}, {**post, "Origin": "http://elsewhere.example"}):
+            for act in ("archive", "delete"):
+                self.assertEqual(self.get(f"/api/s/{act}", **refused)[0], 403, (act, refused))
+        for missing in ("/api/zz/delete", "/api/.archive/delete", "/api/archive/zz/restore", "/api/s/restore", "/api/archive/s/archive"):
+            self.assertEqual(self.get(missing, **post)[0], 403, missing)
+        self.assertTrue(self.stage.exists())
+        # A link in the live folder is not a stage: what it points at is not removed through it.
+        elsewhere = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (elsewhere / "journal.jsonl").write_text("")
+        (self.live / "link").symlink_to(elsewhere)
+        self.assertEqual(self.get("/api/link/delete", **post)[0], 403)
+        self.assertTrue((elsewhere / "journal.jsonl").exists())
+
     def test_a_key_is_good_while_the_port_is_held_without_a_break(self):
         port, first = self.server.server_address[1], aiviz_stage.key(self.live)
         if aiviz_page.SHARED:

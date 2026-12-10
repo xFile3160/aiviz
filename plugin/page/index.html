@@ -15,6 +15,23 @@ button.on{background:var(--line)}
 #rail{border-right:1px solid var(--line);padding:14px 10px}
 #rail button{display:block;width:100%;text-align:left;border-color:transparent;margin-bottom:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #rail small{display:block;color:var(--soft);overflow:hidden;text-overflow:ellipsis}
+#rail h2{margin:10px 12px 6px}
+#rail .row{position:relative}
+#rail .row>[data-stage]{padding-right:32px}
+#rail .dots{position:absolute;right:3px;top:4px;width:auto;margin:0;padding:0 7px;line-height:22px;opacity:0}
+#rail .row:hover .dots,#rail .row:focus-within .dots,#rail .row.open .dots{opacity:1}
+#rail .dots:hover,#rail .row.open .dots{border-color:var(--soft)}
+@media (hover:none){#rail .dots{opacity:1}}
+#rail .menu{position:absolute;right:3px;top:30px;z-index:5;min-width:120px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:4px;box-shadow:0 6px 20px rgb(0 0 0/.25)}
+#rail .menu button{margin:0}
+#rail .menu button:hover{background:var(--line)}
+#rail .shelf{margin-top:10px;color:var(--soft)}
+.danger{color:var(--remove)}
+dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:18px 20px;max-width:360px}
+dialog::backdrop{background:rgb(0 0 0/.45)}
+dialog p{margin:6px 0 16px;color:var(--soft)}
+dialog form{display:flex;gap:8px;justify-content:flex-end}
+dialog .danger{border-color:var(--remove)}
 main{padding:18px 26px 90px;min-width:0}
 h1{font-size:19px;font-weight:600;margin:0 0 4px}
 h1 a{color:var(--soft);cursor:pointer}
@@ -89,11 +106,13 @@ pre .add{color:var(--new)}pre .del{color:var(--remove);text-decoration:line-thro
 <div id="off"></div>
 </main>
 <div id="replay"><button id="play">Play</button><input id="scrub" type="range" min="0" max="0" value="0" aria-label="Moment"><button id="live">Live</button><span id="moment"></span></div>
+<dialog id="sure"><b id="sure-what"></b><p id="sure-text"></p><form method="dialog"><button value="no" id="sure-no"></button><button value="yes" id="sure-yes" class="danger"></button></form></dialog>
 <script>
 const $ = id => document.getElementById(id);
 const esc = text => String(text ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 const W = 240, H = 92, GX = 70, GY = 20, WARM = 90000;
-const S = {stage: null, stages: [], events: [], next: 0, cursor: null, mode: 'now', inside: '', sel: null, asks: [], open: new Set(), timer: null, drawn: {}};
+// away: the stages put away; shelf: the list shows them; shelved: the stage open is one of them; menu: the row whose actions are open.
+const S = {stage: null, stages: [], away: [], shelf: false, shelved: false, menu: null, events: [], next: 0, cursor: null, mode: 'now', inside: '', sel: null, asks: [], open: new Set(), timer: null, drawn: {}};
 const key = (inside, part) => (inside || '') + '\u0000' + part;
 
 // The journal up to a moment, as the page shows it.
@@ -218,7 +237,7 @@ function showResult(shown, label) {
     const most = Math.max(...shown.bars.map(b => +b.value || 0)) || 1;
     return cap + shown.bars.map(b => `<div class="bar"><span>${esc(b.label)}</span><span><div class="${b.tone === 'after' ? 'after' : ''}" style="width:${Math.round(100 * (+b.value || 0) / most)}%"></div></span><span>${esc(b.value)} ${esc(shown.unit || '')}</span></div>`).join('');
   }
-  if (shown.type === 'pictures') return cap + '<div class="pics">' + ['before', 'after'].filter(side => shown[side]).map(side => `<figure><img data-kept="/kept/${encodeURIComponent(S.stage)}/${esc(shown[side].split('/').pop())}" alt="${side}"><figcaption>${side}</figcaption></figure>`).join('') + '</div>';
+  if (shown.type === 'pictures') return cap + '<div class="pics">' + ['before', 'after'].filter(side => shown[side]).map(side => `<figure><img data-kept="/kept/${where()}/${esc(shown[side].split('/').pop())}" alt="${side}"><figcaption>${side}</figcaption></figure>`).join('') + '</div>';
   if (shown.type === 'table') {
     const cell = c => c && typeof c === 'object' ? `<s>${esc(c.before)}</s>${esc(c.after)}` : esc(c);
     return cap + `<table><tr>${shown.columns.map(c => `<th>${esc(c)}</th>`).join('')}</tr>${shown.rows.map(r => `<tr>${r.map(c => `<td>${cell(c)}</td>`).join('')}</tr>`).join('')}</table>`;
@@ -259,13 +278,50 @@ function drawPanel(view, F) {
 }
 
 function drawAsks() {
-  const html = S.cursor != null ? '' : S.asks.map(a => `<div class="ask"><b>${esc(a.question)}</b>${a.answered ? `<div class="cap">You chose ${esc(a.answered)}.</div>` : `<div class="opts">${a.options.map(o => `<button class="opt" data-ask="${esc(a.id)}" data-choice="${esc(o.label)}"><b>${esc(o.label)}</b>${o.label === a.recommend ? ' <small style="display:inline">recommended</small>' : ''}<small>${esc(o.why)}</small>${o.picture ? `<img data-kept="/kept/${encodeURIComponent(S.stage)}/${esc(o.picture.split('/').pop())}" alt="">` : ''}</button>`).join('')}</div>${a.leaning ? `<div class="cap">The agent goes ahead with ${esc(a.recommend)} meanwhile.</div>` : ''}`}</div>`).join('');
+  const html = S.cursor != null ? '' : S.asks.map(a => `<div class="ask"><b>${esc(a.question)}</b>${a.answered ? `<div class="cap">You chose ${esc(a.answered)}.</div>` : `<div class="opts">${a.options.map(o => `<button class="opt" data-ask="${esc(a.id)}" data-choice="${esc(o.label)}"><b>${esc(o.label)}</b>${o.label === a.recommend ? ' <small style="display:inline">recommended</small>' : ''}<small>${esc(o.why)}</small>${o.picture ? `<img data-kept="/kept/${where()}/${esc(o.picture.split('/').pop())}" alt="">` : ''}</button>`).join('')}</div>${a.leaning ? `<div class="cap">The agent goes ahead with ${esc(a.recommend)} meanwhile.</div>` : ''}`}</div>`).join('');
   if (S.drawn.asks !== html) $('asks').innerHTML = S.drawn.asks = html;
+}
+
+// The sessions, or the ones put away: each row opens its stage, and its dots open what can be done with it.
+function list() {
+  const row = stage => {
+    const cut = stage.name.lastIndexOf('~'), name = S.shelf ? stage.name.slice(0, cut) : stage.name, open = S.menu === stage.name;
+    const when = S.shelf && stage.name.slice(cut + 1).match(/^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)/);
+    const put = when ? `<small>archived ${new Date(when[1], when[2] - 1, when[3], when[4], when[5]).toLocaleString([], {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'})}</small>` : '';
+    return `<div class="row${open ? ' open' : ''}"><button data-stage="${esc(stage.name)}" class="${stage.name === S.stage && S.shelf === S.shelved ? 'on' : ''}">${esc(name)}<small>${esc(stage.title)}</small>${put}</button>`
+      + `<button class="dots" data-menu="${esc(stage.name)}" aria-label="Actions for ${esc(name)}" aria-expanded="${open}">⋯</button>`
+      + (open ? `<div class="menu" role="menu"><button role="menuitem" data-act="${S.shelf ? 'restore' : 'archive'}" data-on="${esc(stage.name)}" data-named="${esc(name)}">${S.shelf ? 'Restore' : 'Archive'}</button><button role="menuitem" class="danger" data-act="delete" data-on="${esc(stage.name)}" data-named="${esc(name)}">Delete…</button></div>` : '') + '</div>';
+  };
+  return S.shelf
+    ? '<button data-shelf="">‹ Sessions</button><h2>Archive</h2>' + S.away.map(row).join('')
+    : S.stages.map(row).join('') + (S.away.length ? `<button class="shelf" data-shelf="1">Archive (${S.away.length})</button>` : '');
+}
+// Asks before what cannot be undone; with no action to offer, it only tells.
+function sure(what, text, yes) {
+  $('sure-what').textContent = what;
+  $('sure-text').textContent = text;
+  $('sure-yes').textContent = yes || '';
+  $('sure-yes').hidden = !yes;
+  $('sure-no').textContent = yes ? 'Cancel' : 'Close';
+  $('sure').returnValue = 'no';
+  $('sure').showModal();
+  return new Promise(done => $('sure').addEventListener('close', () => done($('sure').returnValue === 'yes'), {once: true}));
+}
+// Puts a stage away, brings it back or removes it, then shows what is left.
+async function act(kind, stage, name) {
+  const away = S.shelf;
+  if (kind === 'delete' && !(await sure(`Delete ${name}?`, 'Its map, its history and its pictures are removed from this machine. This cannot be undone.', 'Delete'))) return;
+  if (!(await proven())) return;
+  const done = await fetch(`/api/${away ? 'archive/' : ''}${encodeURIComponent(stage)}/${kind}`, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Aiviz-Key': named('key')}, body: '{}'});
+  if (!done.ok) return sure(kind === 'restore' ? `${name} is on the list` : 'Not done', kind === 'restore' ? 'A newer drawing has that name. Archive or delete it first, then restore this one.' : 'The drawing could not be moved or removed.');
+  if (kind === 'restore') { S.shelf = false; choose(name); }
+  else if (stage === S.stage && away === S.shelved) choose(null);
+  return tick();
 }
 
 function render() {
   const n = S.cursor ?? S.events.length, F = fold(S.events, n), main = F.maps[''];
-  const rail = S.stages.map(s => `<button data-stage="${esc(s.name)}" class="${s.name === S.stage ? 'on' : ''}">${esc(s.name)}<small>${esc(s.title)}</small></button>`).join('');
+  const rail = list();
   if (S.rail !== rail) $('rail').innerHTML = S.rail = rail;
   if (S.inside && !F.maps[S.inside]) S.inside = '';
   const view = F.maps[S.inside];
@@ -329,11 +385,13 @@ async function drawPictures() {
     pictures[path].then(url => { image.src = url; }, () => { delete pictures[path]; });
   }
 }
-function choose(stage) {
-  if (stage === S.stage) return;
-  Object.assign(S, {stage, events: [], next: 0, cursor: null, mode: 'now', inside: '', sel: null, asks: [], drawn: {}});
+// Where the stage open is asked for: among the sessions, or among the ones put away.
+const where = () => (S.shelved ? 'archive/' : '') + encodeURIComponent(S.stage);
+function choose(stage, shelved = false) {
+  if (stage === S.stage && shelved === S.shelved) return;
+  Object.assign(S, {stage, shelved, events: [], next: 0, cursor: null, mode: 'now', inside: '', sel: null, asks: [], drawn: {}});
   S.open.clear();
-  if (named('stage') !== (stage || '')) history.replaceState(null, '', '#' + new URLSearchParams({key: named('key'), ...(stage ? {stage} : {})}));
+  if (named('stage') !== (stage || '') || !!named('archived') !== shelved) history.replaceState(null, '', '#' + new URLSearchParams({key: named('key'), ...(stage ? {stage} : {}), ...(stage && shelved ? {archived: 1} : {})}));
   render();
   tick();
 }
@@ -346,11 +404,15 @@ async function tick() {
     S.locked = known === false;
     if (!known) throw new Error('no server to give the key to');
     S.stages = await get('/api/stages');
-    if (!S.stage) choose(named('stage') || S.stages[0]?.name || null);
-    const stage = S.stage;
+    S.away = await get('/api/archive');
+    if (!S.stage && named('stage')) { S.shelf = !!named('archived'); choose(named('stage'), S.shelf); }
+    if (S.shelf && !S.away.length) S.shelf = false;
+    if (!S.stage) choose((S.shelf ? S.away : S.stages)[0]?.name || null, S.shelf);
+    const stage = S.stage, shelved = S.shelved;
     if (stage) {
-      const read = await get(`/api/${encodeURIComponent(stage)}/journal?from=${S.next}`), asks = await get(`/api/${encodeURIComponent(stage)}/asks`);
-      if (stage === S.stage) {
+      // A stage put away is only looked at: nothing waits for an answer there.
+      const read = await get(`/api/${where()}/journal?from=${S.next}`), asks = shelved ? [] : await get(`/api/${where()}/asks`);
+      if (stage === S.stage && shelved === S.shelved) {
         if (read.next < S.next) Object.assign(S, {events: [], next: 0});
         else { S.events.push(...read.events); S.next = read.next; }
         S.asks = asks;
@@ -364,7 +426,12 @@ async function tick() {
 document.addEventListener('click', async event => {
   const hit = name => event.target.closest(`[data-${name}]`);
   let at;
-  if (at = hit('stage')) choose(at.dataset.stage);
+  const menu = S.menu;
+  S.menu = null;
+  if (at = hit('menu')) S.menu = menu === at.dataset.menu ? null : at.dataset.menu;
+  else if (at = hit('act')) { render(); return act(at.dataset.act, at.dataset.on, at.dataset.named); }
+  else if (at = hit('shelf')) { S.shelf = !!at.dataset.shelf; choose((S.shelf ? S.away : S.stages)[0]?.name || null, S.shelf); }
+  else if (at = hit('stage')) choose(at.dataset.stage, S.shelf);
   else if (at = hit('mode')) S.mode = at.dataset.mode;
   else if (at = hit('into')) Object.assign(S, {inside: at.dataset.into, sel: null});
   else if (at = hit('out')) Object.assign(S, {inside: '', sel: null});
@@ -373,9 +440,10 @@ document.addEventListener('click', async event => {
   else if (at = hit('ask')) {
     if (await proven()) await fetch(`/api/${encodeURIComponent(S.stage)}/answer`, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Aiviz-Key': named('key')}, body: JSON.stringify({id: at.dataset.ask, choice: at.dataset.choice})});
     return tick();
-  } else return;
+  } else if (!menu) return;
   render();
 });
+document.addEventListener('keydown', event => { if (event.key === 'Escape' && S.menu) { S.menu = null; render(); } });
 function stop() { clearInterval(S.timer); S.timer = null; }
 $('scrub').addEventListener('input', event => { stop(); S.cursor = +event.target.value >= S.events.length ? null : +event.target.value; render(); });
 $('live').addEventListener('click', () => { stop(); S.cursor = null; render(); });
@@ -385,7 +453,7 @@ $('play').addEventListener('click', () => {
   S.timer = setInterval(() => { if (++S.cursor >= S.events.length) { S.cursor = null; stop(); } render(); }, 700);
   render();
 });
-window.addEventListener('hashchange', () => { if (named('stage')) choose(named('stage')); tick(); });
+window.addEventListener('hashchange', () => { if (named('stage')) { S.shelf = !!named('archived'); choose(named('stage'), S.shelf); } tick(); });
 window.addEventListener('resize', render);
 setInterval(tick, 1000);
 tick();
