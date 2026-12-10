@@ -150,3 +150,7 @@ claude plugin validate plugin
 ```
 
 The tests need Python 3.11 or later.
+
+## Licence
+
+[MIT](LICENSE).
