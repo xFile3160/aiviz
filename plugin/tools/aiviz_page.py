@@ -169,8 +169,10 @@ def stages(root: pathlib.Path) -> list[dict]:
     """The stages of a folder, the live one or its archive, newest first."""
     found = []
     for journal in root.glob("*/journal.jsonl"):
-        title = (aiviz_stage.read(journal.parent / "view.json") or {}).get("title", "")
-        found.append({"name": journal.parent.name, "title": title, "changed": journal.stat().st_mtime})
+        view = aiviz_stage.read(journal.parent / "view.json")
+        if view is None:
+            continue  # a session that drew nothing has no picture
+        found.append({"name": journal.parent.name, "title": view.get("title", ""), "changed": journal.stat().st_mtime})
     return sorted(found, key=lambda stage: -stage["changed"])
 
 

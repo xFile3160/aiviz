@@ -85,7 +85,7 @@ Codex needs two steps by hand; see [docs/codex.md](docs/codex.md).
 ## Use
 
 1. Start a session in your project as usual. Its first line gives the page's
-   address: `http://127.0.0.1:8377/#key=<key>&stage=<folder name>`. The key
+   address: `http://127.0.0.1:8377/#key=<key>&stage=<name>`. The key
    is good for as long as the page stays served: while a session is open
    the address stays good, and once none is, the next session gives a new
    one. A bookmark of the file `~/.aiviz/live/open.html` always leads to
@@ -104,9 +104,9 @@ Codex needs two steps by hand; see [docs/codex.md](docs/codex.md).
    python3 aiviz/plugin/tools/aiviz_page.py
    ```
 
-Each folder you start a session in has its own picture, named after the
-folder, wherever the session works afterwards; the
-list on the left of the page switches between them. The three dots on a
+Each session has its own picture, shown under the name of the folder the
+session started in, wherever it works afterwards; the list on the left of
+the page switches between them. The three dots on a
 row archive a picture you are done with, or delete it; *Archive*, under the
 list, shows the archived ones and restores them.
 
@@ -118,7 +118,7 @@ All are environment variables, set where the session is started.
 | --- | --- | --- |
 | `AIVIZ_PORT` | `8377` | The port of the page. |
 | `AIVIZ_LIVE` | `~/.aiviz/live` | The folder the pictures are kept in. |
-| `AIVIZ_NAME` | the name of the folder the session started in | The name of this session's picture. |
+| `AIVIZ_NAME` | the folder the session started in, and the session | A fixed name for the picture: every session started with it draws on the same one. |
 | `AIVIZ_WAIT` | `600` | Seconds the agent waits for your answer to a choice before going on with what does not depend on it. |
 | `AIVIZ_OPEN` | `1` | `0` keeps a session's first map from opening the page in your browser. |
 
@@ -140,10 +140,8 @@ before and after. Delete a folder there to forget a picture.
   unittest, Cargo, go test and Jest. Others are not recorded.
 - The map is the agent's. A part or a link it leaves out is missing from the
   picture, in Before as in Now.
-- A picture belongs to a folder, not to a session: a new session in the same
-  folder goes on with the map that is there until it draws a new one, and two
-  projects whose folders share a name share a picture unless `AIVIZ_NAME`
-  tells them apart.
+- A picture belongs to a session: a new conversation starts a new picture,
+  and the earlier one stays on the list until you archive or delete it.
 - A map holds at most 14 parts; a larger thing is drawn as parts that each
   have their own map inside.
 

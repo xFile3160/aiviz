@@ -29,6 +29,15 @@
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/tools/aiviz_hook.py\" before"
           }
         ]
+      },
+      {
+        "matcher": "mcp__.*aiviz.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/tools/aiviz_hook.py\" drawing"
+          }
+        ]
       }
     ],
     "PostToolUse": [

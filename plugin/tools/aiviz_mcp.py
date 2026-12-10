@@ -25,7 +25,6 @@ import aiviz_page
 import aiviz_stage
 
 LIVE = aiviz_stage.LIVE
-NAME = aiviz_stage.name(pathlib.Path.cwd())
 WAIT = float(os.environ.get("AIVIZ_WAIT", 600))  # seconds an ask waits for its answer
 PLANS = ["new", "change", "remove"]
 MOST_PARTS = 14
@@ -372,7 +371,7 @@ DRAWING = threading.Lock()
 SHOWN = threading.Event()  # this session has drawn its first map
 
 
-def call(tool: str, given: dict, live: pathlib.Path = LIVE, name: str = NAME, wait: float = WAIT) -> tuple[str, bool]:
+def call(tool: str, given: dict, live: pathlib.Path, name: str, wait: float = WAIT) -> tuple[str, bool]:
     """Does what a tool call asks; the text for the agent, and whether it was refused."""
     stage = live / name
     # One map is changed at a time; a choice waits outside.
@@ -452,11 +451,13 @@ def answer(message: dict):
         return {"tools": TOOLS}
     if method == "tools/call":
         params = message.get("params", {})
-        given = params.get("arguments") or {}
-        text, refused = call(params.get("name"), given)
+        given = dict(params.get("arguments") or {})
+        # The server is not told which session calls it; the hook adds it to each call.
+        name = aiviz_stage.name(pathlib.Path.cwd(), str(given.pop("session", "") or ""))
+        text, refused = call(params.get("name"), given, LIVE, name)
         if params.get("name") == "show" and not refused and not given.get("inside") and not SHOWN.is_set():
             SHOWN.set()  # once a session: a person who closed the page is not given it again
-            aiviz_page.shows(LIVE, NAME)
+            aiviz_page.shows(LIVE, name)
         return {"content": [{"type": "text", "text": text}], "isError": refused}
     if method == "ping":
         return {}

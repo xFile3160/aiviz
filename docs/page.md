@@ -9,12 +9,14 @@ follows the light or dark setting of your system.
 ## What it shows
 
 - **The list on the left**: every picture kept on this machine, the most
-  recently changed first. One is named after the folder its session started
-  in. The address `http://127.0.0.1:8377/#key=<key>&stage=<name>` opens one
+  recently changed first. One is shown under the name of the folder its
+  session started in; the sessions started in one folder are a row each,
+  told apart by their maps' titles. A session that has drawn nothing is not
+  listed. The address `http://127.0.0.1:8377/#key=<key>&stage=<name>` opens one
   directly.
   - The three dots on a row, shown when you point at it, open what can be
-    done with that picture. *Archive* takes it off the list, whole: a
-    session that draws for the same folder afterwards starts a new picture.
+    done with that picture. *Archive* takes it off the list, whole; if
+    its session draws again, it starts a new picture.
     *Delete* removes its map, its history and its pictures from the machine,
     after asking once.
   - *Archive (n)*, under the list, shows the archived pictures in place of

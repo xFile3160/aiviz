@@ -45,9 +45,14 @@ def home(folder) -> str:
     return os.environ.get("CLAUDE_PROJECT_DIR") or str(folder)
 
 
-def name(folder) -> str:
-    """The name of the stage of a session: the name of the folder it started in."""
-    return os.environ.get("AIVIZ_NAME") or pathlib.Path(home(folder)).name
+def name(folder, session: str = "") -> str:
+    """The name of a session's stage: the name of the folder it started in and, when the app
+    says which session it is, the start of the session's id, so that each session started in
+    a folder has its own picture. `AIVIZ_NAME` names it outright."""
+    if os.environ.get("AIVIZ_NAME"):
+        return os.environ["AIVIZ_NAME"]
+    mark = re.sub(r"[^0-9A-Za-z]", "", session)[:8]
+    return pathlib.Path(home(folder)).name + (f"~{mark}" if mark else "")
 
 
 def private(live: pathlib.Path) -> None:

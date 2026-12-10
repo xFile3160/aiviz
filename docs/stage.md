@@ -2,13 +2,30 @@
 
 A stage is the folder one picture is kept in: `~/.aiviz/live/<name>/`, or
 `$AIVIZ_LIVE/<name>/`. `<name>` is the name of the folder the session
-started in, or `AIVIZ_NAME`. Claude Code gives that folder to the server and
-to the hooks as `CLAUDE_PROJECT_DIR`, so the stage stays the session's when
-it, or an agent it started, works in another folder: a repository below, a
-worktree. Where that variable is not set, it is the folder the server was
-started in and the one a hook is called from. The server, the hooks and the
-page all find the stage the same way (`plugin/tools/aiviz_stage.py`), and
-nothing else connects them.
+started in, then `~` and the first eight characters of the session's id:
+`invoice~6b895f96`. Each session has its own picture, so several sessions
+started in one folder do not draw over each other; an agent a session starts
+is called in that session and lands on its map. `AIVIZ_NAME` names the stage
+outright, for every session started with it.
+
+Claude Code gives the folder to the server and to the hooks as
+`CLAUDE_PROJECT_DIR`, so the stage stays the session's when it, or an agent
+it started, works in another folder: a repository below, a worktree. Where
+that variable is not set, it is the folder the server was started in and the
+one a hook is called from.
+
+The hooks are told which session they are called in; the server is not. The
+`PreToolUse` hook on the aiviz tools therefore adds the session's id to each
+call, as `session`, and the server names the stage from it. An app that does
+not pass that on leaves the server drawing under the folder's name alone;
+the session's hooks see that its own stage has no map after a drawing call,
+note it in a file `unsent` there, and work on the folder's stage from then
+on. The server, the hooks and the page all name the stage the same way
+(`plugin/tools/aiviz_stage.py`), and nothing else connects them.
+
+What a session leaves without ever drawing a map is its hooks' notes only.
+They are removed at a later session's start, once a day old. A stage with a
+map is kept until you archive or delete it.
 
 A part names its `files` from the folder the session started in or from the
 one the agent works in; a changed file lands on the part either way.
@@ -18,16 +35,17 @@ one the agent works in; a changed file lands on the part either way.
   .key                 the key the page's address carries
   open.html            leads a browser to the page as it is served now
   .seen                touched when a page asks for news: one is open
-~/.aiviz/live/invoice/
+~/.aiviz/live/invoice~6b895f96/
   view.json            the map as it stands
   inside/<part>.json   the map drawn inside a part
   journal.jsonl        everything that happened, a line each
   agents/<agent>.json  what the hooks remember of each agent
+  unsent               the app did not hand the session to the server
   asks/<id>.json       a choice put to the person
   answers/<id>.json    the person's answer to it
   kept/                the image files that results and options show
 ~/.aiviz/live/.archive/
-  invoice~20260314-101502/   a stage archived from the page, whole, under
+  invoice~6b895f96~20260314-101502/   a stage archived from the page, whole, under
                              its name and the moment
 ```
 

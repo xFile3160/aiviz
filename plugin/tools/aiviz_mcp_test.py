@@ -291,6 +291,54 @@ class HookTest(Stage):
         self.assertEqual(self.hook("before"), "")
         self.assertIn("A file you changed is on no part of the map: /w/s/lib/y.py", self.said("stop", stop_hook_active=False))
 
+    def test_each_session_has_its_own_picture(self):
+        one, two, three = "6b895f96-ef2c-433c-8927-0bfb190d8f3b", "0a1b2c3d-0000-4000-8000-000000000000", "ffffffff-0000-4000-8000-000000000000"
+        show = lambda title: {"title": title, "parts": PARTS}
+        write = {"tool_name": "Write", "tool_input": {"file_path": "/w/s/lib/parse.py"}}
+        self.addCleanup(aiviz_mcp.SHOWN.clear)
+
+        def draws(session, title, sent=True):
+            """A show as the app makes it: the hook hands the session to the server, the server draws, the hook sees it."""
+            name = "mcp__plugin_aiviz_aiviz__show"
+            given = json.loads(self.hook("drawing", session_id=session, tool_name=name, tool_input=show(title)))["hookSpecificOutput"]["updatedInput"] if sent else show(title)
+            with mock.patch.object(aiviz_mcp, "LIVE", self.live), mock.patch.object(aiviz_page, "shows"):
+                answered = aiviz_mcp.answer({"method": "tools/call", "params": {"name": "show", "arguments": dict(given)}})
+            self.hook("changed", session_id=session, tool_name=name, tool_input=given, tool_response=answered["content"])
+            return given
+
+        with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": "/w/s"}):
+            # Two sessions started in one folder: what one draws is its own.
+            self.assertEqual(draws(one, "first"), {**show("first"), "session": one})
+            self.assertIn("there is no map yet", self.said("before", session_id=two, **write))
+            self.assertEqual(self.hook("before", session_id=one, **write), "")
+            # An agent the first session started works under the first session's map.
+            self.assertEqual(self.hook("before", session_id=one, agent_id="x1", **write), "")
+            draws(two, "second")
+            titles = lambda: {stage["name"]: stage["title"] for stage in aiviz_page.stages(self.live)}
+            self.assertEqual(titles(), {"s~6b895f96": "first", "s~0a1b2c3d": "second"})
+            # A session that changed files and drew nothing has no picture to list.
+            self.hook("changed", session_id=three, tool_name="Write", tool_input={"file_path": "/w/s/lib/parse.py", "content": "x = 1\n"}, tool_response={"type": "create"})
+            self.assertEqual(len(titles()), 2)
+            # Where the app does not hand the session to the server, the server draws for the
+            # folder, and the session's hooks follow it there.
+            draws(three, "third", sent=False)
+            self.assertEqual(titles(), {"s~6b895f96": "first", "s~0a1b2c3d": "second", "s": "third"})
+            self.assertEqual(self.hook("before", session_id=three, tool_name="Write", tool_input={"file_path": "/w/s/lib/fmt/a.py"}), "")
+            # The address a session is given at its start is its own picture's.
+            with mock.patch.object(aiviz_page, "settled", return_value="ours"):
+                self.assertIn("&stage=s~6b895f96", json.loads(self.hook("started", session_id=one))["systemMessage"])
+
+    def test_what_a_session_left_without_drawing_is_removed_after_a_day(self):
+        long_ago = time.time() - 2 * 24 * 3600
+        for name, file, aged in (("s~aaaaaaaa", "agents/main.json", True), ("s~bbbbbbbb", "agents/main.json", False), ("s~cccccccc", "view.json", True), ("old", "agents/main.json", True)):
+            aiviz_stage.write(self.live / name / file, {"title": "t", "parts": PARTS})
+            for path in [self.live / name, *(self.live / name).rglob("*")] if aged else []:
+                os.utime(path, (long_ago, long_ago))
+        with mock.patch.object(aiviz_page, "settled", return_value="free"):
+            self.hook("started", session_id="dddddddd-0000-4000-8000-000000000000")
+        # Gone: the session that drew nothing and is a day old. Kept: one still at work, one with a map, and a folder's own stage.
+        self.assertEqual(sorted(path.name for path in self.live.iterdir() if path.is_dir()), ["old", "s~bbbbbbbb", "s~cccccccc"])
+
     def test_a_session_keeps_its_map_when_it_works_in_another_folder(self):
         # The session started in /w/s and drew its map there; then it, and an agent it started,
         # work in a repository below it and in a worktree elsewhere.
@@ -543,7 +591,7 @@ class PageTest(Stage):
             shows.assert_not_called()
             ask("show", title="t", parts=PARTS)
             ask("show", title="t", parts=PARTS)
-        shows.assert_called_once_with(aiviz_mcp.LIVE, aiviz_mcp.NAME)
+        shows.assert_called_once_with(aiviz_mcp.LIVE, aiviz_stage.name(pathlib.Path.cwd()))
 
     def test_a_port_held_by_another_program_is_left_alone(self):
         port = self.server.server_address[1]

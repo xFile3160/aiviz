@@ -44,7 +44,10 @@ the folder the hook's input names.
 import json
 import os
 import pathlib
+import re
+import shutil
 import sys
+import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import aiviz_changes
@@ -54,6 +57,7 @@ import aiviz_stage
 
 LIVE = aiviz_stage.LIVE
 ENOUGH = 3  # changed files on no part that make a map too short to go on with
+STALE = 24 * 3600.0  # seconds after which what a session left without ever drawing is removed
 SHOW = (
     "one real case through it (`in`, `out`, and `was` if what comes out changed), a number or a picture "
     "before and after, or `same` when only its shape changed and its tests have passed"
@@ -158,14 +162,35 @@ def bare(stage: pathlib.Path, who: str) -> list[tuple[str, str]]:
     return [where for where, writes in aiviz_stage.written(events).items() if where[1] and where not in shown and any(by == who and first for _, by, first in writes)]
 
 
+def sweep(live: pathlib.Path) -> None:
+    """Removes what the sessions that never drew a map left: their hooks' notes, once a day old."""
+    for stage in live.glob("*~*"):
+        if not re.fullmatch(r".+~[0-9A-Za-z]{8}", stage.name) or stage.is_symlink() or not stage.is_dir() or (stage / "view.json").exists():
+            continue
+        if time.time() - max(path.stat().st_mtime for path in [stage, *stage.rglob("*")]) > STALE:
+            shutil.rmtree(stage, ignore_errors=True)
+
+
 def main(argv: list[str]) -> int:
     given = json.load(sys.stdin)
     # The folder the agent is in now, which may not be the one the session started in: the
     # stage is the session's, wherever it works.
     root = given.get("cwd") or os.getcwd()
-    name = aiviz_stage.name(root)
     roots = (aiviz_stage.home(root), root)
-    stage = LIVE / name
+    session, tool = str(given.get("session_id") or ""), given.get("tool_name", "")
+    own = LIVE / aiviz_stage.name(root, session)
+    if argv[0] == "drawing":
+        # The server is not told which session calls it: the hook adds it to the call.
+        if session:
+            says("PreToolUse", updatedInput={**(given.get("tool_input") or {}), "session": session})
+        return 0
+    # An app that does not pass that on leaves the server drawing for the folder: the hooks follow it there.
+    drawn = argv[0] == "changed" and "aiviz" in tool and "Drawn." in json.dumps(given.get("tool_response"))
+    if drawn and not aiviz_stage.picture(own, (given.get("tool_input") or {}).get("inside") or "").exists():
+        own.mkdir(parents=True, exist_ok=True)
+        (own / "unsent").touch()
+    stage = LIVE / aiviz_stage.name(root) if (own / "unsent").exists() else own
+    name = stage.name
     who = given.get("agent_id") or "main"
     file = stage / "agents" / f"{who}.json"
     # The session draws the map; an agent it started draws one only inside a part, if it does.
@@ -174,7 +199,7 @@ def main(argv: list[str]) -> int:
     short = "{} you changed {} on no part of the map: {}. Add the part with the aiviz update tool (a new id, a label, its files), or give the file to the part it belongs to."
     if argv[0] == "started":
         aiviz_stage.private(LIVE)
-        stage.mkdir(parents=True, exist_ok=True)
+        sweep(LIVE)
         # The address is given with the key of the server that serves the page, and only when one of ours does.
         held = aiviz_page.settled(LIVE)
         says(
@@ -212,10 +237,9 @@ def main(argv: list[str]) -> int:
         )
         return 0
     if argv[0] == "changed":
-        tool = given.get("tool_name", "")
         told = []
         if "aiviz" in tool:
-            if "Drawn." in json.dumps(given.get("tool_response")):
+            if drawn:
                 drew(stage, tool, given.get("tool_input") or {}, agent, roots)
         else:
             for event in did(tool, given.get("tool_input") or {}, given.get("tool_response"), root):

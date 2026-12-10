@@ -8,8 +8,9 @@ and showing what it changed.
 
 | Moment | Called as | What it does |
 | --- | --- | --- |
-| `SessionStart` | `started` | Creates the stage, gives the agent the instructions, tells you the page's address with its key, once the session's server serves it (it is given three seconds), or that another program holds the page's port. |
+| `SessionStart` | `started` | Gives the agent the instructions, removes what sessions that never drew left a day ago, tells you the page's address with its key, once the session's server serves it (it is given three seconds), or that another program holds the page's port. |
 | `SubagentStart` | `agent` | Tells an agent the session started the parts of the map, and to show its own. |
+| `PreToolUse` on the aiviz tools | `drawing` | Adds the session's id to the call, so that the server draws on this session's picture. |
 | `PreToolUse` on `Edit`, `Write`, `apply_patch` | `before` | Holds a write once when there is no map, or when three changed files are on no part. |
 | `PostToolUse` on `Edit`, `Write`, `apply_patch`, `Bash` and the aiviz tools | `changed` | Records the change or the test result on its part; tells the agent what is missing; hands it your answers. |
 | `Stop`, `SubagentStop` | `stop` | Sends the agent back once if parts it changed show nothing, or files it changed are on no part. |

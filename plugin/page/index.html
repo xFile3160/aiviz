@@ -316,9 +316,12 @@ function under(view, option) {
 }
 
 // The sessions, or the ones put away: each row opens its stage, and its dots open what can be done with it.
+// A picture is shown under the name of the folder its session started in: its own name may
+// end with ~ and the start of the session's id, which tells the sessions of a folder apart.
+const folder = name => name.replace(/~[0-9A-Za-z]{8}$/, '');
 function list() {
   const row = stage => {
-    const cut = stage.name.lastIndexOf('~'), name = S.shelf ? stage.name.slice(0, cut) : stage.name, open = S.menu === stage.name;
+    const cut = stage.name.lastIndexOf('~'), name = folder(S.shelf ? stage.name.slice(0, cut) : stage.name), open = S.menu === stage.name;
     const when = S.shelf && stage.name.slice(cut + 1).match(/^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)/);
     const put = when ? `<small>archived ${new Date(when[1], when[2] - 1, when[3], when[4], when[5]).toLocaleString([], {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'})}</small>` : '';
     return `<div class="row${open ? ' open' : ''}"><button data-stage="${esc(stage.name)}" class="${stage.name === S.stage && S.shelf === S.shelved ? 'on' : ''}">${esc(name)}<small>${esc(stage.title)}</small>${put}</button>`
@@ -364,7 +367,7 @@ function render() {
   $('play').textContent = S.timer ? 'Stop' : 'Play';
   $('moment').textContent = n ? `${new Date(F.now).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})} · ${n} of ${S.events.length}` : '';
   if (!view || S.locked) {
-    $('title').textContent = S.stage || 'aiviz';
+    $('title').textContent = S.stage ? folder(S.shelved ? S.stage.slice(0, S.stage.lastIndexOf('~')) : S.stage) : 'aiviz';
     $('top').innerHTML = $('fit').innerHTML = $('panel').innerHTML = $('asks').innerHTML = '';
     $('map').style.height = '0';
     S.drawn = {};
