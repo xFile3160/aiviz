@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""Writes a live folder with every kind of stage, for checking the page by eye or by script.
+
+  python3 aiviz_fixture.py <folder>
+
+Serve it with AIVIZ_LIVE=<folder> python3 aiviz_page.py. It holds:
+
+  results~fixture1   a part showing each kind of result, a written file, an inner map
+  choices~fixture2   three choices: one the agent goes ahead on, one it waits on,
+                     one whose wait ran out, and words written on one of them
+  quiet~fixture3     a session alive and idle for ten minutes
+  ended~fixture4     a session that ended
+  wide~fixture5      fourteen parts in five columns
+  same~fixturea/b    two sessions started in one folder
+  and one stage in the archive.
+"""
+
+import datetime
+import json
+import os
+import pathlib
+import struct
+import sys
+import tempfile
+import time
+import zlib
+
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+import aiviz_mcp
+import aiviz_stage
+
+PARTS = [
+    {"id": "parse", "label": "parse.py", "files": ["lib/parse.py"], "note": "reads the invoice lines", "to": ["total"]},
+    {"id": "total", "label": "total()", "files": ["lib/total.py"], "note": "sums once, rounds once", "to": ["tests"]},
+    {"id": "rounding", "label": "rounding", "plan": "change", "note": "half-up on the subtotal", "to": ["total"]},
+    {"id": "tests", "label": "tests", "files": ["tests/"], "note": "invoice cases"},
+]
+OPTIONS = [
+    {"label": "Half-up", "why": "matches the paper invoices", "shows": {"type": "table", "columns": ["", "this option"], "rows": [["2.675", "2.68"]]}},
+    {"label": "Banker's", "why": "fewer drifts over many lines", "shows": {"type": "table", "columns": ["", "this option"], "rows": [["2.675", "2.68"]]}},
+    {"label": "Truncate", "why": "simplest", "shows": {"type": "table", "columns": ["", "this option"], "rows": [["2.675", "2.67"]]}},
+]
+
+
+def png() -> bytes:
+    """A small picture, drawn here so the fixture needs no file of its own."""
+    rows = b"".join(b"\x00" + bytes([40, 160, 120]) * 8 for _ in range(8))
+    chunk = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 8, 8, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+
+
+def call(live, name, tool, **given):
+    text, refused = aiviz_mcp.call(tool, given, live=live, name=name, wait=0)
+    if refused:
+        raise RuntimeError(f"{name}: {tool} refused: {text}")
+
+
+def line(live, name, **event):
+    stamp = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    with open(live / name / "journal.jsonl", "a") as journal:
+        journal.write(json.dumps({"t": stamp, "inside": "", **event}) + "\n")
+
+
+def age(stage: pathlib.Path, seconds: float, keep_alive: bool) -> None:
+    when = time.time() - seconds
+    for path in [stage, *stage.rglob("*")]:
+        if path.name != "alive":
+            os.utime(path, (when, when))
+    if keep_alive:
+        (stage / "alive").touch()
+
+
+def write(live: pathlib.Path) -> None:
+    aiviz_stage.private(live)
+    name = "results~fixture1"
+    call(live, name, "show", title="Invoice tax: round once on the subtotal", parts=PARTS)
+    line(live, name, kind="write", part="total", who="main", **{"as": ""}, path="/w/invoice/lib/total.py", added=3, removed=1, new=False, touched=["total"], before="return round(t, 2)\n", after="return t.quantize(CENT, ROUND_HALF_UP)\n")
+    line(live, name, kind="proof", part="total", who="main", **{"as": ""}, what="tests", ok=True, line="Ran 14 tests in 0.02s OK")
+    with tempfile.TemporaryDirectory() as scratch:
+        picture = pathlib.Path(scratch) / "after.png"
+        picture.write_bytes(png())
+        results = [
+            ("parse", {"type": "case", "in": "2.675 at 8.25%", "out": "2.68", "was": "2.67"}),
+            ("total", {"type": "same", "caption": "totals unchanged for the 14 cases"}),
+            ("tests", {"type": "number", "unit": "ms", "bars": [{"label": "Before", "value": 48, "tone": "before"}, {"label": "After", "value": 24, "tone": "after"}]}),
+            ("rounding", {"type": "pictures", "after": str(picture), "caption": "the receipt as printed"}),
+            ("parse", {"type": "table", "columns": ["line", "before", "after"], "rows": [["1", "2.67", "2.68"], ["2", "1.00", "1.00"]]}),
+            ("total", {"type": "snippet", "before": "round(t, 2)", "after": "t.quantize(CENT, ROUND_HALF_UP)"}),
+        ]
+        for part, shown in results:
+            call(live, name, "update", id=part, result=shown)
+    call(live, name, "show", inside="rounding", title="Inside rounding", parts=[{"id": "mode", "label": "mode", "to": ["apply"]}, {"id": "apply", "label": "apply()"}])
+
+    name = "choices~fixture2"
+    call(live, name, "show", title="Pick how tax rounds", parts=PARTS)
+    for question in ("How should tax round?", "Keep the old receipts?", "Split total()?"):
+        call(live, name, "ask", question=question, options=OPTIONS, recommend="Half-up", part="rounding", wait=False)
+    asked = sorted((live / name / "asks").glob("*.json"))
+    shapes = [{"leaning": True, "waited": False}, {"leaning": False, "waited": True, "said": ["Why not both?"]}, {"leaning": False, "waited": False}]
+    for file, shape in zip(asked, shapes):
+        aiviz_stage.write(file, {**aiviz_stage.read(file), **shape})
+
+    call(live, "quiet~fixture3", "show", title="Docs: one page per command", parts=PARTS)
+    age(live / "quiet~fixture3", 600, keep_alive=True)
+    call(live, "ended~fixture4", "show", title="Old session that ended", parts=PARTS)
+    age(live / "ended~fixture4", 3600, keep_alive=False)
+
+    columns = [3, 3, 3, 3, 2]
+    ids = [[f"c{c}p{p}" for p in range(count)] for c, count in enumerate(columns)]
+    wide = [{"id": part, "label": f"part {part}", "to": ids[c + 1] if c + 1 < len(ids) else []} for c, column in enumerate(ids) for part in column]
+    call(live, "wide~fixture5", "show", title="A wide map: fourteen parts in five columns", parts=wide)
+
+    call(live, "same~fixturea", "show", title="API: paginate the list endpoint", parts=PARTS)
+    call(live, "same~fixtureb", "show", title="API: rate limits per key", parts=PARTS)
+
+    call(live, "old~fixture6", "show", title="Archived long ago", parts=PARTS)
+    (live / ".archive").mkdir(exist_ok=True)
+    (live / "old~fixture6").rename(live / ".archive" / "old~fixture6~20261201-090000")
+
+    for stage in live.iterdir():
+        if stage.is_dir() and not stage.name.startswith(".") and stage.name != "ended~fixture4":
+            (stage / "alive").touch()
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        raise SystemExit(__doc__)
+    write(pathlib.Path(sys.argv[1]).expanduser().resolve())

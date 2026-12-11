@@ -168,5 +168,25 @@ class SummaryTest(unittest.TestCase):
         self.assertNotEqual(later["token"], busy["token"])
 
 
+class FixtureTest(unittest.TestCase):
+    def test_the_fixture_folder_holds_every_kind_of_stage(self):
+        import aiviz_fixture
+
+        live = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        aiviz_fixture.write(live)
+        found = {stage["name"]: stage for stage in aiviz_now.summary(live, int(time.time() * 1000), {})["stages"]}
+        self.assertEqual(sorted(found), ["choices~fixture2", "ended~fixture4", "quiet~fixture3", "results~fixture1", "same~fixturea", "same~fixtureb", "wide~fixture5"])
+        self.assertEqual(found["choices~fixture2"]["state"], "needs you")
+        self.assertEqual(len(found["choices~fixture2"]["choices"]), 3)
+        self.assertTrue(found["ended~fixture4"]["ended"])
+        self.assertEqual(found["quiet~fixture3"]["state"], "quiet")
+        self.assertNotEqual(found["same~fixturea"]["title"], found["same~fixtureb"]["title"])
+        self.assertEqual(len(json.loads((live / "wide~fixture5" / "view.json").read_text())["parts"]), 14)
+        kinds = {event["result"]["type"] for event in aiviz_stage.journal(live / "results~fixture1") if event["kind"] == "result"}
+        self.assertEqual(kinds, {"case", "same", "number", "pictures", "table", "snippet"})
+        self.assertTrue(list((live / "results~fixture1" / "inside").glob("*.json")))
+        self.assertEqual(len(list((live / ".archive").iterdir())), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
