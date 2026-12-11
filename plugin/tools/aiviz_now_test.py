@@ -250,11 +250,18 @@ class FixtureTest(unittest.TestCase):
         live = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
         aiviz_fixture.write(live)
         found = {stage["name"]: stage for stage in aiviz_now.summary(live, int(time.time() * 1000), {})["stages"]}
-        self.assertEqual(sorted(found), ["choices~fixture2", "ended~fixture4", "quiet~fixture3", "results~fixture1", "same~fixturea", "same~fixtureb", "wide~fixture5"])
+        self.assertEqual(sorted(found), ["board~fixture7", "choices~fixture2", "ended~fixture4", "quiet~fixture3", "results~fixture1", "same~fixturea", "same~fixtureb", "story~fixture8", "wide~fixture5"])
+        board = json.loads((live / "board~fixture7" / "view.json").read_text())
+        self.assertFalse(any(part.get("to") for part in board["parts"]))
+        story = json.loads((live / "story~fixture8" / "view.json").read_text())
+        self.assertEqual((story["shape"], [part.get("plan") for part in story["parts"]].count("remove")), ("story", 1))
+        charts = [event for event in aiviz_stage.journal(live / "story~fixture8") if event["kind"] == "result" and event["result"]["type"] == "chart"]
+        self.assertGreaterEqual(len(charts), 2)
         self.assertEqual(found["choices~fixture2"]["state"], "needs you")
         self.assertEqual(len(found["choices~fixture2"]["choices"]), 3)
         asked = [aiviz_stage.read(file) for file in sorted((live / "choices~fixture2" / "asks").glob("*.json"))]
         self.assertEqual({o["label"]: [(q["id"], q["plan"]) for q in o["parts"]] for o in asked[0]["options"]}, {"Half-up": [("rounding", "change")], "Banker's": [("rounding", "change"), ("total", "change")], "Truncate": [("rounding", "remove")]})
+        self.assertIn("quantize", asked[0]["options"][0]["parts"][0]["shows"]["after"])
         self.assertTrue(found["ended~fixture4"]["ended"])
         self.assertEqual(found["quiet~fixture3"]["state"], "quiet")
         self.assertNotEqual(found["same~fixturea"]["title"], found["same~fixtureb"]["title"])

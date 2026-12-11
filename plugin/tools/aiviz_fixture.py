@@ -13,6 +13,8 @@ Serve it with AIVIZ_LIVE=<folder> python3 aiviz_page.py. It holds:
   ended~fixture4     a session that ended
   wide~fixture5      fourteen parts in five columns
   same~fixturea/b    two sessions started in one folder
+  board~fixture7     independent pieces with no links, drawn as a board
+  story~fixture8     an investigation (shape story): findings with charts, a lead ruled out
   and one stage in the archive.
 """
 
@@ -37,7 +39,7 @@ PARTS = [
     {"id": "tests", "label": "tests", "files": ["tests/"], "note": "invoice cases"},
 ]
 OPTIONS = [
-    {"label": "Half-up", "why": "matches the paper invoices", "shows": {"type": "table", "columns": ["", "this option"], "rows": [["2.675", "2.68"]]}, "parts": [{"id": "rounding", "plan": "change"}]},
+    {"label": "Half-up", "why": "matches the paper invoices", "shows": {"type": "table", "columns": ["", "this option"], "rows": [["2.675", "2.68"]]}, "parts": [{"id": "rounding", "plan": "change", "shows": {"type": "snippet", "before": "return round(t, 2)", "after": "return t.quantize(CENT, ROUND_HALF_UP)"}}]},
     {"label": "Banker's", "why": "fewer drifts over many lines", "shows": {"type": "table", "columns": ["", "this option"], "rows": [["2.675", "2.68"]]}, "parts": [{"id": "rounding", "plan": "change"}, {"id": "total", "plan": "change"}]},
     {"label": "Truncate", "why": "simplest", "shows": {"type": "table", "columns": ["", "this option"], "rows": [["2.675", "2.67"]]}, "parts": [{"id": "rounding", "plan": "remove"}]},
 ]
@@ -115,6 +117,20 @@ def write(live: pathlib.Path) -> None:
 
     call(live, "same~fixturea", "show", title="API: paginate the list endpoint", parts=PARTS)
     call(live, "same~fixtureb", "show", title="API: rate limits per key", parts=PARTS)
+
+    name = "board~fixture7"
+    call(live, name, "show", title="Pricing page refresh", parts=[{"id": "hero", "label": "Hero", "plan": "change"}, {"id": "plans", "label": "Plans", "plan": "change"}, {"id": "faq", "label": "FAQ", "plan": "change"}])
+    with tempfile.TemporaryDirectory() as scratch:
+        before, after = pathlib.Path(scratch) / "before.png", pathlib.Path(scratch) / "after.png"
+        before.write_bytes(png())
+        after.write_bytes(png())
+        call(live, name, "update", id="hero", result={"type": "pictures", "before": str(before), "after": str(after)})
+
+    name = "story~fixture8"
+    findings = [{"id": "spike", "label": "p95 jumped at 14:02"}, {"id": "db", "label": "Database is flat", "plan": "remove"}, {"id": "cache", "label": "Cache hits fell"}]
+    call(live, name, "show", title="Why do checkouts time out?", parts=findings, shape="story")
+    call(live, name, "update", id="spike", result={"type": "chart", "unit": "ms", "mark": 6, "series": [{"label": "p95", "values": [182, 178, 185, 180, 176, 183, 905, 930, 910]}]})
+    call(live, name, "update", id="cache", result={"type": "chart", "unit": "%", "mark": 6, "series": [{"label": "hits", "values": [92, 93, 91, 92, 92, 93, 31, 30, 32]}]})
 
     call(live, "old~fixture6", "show", title="Archived long ago", parts=PARTS)
     (live / ".archive").mkdir(exist_ok=True)
