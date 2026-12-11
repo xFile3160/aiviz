@@ -244,10 +244,27 @@ class ServerTest(Stage):
             told, refused = ask({**up, **change(wrong)}, {**even, **case("2")})
             self.assertTrue(refused and said in told, (wrong, told))
 
+    def test_options_that_show_the_same_are_sent_back(self):
+        self.call("show", title="t", parts=PARTS)
+        ask = lambda *options: self.call("ask", question="Slug how?", options=list(options), recommend=options[0]["label"], wait=False)
+        table = {"type": "table", "columns": ["", "slug"], "rows": [["Café menu", "cafe-menu"]]}
+        keep = {"label": "Transliterate", "why": "readable"}
+        drop = {"label": "Drop accents", "why": "shorter"}
+        # The same thing under two options tells the person nothing, whatever the captions say.
+        told, refused = ask({**keep, "shows": table}, {**drop, "shows": {**table, "caption": "drops them"}})
+        self.assertTrue(refused)
+        self.assertIn("Transliterate and Drop accents show the same", told)
+        self.assertEqual(list((self.stage / "asks").glob("*.json")), [])
+        # Shown on a case where they differ, it is asked.
+        self.assertFalse(ask({**keep, "shows": table}, {**drop, "shows": {**table, "rows": [["Café menu", "caf-menu"]]}})[1])
+
     def test_the_server_answers_the_protocol(self):
         first = aiviz_mcp.answer({"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}})
         self.assertEqual(first["protocolVersion"], "2025-06-18")
         self.assertIn("without being asked", first["instructions"])
+        # What one looks at is shown as it looks: a page or a game as a preview, before any words.
+        self.assertIn("as it looks", first["instructions"])
+        self.assertIn("preview", first["instructions"])
         self.assertEqual([t["name"] for t in aiviz_mcp.answer({"id": 2, "method": "tools/list"})["tools"]], ["show", "update", "ask"])
         self.assertIsNone(aiviz_mcp.answer({"id": 3, "method": "nothing/known"}))
 
@@ -275,6 +292,33 @@ class CanvasTest(Stage):
             ({"type": "chart", "series": [{"label": "x", "values": [1, "two"]}]}, "numbers"),
             ({"type": "chart", "series": [{"label": "x", "values": [1, 2]}] * 5}, "at most 4"),
             ({"type": "chart", "series": [{"label": "x" * 31, "values": [1, 2]}]}, "30 characters"),
+        ]:
+            text, refused = self.call("update", id="a", result=wrong)
+            self.assertTrue(refused, wrong)
+            self.assertIn(said, text)
+
+    def test_a_preview_is_a_result_drawn_as_it_looks(self):
+        self.call("show", title="t", parts=PARTS)
+        board = {"type": "preview", "html": "<div class=board>1 2 F</div>", "height": 180, "caption": "a 4x4 board"}
+        self.assertEqual(self.call("update", id="a", result=board)[0], "Drawn.")
+        self.assertEqual(self.journal("result")[-1]["result"], board)
+        # A page in a file is shown as it is when it is given: its HTML, and the file's name.
+        page = self.live / "index.html"
+        page.write_text("<!doctype html><title>Game</title><p>board</p>")
+        self.assertEqual(self.call("update", id="a", result={"type": "preview", "file": str(page)})[0], "Drawn.")
+        self.assertEqual(self.journal("result")[-1]["result"], {"type": "preview", "html": page.read_text(), "file": "index.html"})
+        # An option shows one as well.
+        options = [{"label": "Classic", "why": "w", "shows": board}, {"label": "Mono", "why": "w", "shows": {**board, "html": "<div>1 2</div>"}}]
+        self.assertFalse(self.call("ask", question="Colours?", options=options, recommend="Classic", wait=False)[1])
+        picture = self.live / "shot.png"
+        picture.write_bytes(b"\x89PNG\r\n\x1a\n" + b"0" * 16)
+        for wrong, said in [
+            ({"type": "preview"}, '"html"'),
+            ({"type": "preview", "html": "x" * (aiviz_mcp.PAGE + 1)}, f"at most {aiviz_mcp.PAGE}"),
+            ({"type": "preview", "html": "<p>", "height": 5000}, "height"),
+            ({"type": "preview", "html": "<p>", "height": "tall"}, "height"),
+            ({"type": "preview", "file": str(self.live / "none.html")}, "no file"),
+            ({"type": "preview", "file": str(picture)}, "is not an HTML file"),
         ]:
             text, refused = self.call("update", id="a", result=wrong)
             self.assertTrue(refused, wrong)

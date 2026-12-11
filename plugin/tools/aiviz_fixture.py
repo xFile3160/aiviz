@@ -13,7 +13,7 @@ Serve it with AIVIZ_LIVE=<folder> python3 aiviz_page.py. It holds:
   ended~fixture4     a session that ended
   wide~fixture5      fourteen parts in five columns
   same~fixturea/b    two sessions started in one folder
-  board~fixture7     independent pieces with no links, drawn as a board
+  board~fixture7     independent pieces with no links, drawn as a board, one shown as a live preview
   story~fixture8     an investigation (shape story): findings with charts, a lead ruled out
   and one stage in the archive.
 """
@@ -39,9 +39,9 @@ PARTS = [
     {"id": "tests", "label": "tests", "files": ["tests/"], "note": "invoice cases"},
 ]
 OPTIONS = [
-    {"label": "Half-up", "why": "matches the paper invoices", "shows": {"type": "table", "columns": ["", "this option"], "rows": [["2.675", "2.68"]]}, "parts": [{"id": "rounding", "plan": "change", "shows": {"type": "snippet", "before": "return round(t, 2)", "after": "return t.quantize(CENT, ROUND_HALF_UP)"}}]},
-    {"label": "Banker's", "why": "fewer drifts over many lines", "shows": {"type": "table", "columns": ["", "this option"], "rows": [["2.675", "2.68"]]}, "parts": [{"id": "rounding", "plan": "change"}, {"id": "total", "plan": "change"}]},
-    {"label": "Truncate", "why": "simplest", "shows": {"type": "table", "columns": ["", "this option"], "rows": [["2.675", "2.67"]]}, "parts": [{"id": "rounding", "plan": "remove"}]},
+    {"label": "Half-up", "why": "matches the paper invoices", "shows": {"type": "table", "columns": ["", "this option"], "rows": [["2.665", "2.67"], ["2.675", "2.68"]]}, "parts": [{"id": "rounding", "plan": "change", "shows": {"type": "snippet", "before": "return round(t, 2)", "after": "return t.quantize(CENT, ROUND_HALF_UP)"}}]},
+    {"label": "Banker's", "why": "fewer drifts over many lines", "shows": {"type": "table", "columns": ["", "this option"], "rows": [["2.665", "2.66"], ["2.675", "2.68"]]}, "parts": [{"id": "rounding", "plan": "change"}, {"id": "total", "plan": "change"}]},
+    {"label": "Truncate", "why": "simplest", "shows": {"type": "table", "columns": ["", "this option"], "rows": [["2.665", "2.66"], ["2.675", "2.67"]]}, "parts": [{"id": "rounding", "plan": "remove"}]},
 ]
 
 
@@ -125,6 +125,8 @@ def write(live: pathlib.Path) -> None:
         before.write_bytes(png())
         after.write_bytes(png())
         call(live, name, "update", id="hero", result={"type": "pictures", "before": str(before), "after": str(after)})
+    plans = "<style>body{margin:0;font:13px system-ui;display:flex;gap:8px;padding:10px}div{flex:1;border:1px solid #ccd;border-radius:8px;padding:8px}b{display:block;font-size:18px}</style><div>Free<b>$0</b></div><div>Team<b>$12</b></div><div>Org<b>$30</b></div>"
+    call(live, name, "update", id="plans", result={"type": "preview", "html": plans, "height": 90, "caption": "the plans row as it renders"})
 
     name = "story~fixture8"
     findings = [{"id": "spike", "label": "p95 jumped at 14:02"}, {"id": "db", "label": "Database is flat", "plan": "remove"}, {"id": "cache", "label": "Cache hits fell"}]

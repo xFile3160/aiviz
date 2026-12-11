@@ -80,6 +80,10 @@ h2{font-size:12px;font-weight:600;color:var(--soft);margin:18px 0 6px;text-trans
 .ask .say{display:flex;gap:8px;margin-top:10px}
 .ask .say input{flex:1;min-width:0;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:5px 10px}
 .ask .opts+.cap{margin-top:10px}
+body[data-view="choice"] .ask .opt:not(.peek) .pick{display:none}
+.preview{position:relative;margin:6px 0}
+.preview iframe{display:block;width:100%;height:240px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.preview::after{content:'live';position:absolute;top:6px;right:8px;font-size:11px;line-height:16px;padding:0 6px;border-radius:5px;background:rgba(20,21,27,.7);color:#e8eaee;pointer-events:none}
 .part.dim{opacity:.35}
 /* The canvas: a card is a part being made; its mark is its state; its body is its proof. */
 .part{border-radius:14px;padding:10px 12px;transition:left .6s cubic-bezier(.2,.8,.2,1),top .6s cubic-bezier(.2,.8,.2,1),width .4s,height .4s,opacity .5s,background .4s,border-color .4s}
@@ -104,6 +108,8 @@ h2{font-size:12px;font-weight:600;color:var(--soft);margin:18px 0 6px;text-trans
 .mcase s{grid-column:2;color:var(--soft);font-size:12px;font-weight:500}
 .mnum{display:flex!important;align-items:baseline;gap:6px}.mnum b{font-size:24px;font-weight:700;letter-spacing:-.02em}.mnum small{color:var(--soft)}.mnum .was{color:var(--soft);font-size:12px;margin-left:6px}
 .msame{color:var(--new);font-size:13px}
+.mprev{display:block!important;position:relative;width:100%;height:100%;min-height:64px;overflow:hidden;border-radius:6px;border:1px solid var(--line);background:#fff}
+.mprev iframe{position:absolute;left:0;top:0;width:250%;height:250%;transform:scale(.4);transform-origin:0 0;border:0;pointer-events:none}
 .mpics{display:flex!important;gap:6px;height:100%;width:100%}.mpics img{flex:1;min-width:0;height:100%;object-fit:cover;object-position:top;border-radius:6px;border:1px solid var(--line)}.mpics img.b{flex:.7;opacity:.6}
 pre.mini{margin:0;font:11.5px/1.5 var(--mono);white-space:pre;overflow:hidden;width:100%}pre.mini span{display:block!important}pre.mini .add{color:var(--new)}pre.mini .del{color:var(--remove);text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--remove) 50%,transparent)}
 .check{display:block!important;width:100%;font:12px var(--mono);color:var(--soft)}.check .bar{display:flex!important;gap:2px;height:10px;margin-bottom:6px}.check .bar i{flex:1;border-radius:2px;background:var(--new)}.check .bar i.no{background:var(--remove)}.check.no{color:var(--remove)}
@@ -412,6 +418,10 @@ function spark(r) {
     + series.map((s, i) => `<path class="${i === series.length - 1 ? 'last' : ''}" d="${path(s.values)}"/>`).join('')
     + (last ? `<text x="${X(last.values.length - 1) - 4}" y="${Math.max(12, Y(last.values.at(-1)) - 6)}" text-anchor="end">${esc(last.values.at(-1))}${esc(r.unit ? ' ' + r.unit : '')}</text>` : '') + '</svg>';
 }
+// A preview is the agent's own page, in a frame that runs its script and reaches nothing else:
+// no network, no file, not this page or its key. It starts in standards mode, its own doctype or not.
+const LOCK = `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:">`;
+const framed = (r, height, still) => `<iframe sandbox="allow-scripts" referrerpolicy="no-referrer"${still ? ' tabindex="-1" aria-hidden="true"' : ''} title="${esc(r.caption || r.file || 'preview')}"${height ? ` style="height:${height}px"` : ''} srcdoc="${esc(LOCK + String(r.html || '').replace(/^\s*<!doctype[^>]*>/i, ''))}"></iframe>`;
 const keptPath = file => `/kept/${where()}/${esc(String(file).split('/').pop())}`;
 function proofSmall(h) {
   const e = h.e;
@@ -432,6 +442,7 @@ function proofSmall(h) {
   if (r.type === 'number') { const bars = r.bars || [], a = bars[0], b = bars.at(-1); return `<span class="mnum"><b>${esc(b?.value)}</b><small>${esc(r.unit || '')}</small>${bars.length > 1 ? `<span class="was">was ${esc(a.value)}</span>` : ''}</span>`; }
   if (r.type === 'pictures') return `<span class="mpics">${r.before ? `<img class="b" alt="before" data-kept="${keptPath(r.before)}">` : ''}<img alt="after" data-kept="${keptPath(r.after)}"></span>`;
   if (r.type === 'chart') return spark(r);
+  if (r.type === 'preview') return `<span class="mprev">${framed(r, 0, true)}</span>`;
   if (r.type === 'snippet') {
     const rows = r.before ? diff(r.before, r.after || '').filter(([k]) => k).slice(0, 3) : (r.after || '').split('\n').slice(0, 3).map(t => ['', t]);
     return `<pre class="mini">${rows.map(([k, t]) => `<span class="${k}">${k === 'add' ? '+ ' : k === 'del' ? '− ' : ''}${esc(t.slice(0, 70))}</span>`).join('')}</pre>`;
@@ -603,6 +614,7 @@ function showResult(shown, label, differs = () => false) {
     return cap + `<table><tr>${shown.columns.map(c => `<th>${esc(c)}</th>`).join('')}</tr>${shown.rows.map((r, i) => `<tr>${r.map((c, j) => `<td${differs(i, j) ? ' class="differs"' : ''}>${cell(c)}</td>`).join('')}</tr>`).join('')}</table>`;
   }
   if (shown.type === 'chart') return cap + `<div style="height:180px;margin:8px 0">${spark(shown)}</div>` + (shown.series || []).map(s => `<span class="cap" style="margin-right:12px">${esc(s.label || '')}: ${esc(s.values.at(0))} → ${esc(s.values.at(-1))} ${esc(shown.unit || '')}</span>`).join('');
+  if (shown.type === 'preview') return cap + `<div class="preview">${framed(shown, Math.min(+shown.height || 240, mode() === 'choice' ? 200 : 720))}</div>`;
   if (shown.type === 'snippet') return cap + (shown.before ? `<pre>${diff(shown.before, shown.after || '').map(([c, t]) => `<span class="${c}">${esc(t)}</span>`).join('\n')}</pre>` : `<pre>${(shown.after || '').split('\n').map((line, i) => differs(i, line) ? `<span class="differs">${esc(line)}</span>` : esc(line)).join('\n')}</pre>`);
   return '';
 }
@@ -696,12 +708,11 @@ function drawAsks(view) {
     const odd = (i, line) => codes.length > 1 && line.trim() !== '' && !codes.every(code => code.has(line.trim()));
     const marks = o => o.shows.type === 'table' ? differs(o.shows.rows) : o.shows.type === 'snippet' ? odd : undefined;
     open.push(start + `<div class="opts${codes.length ? ' code' : ''}">` + a.options.map(o => {
-      const held = mode() === 'choice' ? S.pin : S.peek, peeked = held?.ask === a.id && held.choice === o.label;
-      return `<div class="opt${peeked ? ' peek' : ''}" data-peek="${esc(a.id)}" data-option="${esc(o.label)}">`
+      return `<div class="opt" data-peek="${esc(a.id)}" data-option="${esc(o.label)}">`
         + `<div><b>${esc(o.label)}</b>${o.label === a.recommend ? ' <small>recommended</small>' : ''}${o.sketch ? '<span class="sketch" title="The agent has not run or built this">sketch</span>' : ''}</div>`
         + `<small>${esc(o.why)}</small>`
         + (o.shows ? `<div class="shown">${showResult(o.shows, about || o.label, marks(o))}</div>` : '')
-        + (mode() !== 'choice' || peeked ? `<button class="pick" data-ask="${esc(a.id)}" data-choice="${esc(o.label)}"${draft.retry ? ' disabled' : ''}>Choose ${esc(o.label)}</button>` : '') + '</div>';
+        + `<button class="pick" data-ask="${esc(a.id)}" data-choice="${esc(o.label)}"${draft.retry ? ' disabled' : ''}>Choose ${esc(o.label)}</button></div>`;
     }).join('') + '</div>'
       + (codes.length > 1 ? '<div class="cap">Coloured lines are the ones not every option has.</div>' : '')
       + (here && a.options.some(o => o.parts?.length) ? '<div class="cap">Point at an option to see on the map what it changes.</div>' : '')
@@ -721,6 +732,8 @@ function drawAsks(view) {
     const field = at && $('asks').querySelector(`form.say[data-say="${CSS.escape(at.dataset.say)}"] input`);
     if (field) { field.focus({preventScroll: true}); field.setSelectionRange(active.selectionStart, active.selectionEnd); }
   }
+  const pointed = mode() === 'choice' ? S.pin : S.peek;
+  $('asks').querySelectorAll('.opt[data-peek]').forEach(o => o.classList.toggle('peek', pointed?.ask === o.dataset.peek && pointed.choice === o.dataset.option));
   if (S.jumpAsk && $(`ask-${S.jumpAsk}`)) {
     const ask = $(`ask-${S.jumpAsk}`);
     S.jumpAsk = null;

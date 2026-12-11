@@ -32,13 +32,15 @@ PLANS = ["new", "change", "remove"]
 MOST_PARTS = 14
 MOST_FILES = 8
 LONGEST = {"title": 80, "label": 30, "note": 70}
-DISPLAYS = ["case", "same", "number", "pictures", "table", "snippet", "chart"]
+DISPLAYS = ["case", "same", "number", "pictures", "table", "snippet", "chart", "preview"]
 SHAPES = ["map", "board", "story"]
 SERIES = (2, 200)  # values in a chart's series, fewest and most
 LINES = 4  # series in a chart, at most
 KEPT = 1200  # characters kept on each side of a snippet
 SHORT = 300  # characters of each side of a case
 LARGEST = 6000  # characters of a result
+PAGE = 60_000  # characters of a preview's HTML
+TALL = (60, 720)  # pixels of a preview's height, least and most
 HEAVIEST = 20_000_000  # bytes of a picture
 PICTURES = [(b"\x89PNG\r\n\x1a\n", ".png"), (b"\xff\xd8\xff", ".jpg"), (b"GIF87a", ".gif"), (b"GIF89a", ".gif")]
 
@@ -59,12 +61,16 @@ not your steps.
 One real case through it (what goes in, what comes out, and what came out before if that \
 changed), or a number before and after, or a picture before and after. When a part changed \
 shape but not behaviour, the result is `same`, once its tests have passed.
+- Show a thing as it looks when the person would look at it: a page, a screen or a game is a \
+`preview` (its HTML, drawn live; the person can click it) or a picture. What code does is one \
+real case; a measure is a number or a chart; a snippet or a table only when the thing is code \
+or data.
 - A file you change that is on no part means the map is short: add the part with `update`, or \
 give the file to the part it belongs to.
 - When the work needs the person's decision, call `ask` with the options; do not put the \
 question in your message. Show every option, the ones you would not take as much as the one you \
-recommend: `shows` with what it gives (one real case through it, a number, a snippet, a \
-picture), `parts` with what it changes on the map. Mark as `sketch` what you have not run or built. \
+recommend: `shows` with what it gives, on a case where the options differ (a preview of each, \
+one real case through it, a number, a picture), `parts` with what it changes on the map. Mark as `sketch` what you have not run or built. \
 Give no option for "something else" or "let me ask first": the page lets the person write back \
 on any choice, and you get their words at once. A plain go-ahead with nothing to compare \
 (commit, continue, yes or no) is not a choice for the page: end your message with it.
@@ -99,6 +105,8 @@ RESULT = {
         '{"type": "number", "unit": "ms", "bars": [{"label": "Before", "value": 48, "tone": "before"}, {"label": "After", "value": 24, "tone": "after"}]}; '
         '{"type": "pictures", "after": "<image file: PNG, JPEG, GIF or WebP>", "before": "<image file, optional>"}; '
         '{"type": "table", "columns": ["", "A", "B"], "rows": [["first", 11, {"before": 10, "after": 11}]]}; '
+        '{"type": "preview", "html": "<a small page: its HTML, CSS and script in one>", "height": <pixels, 60 to 720>} or {"type": "preview", "file": "<an HTML file>"} '
+        "for what is seen: a page, a screen, a game, drawn live in a frame the person can click, about 260 pixels wide in a choice; it reaches no network and no file, so keep it whole in itself; "
         '{"type": "snippet", "after": "<a few lines>", "before": "<optional>"}; '
         '{"type": "chart", "unit": "ms", "series": [{"label": "before", "values": [180, 905, 930]}, {"label": "after", "values": [930, 240, 181]}], "mark": <optional index of the moment that matters>} for a measure over time. '
         'Any of them may have a "caption", at most 80 characters. Not for files changed or test results: those are recorded by themselves.'
@@ -162,7 +170,7 @@ TOOLS = [
                             "why": {"type": "string", "description": "What it gives and costs, in a line."},
                             "shows": {
                                 "type": "object",
-                                "description": "What the person looks at for this option, as a result is given to update: a case, a number, a snippet, a table or pictures (not same). Give one to every option, in the same kind where you can, so they compare side by side.",
+                                "description": "What the person looks at for this option, as a result is given to update: a preview, a case, a number, a chart, a snippet, a table or pictures (not same). Give one to every option, in the same kind where you can and on a case where they differ, so they compare side by side.",
                             },
                             "parts": {
                                 "type": "array",
@@ -297,9 +305,31 @@ def result(stage: pathlib.Path, given: dict, inside: str = "", part: str = "") -
         raise ValueError('a table needs "columns" and "rows"')
     elif kind == "chart":
         charted(shown)
-    if len(json.dumps(shown)) > LARGEST:
+    elif kind == "preview":
+        previewed(shown)
+    if kind != "preview" and len(json.dumps(shown)) > LARGEST:
         raise ValueError(f"a result is at most {LARGEST} characters: show the part of it that matters")
     return shown
+
+
+def previewed(shown: dict) -> None:
+    """A preview's page, read from its file when it names one, and checked; ValueError says what is wrong."""
+    if shown.get("file"):
+        source = pathlib.Path(str(shown["file"])).expanduser().resolve()
+        if not source.is_file():
+            raise ValueError(f"no file {shown['file']}")
+        if source.suffix.lower() not in (".html", ".htm"):
+            raise ValueError(f"{shown['file']} is not an HTML file")
+        if source.stat().st_size > 4 * PAGE:
+            raise ValueError(f"a preview's HTML is at most {PAGE} characters")
+        shown["html"], shown["file"] = source.read_text(errors="replace"), source.name
+    if not isinstance(shown.get("html"), str) or not shown["html"].strip():
+        raise ValueError('a preview needs "html", the page to draw, or "file", an HTML file')
+    if len(shown["html"]) > PAGE:
+        raise ValueError(f"a preview's HTML is at most {PAGE} characters: draw the part that matters")
+    tall = shown.get("height", TALL[0])
+    if not isinstance(tall, int) or isinstance(tall, bool) or not TALL[0] <= tall <= TALL[1]:
+        raise ValueError(f"a preview's height is a number of pixels from {TALL[0]} to {TALL[1]}")
 
 
 def charted(shown: dict) -> None:
@@ -371,9 +401,21 @@ def ask(stage: pathlib.Path, given: dict, wait: float) -> tuple[str, bool]:
         only = "No option shows" if len(bare) == len(options) else f"{', '.join(bare)} shows nothing, while the other options show"
         again = " If this choice is between words and there is nothing to look at, send it again as it is." if len(bare) == len(options) else ""
         return (
-            f"Not asked: {only} something the person can look at. Give every option `shows` (one real case through it, a number, "
-            "a snippet, a table or pictures, the same kind for each where you can) or `parts` (what it changes on the map), "
+            f"Not asked: {only} something the person can look at. Give every option `shows` (a preview, one real case through it, "
+            "a number, a snippet, a table or pictures, the same kind for each where you can) or `parts` (what it changes on the map), "
             f"and mark with `sketch` what you have not run or built.{again}"
+        ), True
+    looks = {}
+    for option in options:
+        if isinstance(option.get("shows"), dict):
+            look = json.dumps({key: value for key, value in option["shows"].items() if key != "caption"}, sort_keys=True, default=str)
+            looks.setdefault(look, []).append(str(option.get("label")))
+    twins = next((same for same in looks.values() if len(same) > 1), None)
+    if twins:
+        return (
+            f"Not asked: {' and '.join(twins)} show the same thing, so the person cannot tell them apart. Show each on a case "
+            "where they differ (an input that comes out differently, a page that looks different); when nothing the person "
+            "can see differs, give those options `parts` only, or no `shows`."
         ), True
     view = aiviz_stage.read(aiviz_stage.picture(stage, given.get("inside") or ""))
     try:
