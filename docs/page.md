@@ -34,10 +34,15 @@ follows the light or dark setting of your system.
     *gone*.
   - While an agent works on it, it is outlined and pulses, its corner says
     what the agent does (`Edit tax.py`, `Bash tests`), and a
-    chip with the agent's name sits on it: dark for the session, light for
-    an agent it started. Calls an agent makes together light all their parts. The chip glides to the next part the agent works
-    on, fades while the agent works on nothing the map has, and goes when
-    the agent ends. A session's journal from before 0.8.6 has no focus: there
+    chip with the agent's name sits above its corner: dark for the session,
+    light for an agent it started. An agent is called by its kind, with a
+    number once the session has started a second of that kind
+    (`Explore 1`, `Explore 2`), in the order they first did something; a
+    file's row in the panel names it the same way. Chips on one part share
+    its width, their names cut in the middle with the number kept. Calls an
+    agent makes together light all their parts. The chip glides to the next
+    part the agent works on, fades while the agent works on nothing the map
+    has, and goes when the agent ends. A session's journal from before 0.8.6 has no focus: there
     a part pulses for a minute and a half after a change instead.
   - The line under a part's name is the latest thing shown for it: its
     result, else its last test result, else how many lines changed in how
@@ -117,7 +122,8 @@ list of sessions and the choices are asked for every second.
 - **It opens again when your open page loses its key.** When every session
   that serves ends at once and others start, as after an update of the
   plugin, the port was let go for a moment and the key is new: the page you
-  had open shuts and says so. The server that starts then opens the page
+  had open says so and lists no session, since the server would refuse
+  whatever is asked from it. The server that starts then opens the page
   with the new key, two seconds later, once however many sessions start
   together, and only if a page was open. The same settings keep it from
   opening.

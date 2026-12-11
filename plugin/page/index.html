@@ -130,7 +130,8 @@ const esc = text => String(text ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '
 // WARM: how long after a write a part shows an agent at it, in a journal from before focus was recorded.
 // STALE: how long a focus counts with nothing after it, for a session cut off without ending.
 // BURST: calls an agent makes together (their focus within this of each other) are all lit, not the last alone.
-const W = 240, H = 92, GX = 70, GY = 20, WARM = 90000, STALE = 600000, BURST = 500;
+// ABOVE: the room over the top row of parts, for the chips of the agents at work on them.
+const W = 240, H = 92, GX = 70, GY = 20, ABOVE = 16, WARM = 90000, STALE = 600000, BURST = 500;
 // locked: the server does not prove itself with this tab's key; opened: it did before, so the key was good and has ended.
 // drafts: what is being written on each choice, by its id.
 // hover, pin: the option of a choice pointed at, or held by a click; peek: the one of them drawn on the map.
@@ -141,11 +142,13 @@ const key = (inside, part) => (inside || '') + '\u0000' + part;
 // The journal up to a moment, as the page shows it.
 function fold(events, n) {
   // focus: what each agent works on now, by who: its calls made together; focused: the journal records focus at all.
-  const F = {maps: {}, on: {}, off: [], loose: [], now: 0, focus: {}, focused: false};
+  // kinds: the agents the session started, by their kind, in the order they first did something.
+  const F = {maps: {}, on: {}, off: [], loose: [], now: 0, focus: {}, focused: false, kinds: {}};
   const slot = where => F.on[where] ??= {result: [], write: [], proof: []};
   for (let i = 0; i < n; i++) {
     const e = events[i];
     F.now = Date.parse(e.t) || F.now;
+    if (e.who && e.who !== 'main') { const kind = F.kinds[e.as || 'agent'] ??= []; kind.includes(e.who) || kind.push(e.who); }
     if (e.kind === 'focus') {
       const was = F.focus[e.who];
       F.focus[e.who] = was && Date.parse(e.t) - Date.parse(was.at(-1).t) <= BURST ? [...was, e] : [e];
@@ -180,12 +183,23 @@ function layout(parts) {
   const tall = Math.max(...columns.map(c => c ? c.length : 0));
   const at = {};
   columns.forEach((column, x) => (column || []).forEach((id, y) => {
-    at[id] = {x: x * (W + GX), y: (tall - column.length) * (H + GY) / 2 + y * (H + GY)};
+    at[id] = {x: x * (W + GX), y: ABOVE + (tall - column.length) * (H + GY) / 2 + y * (H + GY)};
   }));
-  return {at, width: columns.length * (W + GX) - GX, height: tall * (H + GY) - GY};
+  return {at, width: columns.length * (W + GX) - GX, height: ABOVE + tall * (H + GY) - GY};
 }
 
 const short = path => String(path || '').split('/').slice(-2).join('/');
+// What an agent is called: the session, or its kind, with its number once the session started a second of that kind.
+const called = (F, e) => {
+  if (e.who === 'main') return 'session';
+  const kind = e.as || 'agent', all = F.kinds[kind] || [];
+  return all.length > 1 ? `${kind} ${all.indexOf(e.who) + 1}` : kind;
+};
+// A name cut in its middle to a length, its number kept.
+const cut = (name, most) => {
+  const number = name.match(/ \d+$/)?.[0] || '';
+  return name.length <= most ? name : name.slice(0, Math.max(3, most - number.length - 1)) + '…' + number;
+};
 // The lines some writes put in and took out; nothing when none of them could be counted (a picture, a long file).
 const lines = writes => writes.some(w => w.added != null) ? `+${writes.reduce((n, w) => n + w.added, 0)} −${writes.reduce((n, w) => n + w.removed, 0)}` : '';
 function headline(slot, id) {
@@ -235,7 +249,7 @@ function drawMap(view, F, now) {
     box.className = 'part' + (p.plan ? ` p-${p.plan}` : '') + (!before && touched && !p.peek ? ' touched' : '') + (p.plan && (before || !touched || p.peek) ? ' planned' : '') + (view.peeking && !p.peek ? ' dim' : '')
       + (!before && p.plan === 'remove' && touched ? ' gone' : '') + (before && p.plan === 'new' ? ' hide' : '') + (S.sel === p.id ? ' sel' : '') + (active ? ' active' : '');
     // Its chip says who is at work on it; the tag says what, when the journal says.
-    const who = !active ? '' : last.kind === 'focus' && last.what ? (last.what.length > 24 ? last.what.slice(0, 23) + '…' : last.what) : (last.as || (last.who === 'main' ? 'session' : 'agent')) + ' on it';
+    const who = !active ? '' : last.kind === 'focus' && last.what ? (last.what.length > 24 ? last.what.slice(0, 23) + '…' : last.what) : called(F, last) + ' on it';
     box.querySelector('.tag').textContent = before ? '' : p.peek ? TAGS[p.plan][0] : asked.has(p.id) ? 'your choice' : who || (p.plan ? TAGS[p.plan][+touched] : touched ? 'changed' : '');
     box.querySelector('.label').textContent = p.label;
     box.querySelector('.label').style.paddingRight = box.querySelector('.tag').textContent.length * 6 + 10 + 'px';
@@ -243,7 +257,7 @@ function drawMap(view, F, now) {
     box.querySelector('.head').textContent = before ? '' : headline(slot, p.id);
     box.title = (p.files || []).join('\n');
   });
-  drawAgents(agents, L);
+  drawAgents(agents, L, F);
   fit.querySelectorAll('path[data-from]').forEach(path => {
     const from = by[path.dataset.from], to = path.dataset.to;
     const was = (from.to_before || from.to || []).includes(to) && from.plan !== 'new' && by[to]?.plan !== 'new';
@@ -254,7 +268,7 @@ function drawMap(view, F, now) {
 
 // A chip for each agent at work, on the part it works on; it glides when the agent moves on,
 // and fades while the agent works on nothing this map has.
-function drawAgents(agents, L) {
+function drawAgents(agents, L, F) {
   const fit = $('fit'), here = {}, kept = new Set();
   agents.forEach(e => { if ((e.inside || '') === S.inside && L.at[e.part]) (here[e.part] ??= []).push(e); });
   agents.forEach(e => {
@@ -262,13 +276,15 @@ function drawAgents(agents, L) {
     const fresh = !chip, spot = (e.inside || '') === S.inside && L.at[e.part];
     if (fresh) { chip = document.createElement('span'); chip.dataset.who = e.who; chip.style.transition = 'none'; fit.appendChild(chip); }
     kept.add(e.who);
-    const name = e.as || (e.who === 'main' ? 'session' : 'agent');
+    // Chips on one part share its width, and a little of the gap beside it.
+    const name = cut(called(F, e), spot ? Math.floor(((W + GX / 2) / here[e.part].length - 18) / 6.4) : 99);
     chip.className = 'who' + (e.who === 'main' ? ' main' : '') + (spot ? '' : ' away');
     if (chip.textContent !== name) chip.textContent = name;
-    chip.title = e.what || '';
+    chip.title = [called(F, e), e.what].filter(Boolean).join(': ');
     if (spot) {
-      const before = here[e.part].slice(0, here[e.part].indexOf(e)).reduce((x, o) => x + (o.as || 'session').length * 7 + 24, 0);
-      chip.style.transform = `translate(${spot.x + 10 + before}px,${spot.y - 10}px)`;
+      // Above the part's corner, clear of what the corner says; beside the chips already on the part.
+      const before = here[e.part].slice(0, here[e.part].indexOf(e)).reduce((x, o) => x + fit.querySelector(`.who[data-who="${CSS.escape(o.who)}"]`).offsetWidth + 6, 0);
+      chip.style.transform = `translate(${spot.x + 8 + before}px,${spot.y - 14}px)`;
     }
     if (fresh) requestAnimationFrame(() => { chip.style.transition = ''; });
   });
@@ -307,11 +323,11 @@ function showResult(shown, label, differs = () => false) {
   return '';
 }
 
-function showFiles(writes) {
+function showFiles(writes, F) {
   const files = {};
   writes.forEach(w => (files[w.path] ??= []).push(w));
   return Object.entries(files).map(([path, list]) => {
-    const who = [...new Set(list.map(w => w.as || (w.who === 'main' ? 'session' : 'agent')))].join(', ');
+    const who = [...new Set(list.map(w => called(F, w)))].join(', ');
     // A command's write keeps the lines it put in, and nothing of a file that is not text.
     const code = S.open.has(path) ? list.filter(w => w.before || w.after).map(w => `<pre>${diff(w.before || '', w.after || '').map(([c, t]) => `<span class="${c}">${esc(t)}</span>`).join('\n')}</pre>`).join('') : '';
     return `<div class="row file" data-file="${esc(path)}" title="${esc(path)}"><span class="path">${esc(short(path))}</span><span class="n">${[lines(list), list.at(-1).gone ? 'gone' : list[0].new ? 'new' : ''].filter(Boolean).join(' ')}</span><span class="n">${esc(who)}</span></div>${code}`;
@@ -335,13 +351,13 @@ function drawPanel(view, F) {
     html += latest ? showResult(latest.result, p.label) : '';
     if (earlier.length) html += `<button class="earlier" data-earlier="${esc(past)}" aria-expanded="${S.open.has(past)}">${S.open.has(past) ? '▾' : '▸'} Earlier results (${earlier.length})</button>`
       + (S.open.has(past) ? '<div class="past">' + earlier.map(r => `<div class="cap">${new Date(Date.parse(r.t)).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}</div>${showResult(r.result, p.label)}`).join('') + '</div>' : '');
-    html += showProofs(slot.proof) + showFiles(slot.write);
+    html += showProofs(slot.proof) + showFiles(slot.write, F);
     if (!slot.result.length && !slot.write.length && !slot.proof.length) html += '<div class="cap">Nothing has happened on it yet.</div>';
   }
   // Opening a file or the earlier results draws the panel again: what it already showed does not play again.
   if (S.drawn.panel !== html) { $('panel').className = S.still ? 'still' : ''; $('panel').innerHTML = S.drawn.panel = html; }
   S.still = false;
-  const off = S.inside || S.mode === 'before' ? '' : (F.off.length ? '<h2>Changed, on no part of the map</h2>' + showFiles(F.off) : '') + (F.loose.length ? '<h2>Test results, on no part of the map</h2>' + showProofs(F.loose) : '');
+  const off = S.inside || S.mode === 'before' ? '' : (F.off.length ? '<h2>Changed, on no part of the map</h2>' + showFiles(F.off, F) : '') + (F.loose.length ? '<h2>Test results, on no part of the map</h2>' + showProofs(F.loose) : '');
   if (S.drawn.off !== off) $('off').innerHTML = S.drawn.off = off;
 }
 
@@ -422,7 +438,8 @@ function sure(what, text, yes) {
 async function act(kind, stage, name) {
   const away = S.shelf;
   if (kind === 'delete' && !(await sure(`Delete ${name}?`, 'Its map, its history and its pictures are removed from this machine. This cannot be undone.', 'Delete'))) return;
-  if (!(await proven())) return;
+  const known = await proven();
+  if (!known) { if (known === false) { S.locked = true; render(); } return; }
   const done = await fetch(`/api/${away ? 'archive/' : ''}${encodeURIComponent(stage)}/${kind}`, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Aiviz-Key': named('key')}, body: '{}'});
   if (!done.ok) return sure(kind === 'restore' ? `${name} is on the list` : 'Not done', kind === 'restore' ? 'A newer drawing has that name. Archive or delete it first, then restore this one.' : 'The drawing could not be moved or removed.');
   if (kind === 'restore') { S.shelf = false; choose(name); }
@@ -432,7 +449,8 @@ async function act(kind, stage, name) {
 
 function render() {
   const n = S.cursor ?? S.events.length, F = fold(S.events, n), main = F.maps[''];
-  const rail = list();
+  // A tab whose key ended lists nothing: the server would refuse whatever is asked from it.
+  const rail = S.locked ? '' : list();
   if (S.rail !== rail) $('rail').innerHTML = S.rail = rail;
   if (S.inside && !F.maps[S.inside]) S.inside = '';
   const view = F.maps[S.inside];
