@@ -3,8 +3,8 @@
 Watch what a coding agent is doing as a picture, instead of reading what it
 says it did.
 
-aiviz is a plugin for [Claude Code](https://claude.com/claude-code) (and, by
-hand, for Codex). While a session works, a page in your browser shows a map
+aiviz is a plugin for [Claude Code](https://claude.com/claude-code) and Codex.
+While a session works, a page in your browser shows a map
 of the thing being worked on, where it is changing, each changed part shown
 working with a real case, and the choices the agent leaves to you.
 
@@ -83,7 +83,7 @@ git clone https://github.com/xFile3160/aiviz
 claude --plugin-dir aiviz/plugin
 ```
 
-Codex needs two steps by hand; see [docs/codex.md](docs/codex.md).
+To install in Codex, see [docs/codex.md](docs/codex.md).
 
 ## Use
 

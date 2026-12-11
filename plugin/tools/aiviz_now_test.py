@@ -12,6 +12,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
+import aiviz_choices
 import aiviz_mcp
 import aiviz_now
 import aiviz_stage
@@ -42,7 +43,7 @@ class SummaryTest(unittest.TestCase):
     def ask(self, name, waited=False, leaning=True):
         aiviz_mcp.call("ask", {"question": "Split it?", "options": OPTIONS, "recommend": "Keep", "wait": False}, live=self.live, name=name, wait=0)
         (file,) = (self.live / name / "asks").glob("*.json")
-        aiviz_stage.write(file, {**aiviz_stage.read(file), "waited": waited, "leaning": leaning})
+        aiviz_stage.write(file, {**aiviz_stage.read(file), "waited": waited, "leaning": leaning, "wait_until": time.time() + 600})
         return file.stem
 
     def age(self, path, seconds):
@@ -76,7 +77,7 @@ class SummaryTest(unittest.TestCase):
         self.stage("s")
         asked = self.ask("s")
         before = self.summary()
-        aiviz_stage.write(self.live / "s" / "answers" / f"{asked}.json", {"id": asked, "choice": "Split"})
+        aiviz_choices.submit(self.live / "s", {"id": asked, "choice": "Split"})
         after = self.summary()
         self.assertNotEqual(after["token"], before["token"])
         self.assertEqual(self.only(after)["choices"][0]["answered"], "Split")
@@ -97,7 +98,7 @@ class SummaryTest(unittest.TestCase):
     def test_a_choice_the_agent_waits_on_keeps_a_stage_working_once_answered(self):
         stage = self.stage("s")
         asked = self.ask("s", waited=True, leaning=False)
-        aiviz_stage.write(stage / "answers" / f"{asked}.json", {"id": asked, "choice": "Keep"})
+        aiviz_choices.submit(stage, {"id": asked, "choice": "Keep"})
         self.quiet(stage, 300)
         self.assertEqual(self.only(self.summary())["state"], "working")
 
@@ -121,6 +122,8 @@ class SummaryTest(unittest.TestCase):
         self.age(stage / "alive", 200)
         self.assertTrue(self.only(self.summary())["ended"])
         (stage / "alive").unlink()
+        self.assertFalse(self.only(self.summary())["ended"])
+        self.quiet(stage, 200)
         self.assertTrue(self.only(self.summary())["ended"])
 
     def test_look_prefers_a_stage_that_needs_the_person_then_the_latest(self):
@@ -206,6 +209,30 @@ class SummaryTest(unittest.TestCase):
             first, second = self.summary(), self.summary()
         self.assertEqual(len(journals), 1)
         self.assertEqual(first["token"], second["token"])
+
+    def test_review_marks_material_changes_and_folds_only_new_complete_lines(self):
+        stage = self.stage("s")
+        initial = self.only(aiviz_now.summary(self.live, self.now, self.cache, updates=True))["review"]
+        self.line("s", kind="write", part="a", also=["b"], path="a.py")
+        self.line("s", kind="proof", part="a", what="tests", ok=False, line="failed")
+        real = aiviz_now.tell
+        with mock.patch.object(aiviz_now, "tell", wraps=real) as watched:
+            changed = self.only(aiviz_now.summary(self.live, self.now, self.cache, updates=True))["review"]
+        self.assertEqual(watched.call_count, 2)
+        self.assertEqual(changed["generation"], initial["generation"])
+        parts = {part["part"]: part for part in changed["parts"]}
+        self.assertGreater(parts["b"]["write"], initial["offset"])
+        self.assertEqual(parts["a"]["label"], "Parser")
+        failed = parts["a"]["checks"]["tests"]["at"]
+        self.line("s", kind="proof", part="a", what="tests", ok=False, line="failed again")
+        same = self.only(aiviz_now.summary(self.live, self.now, self.cache, updates=True))["review"]
+        self.assertEqual(same["parts"][0]["checks"]["tests"]["at"], failed)
+        self.line("s", kind="proof", part="a", what="tests", ok=True, line="passed")
+        with (stage / "journal.jsonl").open("ab") as journal:
+            journal.write(b'{"kind":"write", "part":"a"}')
+        final = self.only(aiviz_now.summary(self.live, self.now, self.cache, updates=True))["review"]
+        self.assertEqual(final["parts"][0]["checks"]["tests"], {"at": final["offset"], "ok": True})
+        self.assertEqual(final["parts"][0]["write"], parts["a"]["write"])
 
     def test_crossing_ninety_seconds_changes_the_token(self):
         self.stage("s")

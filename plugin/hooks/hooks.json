@@ -32,7 +32,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "Edit|Write|apply_patch|Bash",
+        "matcher": "Edit|Write|apply_patch|Bash|exec_command|shell_command",
         "hooks": [
           {
             "type": "command",

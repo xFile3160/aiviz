@@ -55,6 +55,7 @@ import urllib.parse
 import urllib.request
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
+import aiviz_choices
 import aiviz_now
 import aiviz_stage
 
@@ -71,7 +72,6 @@ SETTLE = 2.0  # seconds after which sessions that start together have one key be
 AGAIN = 30.0  # seconds within which the page is opened again once, however many sessions start
 WATCHED = 90.0  # seconds since a page last asked for news within which one counts as open: a tab out of sight asks once a minute
 OPEN = os.environ.get("AIVIZ_OPEN", "1") != "0"  # whether a session's first map opens the page for the person
-SAID = 2000  # characters of what a person writes on a choice
 PATIENCE = 3.0  # seconds a starting session's server is given to take the port
 HOLD = 25.0  # seconds at most a page's request for news is held until there is some
 LOOK = 0.02  # seconds between two looks at a held journal
@@ -207,7 +207,10 @@ def stages(root: pathlib.Path) -> list[dict]:
         view = aiviz_stage.read(journal.parent / "view.json")
         if view is None:
             continue  # a session that drew nothing has no picture
-        found.append({"name": journal.parent.name, "title": view.get("title", ""), "changed": journal.stat().st_mtime})
+        try:
+            found.append({"name": journal.parent.name, "title": view.get("title", ""), "changed": journal.stat().st_mtime})
+        except FileNotFoundError:
+            continue  # archived during the list read
     return sorted(found, key=lambda stage: -stage["changed"])
 
 
@@ -242,7 +245,7 @@ def delete(stage: pathlib.Path) -> bool:
     return True
 
 
-def since(stage: pathlib.Path, start: int, wait: float = 0.0, stop: threading.Event | None = None) -> dict:
+def since(stage: pathlib.Path, start: int, wait: float = 0.0, stop: threading.Event | None = None, prior: str = "") -> dict:
     """The journal's whole lines from a byte on, the byte to ask from next, and
     which journal it is: a stage drawn again after an archive starts a new one,
     with a new id, which tells it apart even when the new one is already longer.
@@ -251,26 +254,22 @@ def since(stage: pathlib.Path, start: int, wait: float = 0.0, stop: threading.Ev
     hears of a line as it is written."""
     until = time.monotonic() + min(max(wait, 0.0), HOLD)
     pause = stop.wait if stop else time.sleep
-    while time.monotonic() < until and news(stage, start) is False:
+    while time.monotonic() < until and news(stage, start, prior) is False:
         if pause(LOOK):
             break  # the server stops: it answers at once
     try:
         with open(stage / "journal.jsonl", "rb") as file:
             held = os.fstat(file.fileno())
-            if start > held.st_size:
-                return {"next": 0, "events": [], "id": held.st_ino}  # it began again: the page reads it from its start
+            identity = {"id": held.st_ino, "generation": aiviz_stage.generation(file, held)}
+            if start > held.st_size or (prior and identity["generation"] != prior):
+                return {"next": 0, "events": [], **identity}
             file.seek(start)
             data = file.read()
     except OSError:
-        return {"next": 0, "events": [], "id": 0}
+        return {"next": 0, "events": [], "id": 0, "generation": ""}
     whole = data[: data.rfind(b"\n") + 1]
-    events = []
-    for line in whole.splitlines():
-        try:
-            events.append(json.loads(line))
-        except json.JSONDecodeError:
-            pass
-    return {"next": start + len(whole), "events": events, "id": held.st_ino}
+    events = [event for line in whole.split(b"\n") if (event := aiviz_stage.event(line))]
+    return {"next": start + len(whole), "events": events, **identity}
 
 
 def waiting(given: str) -> float:
@@ -283,51 +282,27 @@ def now() -> int:
     return int(time.time() * 1000)
 
 
-def news(stage: pathlib.Path, start: int):
+def news(stage: pathlib.Path, start: int, prior: str = ""):
     """Whether the journal has a whole line from a byte on: None when it is
     shorter than that, which the page is told at once. A journal not yet
     written has nothing yet."""
     try:
-        size = (stage / "journal.jsonl").stat().st_size
+        stat = (stage / "journal.jsonl").stat()
     except OSError:
-        return False
+        return None if prior else False
+    if prior and not prior.startswith(f"{stat.st_dev}:{stat.st_ino}:"):
+        return None
+    size = stat.st_size
     if size < start:
         return None
     if size == start:
         return False
-    with open(stage / "journal.jsonl", "rb") as file:
-        file.seek(start)
-        return b"\n" in file.read()
-
-
-def asks(stage: pathlib.Path) -> list[dict]:
-    found = []
-    for file in sorted((stage / "asks").glob("*.json")):
-        asked = aiviz_stage.read(file)
-        if asked:
-            answered = aiviz_stage.read(stage / "answers" / file.name) or {}
-            # What the person wrote and the agent has not been handed yet is shown with what it was handed.
-            said = (asked.get("said") or []) + ([answered["says"]] if answered.get("says") else [])
-            found.append({**asked, "said": said, "answered": answered.get("choice")})
-    return found
-
-
-def answer(stage: pathlib.Path, given: dict) -> bool:
-    """Keeps the person's answer to a choice that is waiting: one of its options, or their own
-    words when they ask or say something else first, which leaves the choice open."""
-    name = str(given.get("id", ""))
-    asked = aiviz_stage.read(stage / "asks" / f"{name}.json") if name.isdigit() else None
-    says = given.get("says")
-    if not asked:
-        return False
-    if isinstance(says, str) and says.strip():
-        kept = {"says": says.strip()[:SAID]}
-    elif given.get("choice") in [option.get("label") for option in asked["options"]]:
-        kept = {"choice": given["choice"]}
-    else:
-        return False
-    aiviz_stage.write(stage / "answers" / f"{name}.json", {"id": name, **kept})
-    return True
+    try:
+        with open(stage / "journal.jsonl", "rb") as file:
+            file.seek(start)
+            return file.readline().endswith(b"\n")
+    except OSError:
+        return None
 
 
 def handler(live: pathlib.Path, hosts: set):
@@ -388,18 +363,20 @@ def handler(live: pathlib.Path, hosts: set):
                 return self.send(200, json.dumps(stages(live / ARCHIVE)).encode())
             if parts == ["api", "now"]:
                 behind = query.get("since", [""])[0]
-                found, until = aiviz_now.summary(live, now(), self.server.summaries), time.monotonic() + waiting(query.get("wait", [""])[0])
+                found, until = self.server.summary("updates" in query), time.monotonic() + waiting(query.get("wait", [""])[0])
                 while found["token"] == behind and time.monotonic() < until and not self.server.stopping.wait(GLANCE):
-                    found = aiviz_now.summary(live, now(), self.server.summaries)
+                    found = self.server.summary("updates" in query)
                 return self.send(200, json.dumps(found).encode())
             root, parts = self.placed(parts)
             stage = self.stage(root, parts[1]) if len(parts) == 3 else None
             if stage and parts[0] == "api" and parts[2] == "journal":
                 start = query.get("from", ["0"])[0]
-                read = since(stage, int(start) if start.isdigit() else 0, waiting(query.get("wait", ["0"])[0]), self.server.stopping)
+                prior = query.get("generation", [""])[0]
+                read = since(stage, int(start) if re.fullmatch(r"[0-9]{1,18}", start) else 0,
+                             waiting(query.get("wait", ["0"])[0]), self.server.stopping, prior)
                 return self.send(200, json.dumps({**read, "now": now()}).encode())
             if stage and parts[0] == "api" and parts[2] == "asks":
-                return self.send(200, json.dumps(asks(stage)).encode())
+                return self.send(200, json.dumps(aiviz_choices.listed(stage, receipts="receipts" in query)).encode())
             if stage and parts[0] == "kept" and NAMED.fullmatch(parts[2]) and (stage / "kept" / parts[2]).is_file():
                 kind = mimetypes.guess_type(parts[2])[0] or "application/octet-stream"
                 return self.send(200, (stage / "kept" / parts[2]).read_bytes(), kind)
@@ -413,12 +390,19 @@ def handler(live: pathlib.Path, hosts: set):
             if not self.ours() or not self.keyed() or not stage or self.headers.get("Content-Type") != "application/json":
                 return self.send(403)
             try:
-                given = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 8 * SAID)))
-            except (ValueError, json.JSONDecodeError):
+                length = int(self.headers.get("Content-Length", 0))
+                if not 0 < length <= 8 * aiviz_choices.MAX_TEXT:
+                    return self.send(400)
+                given = json.loads(self.rfile.read(length))
+            except ValueError:
                 return self.send(400)
             if act == "answer":
-                return self.send(200 if isinstance(given, dict) and answer(stage, given) else 400)
-            done = {"archive": lambda: archive(live, stage), "restore": lambda: restore(live, stage), "delete": lambda: delete(stage)}[act]()
+                return self.send(200 if isinstance(given, dict) and aiviz_choices.submit(stage, given) else 400)
+            try:
+                with aiviz_choices.locked(stage):
+                    done = {"archive": lambda: archive(live, stage), "restore": lambda: restore(live, stage), "delete": lambda: delete(stage)}[act]()
+            except FileNotFoundError:
+                done = False
             return self.send(200 if done else 409)
 
     return Handler
@@ -432,9 +416,14 @@ class Server(http.server.ThreadingHTTPServer):
     told = 0.0  # when it last noted that a page is open
     back = None  # the timer that opens the page again, when a page lost its key to this start
 
+    def summary(self, updates):
+        with self.summary_lock:
+            return aiviz_now.summary(self.live, now(), self.summaries, updates=updates)
+
     def __init__(self, *given, **named):
         self.stopping = threading.Event()  # held reads answer at once when it is set
         self.summaries = {}  # what each stage's journal told, until it changes
+        self.summary_lock = threading.Lock()
         super().__init__(*given, **named)
 
     def shutdown(self):

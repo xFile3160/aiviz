@@ -19,5 +19,14 @@
     ]
   },
   "repository": "https://github.com/xFile3160/aiviz",
-  "license": "MIT"
+  "license": "MIT",
+  "mcpServers": {
+    "aiviz": {
+      "command": "python3",
+      "args": ["tools/aiviz_mcp.py"],
+      "cwd": ".",
+      "env_vars": ["AIVIZ_LIVE", "AIVIZ_NAME", "AIVIZ_OPEN", "AIVIZ_PORT"],
+      "tool_timeout_sec": 660
+    }
+  }
 }

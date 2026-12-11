@@ -101,28 +101,37 @@ def change(path: str, before: str, after: str, new: bool) -> dict:
     }
 
 
-PATCHED = re.compile(r"^\*\*\* (Add|Update) File: (.+)$")
+PATCHED = re.compile(r"^\*\*\* (Add|Update|Delete) File: (.+)$")
 
 
 def patched(patch: str, root: str = "") -> list[dict]:
-    """The writes of a patch in Codex's apply_patch form, a file each. A file
-    the patch deletes is not among them."""
-    files = []  # (path, new, before lines, after lines)
+    """The files a Codex patch adds, changes, moves or removes."""
+    files = []
+    current = None
     for line in patch.splitlines():
         found = PATCHED.match(line)
         if found:
             path = found.group(2).strip()
-            files.append((path if os.path.isabs(path) else os.path.join(root, path), found.group(1) == "Add", [], []))
+            current = {"path": os.path.join(root, path), "operation": found.group(1), "before": [], "after": []}
+            files.append(current)
+        elif current and line.startswith("*** Move to: "):
+            current["move"] = os.path.join(root, line.removeprefix("*** Move to: ").strip())
         elif line.startswith("***"):
-            if not line.startswith("*** Move to:") and not line.startswith("*** End of File"):
-                files.append(None)  # a file deleted, or the patch's own first and last lines
-        elif files and files[-1] and not line.startswith("@@"):
-            _, _, before, after = files[-1]
+            if line != "*** End of File":
+                current = None
+        elif current and line.startswith(("+", "-", " ")):
             if not line.startswith("+"):
-                before.append(line[1:])
+                current["before"].append(line[1:])
             if not line.startswith("-"):
-                after.append(line[1:])
-    return [change(path, "\n".join(before), "\n".join(after), new) for path, new, before, after in filter(None, files)]
+                current["after"].append(line[1:])
+    changes = []
+    for file in files:
+        path, operation, target = file["path"], file["operation"], file.get("move")
+        if operation == "Delete" or target:
+            changes.append({**change(path, "", "", False), "gone": True, "removed": None})
+        if operation != "Delete":
+            changes.append(change(target or path, "\n".join(file["before"]), "\n".join(file["after"]), bool(target) or operation == "Add"))
+    return changes
 
 
 def proofs(output: str) -> list[dict]:

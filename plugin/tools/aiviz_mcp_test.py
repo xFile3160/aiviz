@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """python3 tools/aiviz_mcp_test.py"""
 
+import concurrent.futures
 import hashlib
 import hmac
 import io
@@ -19,6 +20,7 @@ import urllib.request
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
+import aiviz_choices
 import aiviz_hook
 import aiviz_mcp
 import aiviz_now
@@ -169,7 +171,7 @@ class ServerTest(Stage):
         self.assertIn("by its label", self.call("ask", question="Split it?", options=options, recommend="Maybe")[0])
         self.assertIn("No part zz", self.call("ask", question="Split it?", options=options, recommend="Keep", part="zz")[0])
 
-        # The person answers while the agent waits: it gets the answer, and nothing is left.
+        # The person answers while the agent waits: it gets the answer and the choice closes.
         def person():
             while not list((self.stage / "asks").glob("*.json")):
                 time.sleep(0.01)
@@ -177,7 +179,7 @@ class ServerTest(Stage):
             self.assertEqual((asked["part"], asked["leaning"]), ("a", False))
             self.assertEqual((self.stage / asked["options"][1]["shows"]["after"]).read_bytes(), PNG)
             self.assertEqual([option.get("sketch", False) for option in asked["options"]], [False, True])
-            aiviz_stage.write(self.stage / "answers" / f"{asked['id']}.json", {"id": asked["id"], "choice": "Split"})
+            aiviz_choices.submit(self.stage, {"id": asked["id"], "choice": "Split"})
 
         threading.Thread(target=person).start()
         self.assertEqual(self.call("ask", patience=5, question="Split it?", options=options, recommend="Keep", part="a"), ("The person chose: Split.", False))
@@ -189,7 +191,7 @@ class ServerTest(Stage):
         self.assertEqual(self.said("changed", tool_name="Bash", tool_input={}, tool_response={}), "")
         for asked in (self.stage / "asks").glob("*.json"):
             choice = "Split" if "Split it" in asked.read_text() else "Keep"
-            aiviz_stage.write(self.stage / "answers" / asked.name, {"id": asked.stem, "choice": choice})
+            aiviz_choices.submit(self.stage, {"id": asked.stem, "choice": choice})
         # Another agent is not told; the one that asked is, once.
         self.assertEqual(self.said("stop", agent_id="x1"), "")
         self.assertEqual(self.said("changed", agent_id="x1", tool_name="Bash", tool_input={}, tool_response={}), "")
@@ -383,7 +385,7 @@ class HookTest(Stage):
         with mock.patch.object(aiviz_page, "settled", return_value="free"):
             self.hook("started", session_id="dddddddd-0000-4000-8000-000000000000")
         # Gone: the session that drew nothing and is a day old. Kept: one still at work, one with a map, and a folder's own stage.
-        self.assertEqual(sorted(path.name for path in self.live.iterdir() if path.is_dir()), ["old", "s~bbbbbbbb", "s~cccccccc"])
+        self.assertEqual(sorted(path.name for path in self.live.iterdir() if path.is_dir() and not path.name.startswith(".")), ["old", "s~bbbbbbbb", "s~cccccccc"])
 
     def test_a_session_keeps_its_map_when_it_works_in_another_folder(self):
         # The session started in /w/s and drew its map there; then it, and an agent it started,
@@ -689,7 +691,7 @@ class PageTest(Stage):
         self.call("show", title="t", parts=PARTS)
         token = self.read("/api/now")["token"]
         real, worked = aiviz_now.summary, []
-        with mock.patch.object(aiviz_now, "summary", lambda *given: worked.append(1) or real(*given)):
+        with mock.patch.object(aiviz_now, "summary", lambda *given, **named: worked.append(1) or real(*given, **named)):
             self.read(f"/api/now?since={token}&wait=1")
         self.assertLessEqual(len(worked), 8)
 
@@ -729,7 +731,111 @@ class PageTest(Stage):
         self.call("ask", question="Again?", options=options, recommend="Keep", wait=False)
         asked = next((self.stage / "asks").glob("*.json")).stem
         self.assertEqual([post(id=asked, says="   "), post(id=asked, says=7), post(id=asked, says="x" * 3000)], [400, 400, 200])
-        self.assertEqual(len(json.loads((self.stage / "answers" / f"{asked}.json").read_text())["says"]), 2000)
+        self.assertEqual(len(self.read("/api/s/asks")[0]["said"][-1]), 2000)
+
+    def test_retries_and_concurrent_replies_survive_agent_handoff(self):
+        self.call("show", title="t", parts=PARTS)
+        options = [{"label": label, "why": label, "parts": [{"id": part}]} for label, part in (("Keep", "a"), ("Split", "b"))]
+        self.assertIn("No answer yet", self.call("ask", question="Split it?", options=options, recommend="Keep", agent="codex-child")[0])
+        asked = self.read("/api/s/asks")[0]["id"]
+
+        def post(reply):
+            return self.get("/api/s/answer", "POST", {"id": asked, **reply}, **{"Content-Type": "application/json"})[0]
+
+        first, second = {"request": "one", "says": "First message"}, {"request": "two", "says": "Second message"}
+        with concurrent.futures.ThreadPoolExecutor() as threads:
+            self.assertEqual(list(threads.map(post, [first, first, second, second])), [200] * 4)
+        answer = {"request": "three", "choice": "Split"}
+        self.assertEqual(post(answer), 200)
+        self.assertEqual(post({"request": "other", "choice": "Keep"}), 400)
+        self.assertEqual(self.said("stop", agent_id="other-child"), "")
+        self.assertEqual(self.said("stop"), "")
+        told = self.said("stop", agent_id="codex-child")
+        self.assertEqual(told.count(first["says"]), 1)
+        self.assertEqual(told.count(second["says"]), 1)
+        self.assertIn("Split.", told)
+        self.assertEqual(self.said("stop", agent_id="codex-child"), "")
+        self.assertEqual(post(answer), 200)
+        self.assertEqual(post(first), 200)
+        self.assertEqual(self.read("/api/s/asks"), [])
+        (receipt,) = self.read("/api/s/asks?receipts=1")
+        self.assertEqual({item["request"] for item in receipt["messages"] if item["received"]}, {"one", "two", "three"})
+
+    def test_an_older_page_can_reply_to_a_new_choice_during_an_upgrade(self):
+        self.call("show", title="t", parts=PARTS)
+        options = [{"label": label, "why": label, "parts": [{"id": part}]} for label, part in (("Keep", "a"), ("Split", "b"))]
+        self.call("ask", question="Split it?", options=options, recommend="Keep", wait=False)
+        asked = self.read("/api/s/asks")[0]["id"]
+        aiviz_stage.write(self.stage / "answers" / f"{asked}.json", {"id": asked, "says": "What changes?"})
+        self.assertIn("What changes?", self.said("stop"))
+        self.assertEqual(self.said("stop"), "")
+        aiviz_stage.write(self.stage / "answers" / f"{asked}.json", {"id": asked, "choice": "Split"})
+        self.assertIn("Split.", self.said("stop"))
+        (receipt,) = self.read("/api/s/asks?receipts=1")
+        self.assertEqual(receipt["said"], ["What changes?"])
+        self.assertEqual(receipt["answered"], "Split")
+
+    def test_a_replaced_journal_starts_again_even_when_it_is_longer(self):
+        self.call("show", title="Old", parts=PARTS)
+        before = self.read("/api/s/journal")
+        old = self.stage / "journal.jsonl"
+        old.rename(self.stage / "old.jsonl")
+        self.call("show", title="New", parts=PARTS)
+        self.call("update", id="a", note="Second line")
+        with old.open("ab") as journal:
+            journal.write(b"null\n{bad\n{\"unfinished\":")
+        stale = self.read(f"/api/s/journal?from={before['next']}&generation={before['generation']}&wait=2")
+        self.assertEqual((stale["next"], stale["events"]), (0, []))
+        self.assertNotEqual(stale["generation"], before["generation"])
+        read = self.read("/api/s/journal")
+        self.assertEqual([event["view"]["title"] for event in read["events"]], ["New", "New"])
+
+    def test_codex_hooks_route_a_child_patch_and_a_late_reply_to_the_right_session(self):
+        session, other = "12345678-main", "abcdef01-other"
+        root = "/work/project"
+        with mock.patch.object(aiviz_page, "settled", return_value="free"):
+            for name in (session, other):
+                self.hook("started", cwd=root, session_id=name)
+
+        def tool(name, args, agent=None, session_id=session):
+            self.hook("before", cwd="/scratch/child", session_id=session_id, agent_id=agent,
+                      tool_name=f"mcp__aiviz__{name}", tool_input=args)
+            with mock.patch.object(aiviz_mcp, "LIVE", self.live), mock.patch.object(aiviz_mcp, "STAGES", set()), \
+                 mock.patch.object(aiviz_page, "shows"), mock.patch("pathlib.Path.cwd", return_value=pathlib.Path("/installed/plugin")):
+                return aiviz_mcp.answer({"method": "tools/call", "params": {
+                    "name": name, "arguments": args,
+                    "_meta": {"sessionId": session_id, "threadId": agent or session_id},
+                }})
+
+        self.assertFalse(tool("show", {"title": "Parent", "parts": PARTS})["isError"])
+        self.assertFalse(tool("show", {"title": "Other", "parts": PARTS}, session_id=other)["isError"])
+        patch = "*** Begin Patch\n*** Delete File: /work/project/lib/parse.py\n*** End Patch"
+        self.hook("changed", cwd="/scratch/child", session_id=session, agent_id="child", agent_type="worker",
+                  tool_name="apply_patch", tool_input={"patch": patch}, tool_response="Success")
+        shell = {"cwd": "/scratch/child", "session_id": session, "agent_id": "child", "tool_use_id": "run-1",
+                 "tool_name": "exec_command", "tool_input": {"command": "TOKEN=fixture python3 -m unittest /work/project/tests/parse_test.py"}}
+        self.hook("before", **shell)
+        self.hook("changed", **shell, tool_response={"output": "Ran 1 test in 0.01s\n\nOK\n"})
+        stage = self.live / "project~12345678"
+        events = aiviz_stage.journal(stage)
+        write = next(event for event in events if event["kind"] == "write")
+        proof = next(event for event in events if event["kind"] == "proof")
+        self.assertEqual((write["part"], write["who"], write["gone"]), ("a", "child", True))
+        self.assertEqual((proof["part"], proof["ran"], proof["ok"]), ("a", "Bash parse_test.py", True))
+        self.assertLessEqual(proof["started"], proof["t"])
+        self.assertNotIn("TOKEN=fixture", json.dumps(events))
+
+        options = [{"label": label, "why": label, "parts": [{"id": part}]} for label, part in (("Keep", "a"), ("Split", "b"))]
+        self.assertFalse(tool("ask", {"question": "Split?", "options": options, "recommend": "Keep", "wait": False}, agent="child")["isError"])
+        route = "/api/project~12345678"
+        (ask,) = self.read(route + "/asks")
+        code, _ = self.get(route + "/answer", "POST", {"id": ask["id"], "choice": "Split", "request": "late"}, **{"Content-Type": "application/json"})
+        self.assertEqual(code, 200)
+        self.assertEqual(self.said("stop", cwd=root, session_id=other, agent_id="child"), "")
+        self.assertEqual(self.said("stop", cwd=root, session_id=session), "")
+        self.assertIn("Split.", self.said("stop", cwd="/scratch/child", session_id=session, agent_id="child"))
+        self.assertEqual(self.said("stop", cwd="/scratch/child", session_id=session, agent_id="child", stop_hook_active=True), "")
+        self.assertTrue(self.read(route + "/asks?receipts=1")[0]["messages"][0]["received"])
 
     def test_a_stage_is_put_away_brought_back_and_removed(self):
         post = {"method": "POST", "body": {"by": "the page"}, "Content-Type": "application/json"}

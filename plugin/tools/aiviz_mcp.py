@@ -21,6 +21,7 @@ import threading
 import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
+import aiviz_choices
 import aiviz_page
 import aiviz_stage
 
@@ -353,31 +354,34 @@ def ask(stage: pathlib.Path, given: dict, wait: float) -> tuple[str, bool]:
         "options": options,
         "part": given.get("part"),
         "inside": given.get("inside") or "",
+        "agent": given.get("agent") or "main",
         "waited": waits,
+        "wait_until": time.time() + wait if waits else 0,
+        "messages": [],
     }
     file = stage / "asks" / f"{asked['id']}.json"
     aiviz_stage.write(file, asked)
     if not waits:
         return f"Shown. Go ahead with {asked['recommend']}; you are told if the person changes it.", False
-    answer = stage / "answers" / file.name
     until = time.monotonic() + wait
     while time.monotonic() < until:
-        chosen = aiviz_stage.read(answer)
-        if chosen:
-            answer.unlink(missing_ok=True)
-            if chosen.get("says"):
-                # Their own words, not a choice: it stays open, and the hooks carry what comes next.
-                aiviz_stage.write(file, {**asked, "waited": False, "said": [chosen["says"]]})
-                return (
-                    f"The person has not chosen. They wrote on the page: \"{chosen['says']}\". Answer them in your message. "
-                    "The choice stays on the page; their answer reaches you when it comes."
-                ), False
-            file.unlink(missing_ok=True)
-            return f"The person chose: {chosen['choice']}.", False
+        _, replies = aiviz_choices.hand(stage, file, waiting=True)
+        if replies:
+            return choice_reply(replies), False
         time.sleep(0.2)
     # From here the hooks carry the answer to the agent when it comes.
-    aiviz_stage.write(file, {**asked, "waited": False})
+    _, replies = aiviz_choices.hand(stage, file, waiting=True, release=True)
+    if replies:
+        return choice_reply(replies), False
     return "No answer yet. Go on with what does not depend on it; the answer reaches you when it comes.", False
+
+
+def choice_reply(replies: list[dict]) -> str:
+    words = [f'They wrote on the page: "{reply["says"]}".' for reply in replies if reply.get("says")]
+    chosen = next((reply["choice"] for reply in replies if "choice" in reply), None)
+    if chosen is not None:
+        return " ".join([*words, f"The person chose: {chosen}."])
+    return " ".join(["The person has not chosen.", *words, "Answer them in your message. The choice stays on the page; their answer reaches you when it comes."])
 
 
 DRAWING = threading.Lock()
@@ -483,8 +487,16 @@ def answer(message: dict):
     if method == "tools/call":
         params = message.get("params", {})
         given = dict(params.get("arguments") or {})
-        # The server is not told which session calls it; the hook adds it to each call.
-        name = aiviz_stage.name(pathlib.Path.cwd(), str(given.pop("session", "") or ""))
+        session = str(given.pop("session", "") or "")
+        meta = params.get("_meta") or {}
+        native, thread = meta.get("sessionId"), meta.get("threadId")
+        if native and thread:
+            session = str(native)
+            given["agent"] = str(thread) if thread != native else "main"
+        root = aiviz_stage.session_root(LIVE, session, "" if native and thread else pathlib.Path.cwd())
+        if not root:
+            return {"content": [{"type": "text", "text": "Trust the aiviz hooks with /hooks so aiviz can find your project."}], "isError": True}
+        name = aiviz_stage.name(root, session)
         text, refused = call(params.get("name"), given, LIVE, name)
         STAGES.add(name)
         alive(LIVE, [name])

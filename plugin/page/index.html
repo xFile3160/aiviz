@@ -16,7 +16,7 @@ button.on{background:var(--line)}
 #rail button{display:block;width:100%;text-align:left;border-color:transparent;margin-bottom:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #rail small{display:block;color:var(--soft);overflow:hidden;text-overflow:ellipsis}
 #rail h2{margin:10px 12px 6px}
-#rail .row{position:relative}
+#rail .row{position:relative;display:block}
 #rail .row>[data-stage]{padding-right:32px}
 #rail .dots{position:absolute;right:3px;top:4px;width:auto;margin:0;padding:0 7px;line-height:22px;opacity:0}
 #rail .row:hover .dots,#rail .row:focus-within .dots,#rail .row.open .dots{opacity:1}
@@ -26,6 +26,7 @@ button.on{background:var(--line)}
 #rail .menu button{margin:0}
 #rail .menu button:hover{background:var(--line)}
 #rail .shelf{margin-top:10px;color:var(--soft)}
+#rail .pending{color:var(--change);font-size:12px;padding-top:0}
 .danger{color:var(--remove)}
 dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:18px 20px;max-width:360px}
 dialog::backdrop{background:rgb(0 0 0/.45)}
@@ -60,6 +61,12 @@ h2{font-size:12px;font-weight:600;color:var(--soft);margin:18px 0 6px;text-trans
 .part .head{font-family:var(--mono);font-size:12px;margin-top:5px}
 @keyframes focus{0%,100%{box-shadow:0 0 0 1px var(--ink),0 0 0 1px color-mix(in srgb,var(--ink) 40%,transparent)}50%{box-shadow:0 0 0 1px var(--ink),0 0 0 7px color-mix(in srgb,var(--ink) 0%,transparent)}}
 #panel,#off,#asks{max-width:980px}
+#review{max-width:980px;margin:0 0 14px}
+#review header{display:flex;align-items:center;gap:12px;margin-bottom:8px}
+#review header h2{margin:0;color:var(--ink);font-size:14px}
+#review button{font-size:12px}
+#review .entries{display:flex;flex-wrap:wrap;gap:6px}
+#connection:empty,#review:empty{display:none}
 .ask{border:1.5px solid var(--ink);border-radius:10px;padding:12px 14px;margin-bottom:14px}
 .ask .opts{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
 .ask .opt{flex:1 1 260px;min-width:0;display:flex;flex-direction:column;gap:6px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;cursor:default}
@@ -72,12 +79,14 @@ h2{font-size:12px;font-weight:600;color:var(--soft);margin:18px 0 6px;text-trans
 .ask pre .differs{font-weight:400}
 .ask .opts.code .opt{flex-basis:460px}
 .ask .said{margin-top:8px;padding:6px 10px;border-left:3px solid var(--line);white-space:pre-wrap}
+.ask .delivery{margin-top:8px}
+.ask .unsent{color:var(--remove);font-weight:600}
+.ask:focus{outline:2px solid var(--change);outline-offset:2px}
 .ask .say{display:flex;gap:8px;margin-top:10px}
 .ask .say input{flex:1;min-width:0;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:5px 10px}
 .ask .opts+.cap{margin-top:10px}
 .part.dim{opacity:.35}
 .into{position:absolute;z-index:1;font-size:11px;line-height:18px;padding:0 8px;border-radius:9px;background:var(--card)}
-.ask .unsent{color:var(--remove);font-weight:600}
 .who{position:absolute;left:0;top:0;z-index:2;font-size:11px;font-weight:600;line-height:18px;padding:0 8px;border-radius:9px;background:var(--card);color:var(--ink);border:1px solid var(--ink);white-space:nowrap;transition:transform .45s cubic-bezier(.3,.7,.2,1),opacity .3s;will-change:transform}
 .who.main{background:var(--ink);color:var(--bg)}
 .who.away{opacity:0;pointer-events:none}
@@ -149,7 +158,9 @@ form.say .listen{margin-left:6px}
 <main>
 <div id="note"></div>
 <h1 id="title"></h1>
+<div id="connection" class="cap" role="status"></div>
 <div id="top"></div>
+<section id="review"></section>
 <div id="asks"></div>
 <div id="map"><div id="fit"></div></div>
 <div id="panel"></div>
@@ -170,7 +181,7 @@ const BOX_W = 240, BOX_H = 92, GX = 70, GY = 20, ABOVE = 16, WARM = 90000, STALE
 // drafts: what is being written on each choice, by its id.
 // hover, pin: the option of a choice pointed at, or held by a click; peek: the one of them drawn on the map.
 // away: the stages put away; shelf: the list shows them; shelved: the stage open is one of them; menu: the row whose actions are open.
-const S = {stage: null, stages: [], away: [], shelf: false, shelved: false, menu: null, drafts: {}, hover: null, pin: null, peek: null, events: [], next: 0, cursor: null, mode: 'now', inside: '', sel: null, asks: [], open: new Set(), timer: null, drawn: {}, id: null, skew: 0, unsent: {}, now: null, folded: null, key: '', view: '', started: !window.AivizApp, lockedAt: 0};
+const S = {stage: null, stages: [], away: [], summaries: new Map(), shelf: false, shelved: false, menu: null, hover: null, pin: null, peek: null, events: [], next: 0, generation: '', phase: 0, cursor: null, mode: 'now', inside: '', sel: null, asks: [], open: new Set(), timer: null, now: null, skew: 0, key: '', view: '', started: !window.AivizApp, lockedAt: 0, drawn: {}};
 // In a device app, the app's bridge (see docs/page.md): it hands the page its key and view with aiviz.start,
 // and opens and closes windows on the page's calls. Without it, the page is a browser's.
 const APP = window.AivizApp || null, BRIDGE = 1;
@@ -179,7 +190,7 @@ const missing = () => APP ? (NEEDS[mode()] || []).filter(name => typeof APP[name
 function tell(name, ...args) { if (typeof APP?.[name] === 'function') APP[name](...args); }
 // The key: in a browser after the # of the address, so no server is sent it; in the app, from aiviz.start only.
 const secret = () => APP ? S.key : named('key');
-const headed = (more = {}) => ({'X-Aiviz-Key': secret(), ...(APP ? {'X-Aiviz-Client': 'app'} : {}), ...more});
+const headed = (more = {}, key = secret()) => ({'X-Aiviz-Key': key, ...(APP ? {'X-Aiviz-Client': 'app'} : {}), ...more});
 // The window's worth the page draws: '' for the whole page, or map, part or choice (a device's windows).
 const mode = () => { const view = APP ? S.view : named('view'); return ['map', 'part', 'choice'].includes(view) ? view : ''; };
 // A part's size: larger in a device's window, for its text and for a pinch.
@@ -187,15 +198,33 @@ const box = () => mode() ? [272, 112] : [BOX_W, BOX_H];
 // The laptop's clock, as its server last told it: a device's own clock may be off by minutes.
 const clock = () => Date.now() + S.skew;
 const key = (inside, part) => (inside || '') + '\u0000' + part;
+const memory = new Map();
+function stored(kind, stage, id = '') {
+  const name = `aiviz:${kind}:${JSON.stringify([stage, id])}`;
+  if (!memory.has(name)) {
+    let value = {};
+    try { value = JSON.parse(localStorage.getItem(name)) || {}; } catch (fault) { /* browser storage is optional */ }
+    memory.set(name, value);
+  }
+  return memory.get(name);
+}
+function keep(kind, stage, id, value) {
+  const name = `aiviz:${kind}:${JSON.stringify([stage, id])}`;
+  memory.set(name, value);
+  try {
+    if (Object.keys(value).length) localStorage.setItem(name, JSON.stringify(value));
+    else localStorage.removeItem(name);
+  } catch (fault) { /* the open page still keeps the value */ }
+}
 
 // The journal up to a moment, as the page shows it.
-function fold(events, n) {
+function fold(events, n, F, from = 0) {
   // focus: what each agent works on now, by who: its calls made together; focused: the journal records focus at all.
   // kinds: the agents the session started, by their kind, in the order they first did something.
-  const F = {maps: {}, on: {}, off: [], loose: [], now: 0, focus: {}, focused: false, kinds: {}};
+  F ??= {maps: {}, on: {}, off: [], loose: [], now: 0, focus: {}, focused: false, kinds: {}};
   const slot = where => F.on[where] ??= {result: [], write: [], proof: []};
-  for (let i = 0; i < n; i++) {
-    const e = events[i];
+  for (let i = from; i < n; i++) {
+    const entry = events[i], e = ['write', 'proof', 'result'].includes(entry.kind) ? {...entry, index: i} : entry;
     F.now = Date.parse(e.t) || F.now;
     if (e.who && e.who !== 'main') { const kind = F.kinds[e.as || 'agent'] ??= []; kind.includes(e.who) || kind.push(e.who); }
     if (e.kind === 'focus') {
@@ -252,16 +281,18 @@ const cut = (name, most) => {
 };
 // The lines some writes put in and took out; nothing when none of them could be counted (a picture, a long file).
 const lines = writes => writes.some(w => w.added != null) ? `+${writes.reduce((n, w) => n + w.added, 0)} −${writes.reduce((n, w) => n + w.removed, 0)}` : '';
+const changedSince = (check, writes) => writes.some(w => w.index > check.index || (check.started && w.t >= check.started));
 function headline(slot, id) {
-  const shown = slot?.result.at(-1)?.result;
+  const result = slot?.result.at(-1), shown = result?.result;
   if (shown) {
+    if (changedSince(result, slot.write)) return 'Changed since shown';
     if (shown.type === 'case') return `${shown.in} → ${shown.out}`;
     if (shown.type === 'same') return `same: ${shown.caption}`;
     if (shown.type === 'number') return shown.bars.map(b => b.value).join(' → ') + ' ' + (shown.unit || '');
     return shown.caption || shown.type;
   }
   const proof = slot?.proof.at(-1);
-  if (proof) return (proof.ok ? '✓ ' : '✗ ') + proof.line;
+  if (proof) return changedSince(proof, slot.write) ? 'Changed since checked' : (proof.ok ? '✓ ' : '✗ ') + proof.line;
   // A part that only names a function a change touched shows no count of its own.
   const own = (slot?.write || []).filter(w => w.part === id || w.part == null), files = new Set(own.map(w => w.path)).size;
   return own.length ? `${lines(own) && lines(own) + ' in '}${files} file${files > 1 ? 's' : ''}` : '';
@@ -390,10 +421,15 @@ function showFiles(writes, F) {
   }).join('');
 }
 
-function showProofs(proofs) {
+function showProofs(proofs, writes) {
   const latest = {};
   proofs.forEach(p => latest[p.what] = p);
-  return Object.values(latest).map(p => `<div class="row"><span class="${p.ok ? 'ok' : 'no'}">${p.ok ? '✓' : '✗'} ${esc(p.what)}</span><span class="n">${esc(p.line)}</span></div>`).join('');
+  return Object.values(latest).map(p => {
+    const stale = changedSince(p, writes);
+    const source = p.ran ? `<span class="cap">${esc(p.ran)}</span>` : '';
+    return `<div class="row"><span class="${stale ? 'n' : p.ok ? 'ok' : 'no'}">${p.ok ? '✓' : '✗'} ${esc(p.what)}</span>${source}<span class="n">${esc(p.line)}</span></div>`
+      + (stale ? `<div class="cap">${p.ok ? 'Changed since this passed.' : 'Changed since this failed.'}</div>` : '');
+  }).join('');
 }
 
 function drawPanel(view, F) {
@@ -406,22 +442,36 @@ function drawPanel(view, F) {
     // The last result is what the part shows now; the ones before it are its history, opened on request.
     const [latest, ...earlier] = slot.result.slice().reverse(), past = `earlier ${S.inside}/${p.id}`;
     html += latest ? showResult(latest.result, p.label) : '';
+    if (latest && changedSince(latest, slot.write)) html += '<div class="cap">Changed since this was shown.</div>';
     if (earlier.length) html += `<button class="earlier" data-earlier="${esc(past)}" aria-expanded="${S.open.has(past)}">${S.open.has(past) ? '▾' : '▸'} Earlier results (${earlier.length})</button>`
       + (S.open.has(past) ? '<div class="past">' + earlier.map(r => `<div class="cap">${new Date(Date.parse(r.t)).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}</div>${showResult(r.result, p.label)}`).join('') + '</div>' : '');
-    html += showProofs(slot.proof) + showFiles(slot.write, F);
+    html += showProofs(slot.proof, slot.write) + showFiles(slot.write, F);
     if (!slot.result.length && !slot.write.length && !slot.proof.length) html += '<div class="cap">Nothing has happened on it yet.</div>';
   }
   // Opening a file or the earlier results draws the panel again: what it already showed does not play again.
   if (S.drawn.panel !== html) { $('panel').className = S.still ? 'still' : ''; $('panel').innerHTML = S.drawn.panel = html; }
   S.still = false;
-  const off = S.inside || S.mode === 'before' ? '' : (F.off.length ? '<h2>Changed, on no part of the map</h2>' + showFiles(F.off, F) : '') + (F.loose.length ? '<h2>Test results, on no part of the map</h2>' + showProofs(F.loose) : '');
+  const off = S.inside || S.mode === 'before' ? '' : (F.off.length ? '<h2>Changed, on no part of the map</h2>' + showFiles(F.off, F) : '') + (F.loose.length ? '<h2>Test results, on no part of the map</h2>' + showProofs(F.loose, F.off) : '');
   if (S.drawn.off !== off) $('off').innerHTML = S.drawn.off = off;
 }
 
 // A choice: every option with what it shows, side by side. Pointing at one draws on the map what it changes.
+const sending = new Set(), replyErrors = new Map();
+const replyKey = (stage, id) => JSON.stringify([stage, id]);
+
 function drawAsks(view) {
-  const html = S.cursor != null ? '' : S.asks.map(a => {
-    if (a.answered) return `<div class="ask"><b>${esc(a.question)}</b><div class="cap">You chose ${esc(a.answered)}.</div></div>`;
+  const open = [], closed = [];
+  for (const a of S.cursor == null ? S.asks : []) {
+    const draft = stored('draft', S.stage, a.id), id = replyKey(S.stage, a.id), busy = sending.has(id);
+    const delivery = a.messages?.find(m => m.choice);
+    const start = `<div class="ask" id="ask-${esc(a.id)}" tabindex="-1"><b>${esc(a.question)}</b>`;
+    const problem = replyErrors.get(id);
+    const pending = draft.retry ? `<div class="delivery${problem ? ' unsent' : ''}" role="status">${busy ? 'Sending…' : esc(problem?.text || 'Reply not confirmed.')} ${busy ? '' : `<button data-retry="${esc(a.id)}">Retry reply</button>${problem?.refused ? ` <button data-keep-draft="${esc(a.id)}">${draft.text ? 'Keep draft' : 'Dismiss'}</button>` : ''}`}</div>` : '';
+    if (a.answered) {
+      const receipt = `${start}<div class="cap">You chose ${esc(a.answered)}. ${delivery?.received ? 'Handed to the agent.' : 'Waiting for the agent to receive it.'}</div>${pending}${draft.text ? `<div class="said">Unsent draft: ${esc(draft.text)}</div>` : ''}</div>`;
+      (delivery?.received && !draft.retry && !draft.text ? closed : open).push(receipt);
+      continue;
+    }
     const about = view.parts.find(p => p.id === a.part)?.label, here = (a.inside || '') === S.inside;
     // Where the options' tables say different things, the cell stands out; so does a line of
     // code that not every option has.
@@ -430,29 +480,37 @@ function drawAsks(view) {
     const codes = a.options.filter(o => o.shows?.type === 'snippet' && !o.shows.before).map(o => new Set((o.shows.after || '').split('\n').map(line => line.trim())));
     const odd = (i, line) => codes.length > 1 && line.trim() !== '' && !codes.every(code => code.has(line.trim()));
     const marks = o => o.shows.type === 'table' ? differs(o.shows.rows) : o.shows.type === 'snippet' ? odd : undefined;
-    return `<div class="ask"><b>${esc(a.question)}</b><div class="opts${codes.length ? ' code' : ''}">` + a.options.map(o => {
+    open.push(start + `<div class="opts${codes.length ? ' code' : ''}">` + a.options.map(o => {
       const held = mode() === 'choice' ? S.pin : S.peek, peeked = held?.ask === a.id && held.choice === o.label;
       return `<div class="opt${peeked ? ' peek' : ''}" data-peek="${esc(a.id)}" data-option="${esc(o.label)}">`
         + `<div><b>${esc(o.label)}</b>${o.label === a.recommend ? ' <small>recommended</small>' : ''}${o.sketch ? '<span class="sketch" title="The agent has not run or built this">sketch</span>' : ''}</div>`
         + `<small>${esc(o.why)}</small>`
         + (o.shows ? `<div class="shown">${showResult(o.shows, about || o.label, marks(o))}</div>` : '')
-        + (mode() !== 'choice' || peeked ? `<button class="pick" data-ask="${esc(a.id)}" data-choice="${esc(o.label)}">Choose ${esc(o.label)}</button>` : '') + '</div>';
+        + (mode() !== 'choice' || peeked ? `<button class="pick" data-ask="${esc(a.id)}" data-choice="${esc(o.label)}"${draft.retry ? ' disabled' : ''}>Choose ${esc(o.label)}</button>` : '') + '</div>';
     }).join('') + '</div>'
       + (codes.length > 1 ? '<div class="cap">Coloured lines are the ones not every option has.</div>' : '')
       + (here && a.options.some(o => o.parts?.length) ? '<div class="cap">Point at an option to see on the map what it changes.</div>' : '')
       + (a.leaning ? `<div class="cap">The agent goes ahead with ${esc(a.recommend)} meanwhile.</div>` : '')
-      // The person's own words, in place of a choice: the agent is handed them at once, and the choice stays open.
-      + (a.said || []).map(said => `<div class="said">You wrote: ${esc(said)}</div>`).join('')
-      + (S.unsent[a.id] ? `<div class="cap unsent">Not sent: ${esc(S.unsent[a.id])}.${S.drafts[a.id] ? ' Your words are still in the box.' : ''}</div>` : '')
+      + (a.said || []).map((said, i) => {
+        const messages = a.messages?.filter(m => m.says) || [], message = messages[i - (a.said.length - messages.length)];
+        return `<div class="said">You wrote: ${esc(said)}${message ? `<div class="cap">${message.received ? 'Handed to the agent.' : 'Waiting for the agent to receive it.'}</div>` : ''}</div>`;
+      }).join('')
       + (a.waited ? '<div class="cap">The session waits for this and does not read the chat meanwhile. To ask something first, write it here.</div>' : '')
-      + `<form class="say" data-say="${esc(a.id)}"><input name="says" maxlength="2000" autocomplete="off" aria-label="Ask or say something else" placeholder="Ask or say something else" value="${esc(S.drafts[a.id] || '')}"><button>Send</button>${typeof APP?.listen === 'function' ? `<button type="button" class="listen" data-listen="${esc(a.id)}" aria-label="Speak">Speak</button>` : ''}</form></div>`;
-  }).join('');
-  if (S.drawn.asks === html) return;
-  // What is being typed stays where it is when the choices are drawn again.
-  const at = document.activeElement?.closest?.('form.say'), caret = at && document.activeElement.selectionStart;
-  $('asks').innerHTML = S.drawn.asks = html;
-  const field = at && $('asks').querySelector(`form.say[data-say="${at.dataset.say}"] input`);
-  if (field) { field.focus(); field.setSelectionRange(caret, caret); }
+      + (!a.waited && !a.leaning ? '<div class="cap">The agent can continue while this choice is open.</div>' : '')
+      + `<form class="say" data-say="${esc(a.id)}"><input name="says" maxlength="2000" autocomplete="off" aria-label="Ask or say something else" placeholder="Ask or say something else" value="${esc(draft.text || '')}"><button${draft.retry ? ' disabled' : ''}>Send</button>${typeof APP?.listen === 'function' ? `<button type="button" class="listen" data-listen="${esc(a.id)}" aria-label="Speak">Speak</button>` : ''}</form>${pending}</div>`);
+  }
+  const html = open.join('') + (closed.length ? `<details${$('asks').querySelector('details.reply-history')?.open ? ' open' : ''} class="reply-history"><summary>Recent answers</summary>${closed.join('')}</details>` : '');
+  if (S.drawn.asks !== html) {
+    const active = document.activeElement, at = active?.matches?.('input[name="says"]') && active.closest('form.say');
+    $('asks').innerHTML = S.drawn.asks = html;
+    const field = at && $('asks').querySelector(`form.say[data-say="${CSS.escape(at.dataset.say)}"] input`);
+    if (field) { field.focus({preventScroll: true}); field.setSelectionRange(active.selectionStart, active.selectionEnd); }
+  }
+  if (S.jumpAsk && $(`ask-${S.jumpAsk}`)) {
+    const ask = $(`ask-${S.jumpAsk}`);
+    S.jumpAsk = null;
+    ask.focus();
+  }
 }
 // The map as it would be with an option of a choice: its parts as plans, the rest as it is.
 function under(view, option) {
@@ -473,21 +531,49 @@ const folder = name => name.replace(/~[0-9A-Za-z]{8}$/, '');
 // one that ends later is dimmed where it is. One with an open choice never folds.
 const STATES = {'needs you': 's-needs', 'tests failing': 's-failing', working: 's-working', quiet: 's-quiet'};
 function drawTiles() {
-  if (mode() !== 'map' || !S.now) return;
-  S.folded ??= new Set(S.now.stages.filter(t => t.ended && !asking(t)).map(t => t.name));
-  const shown = S.now.stages.filter(t => !S.folded.has(t.name) || asking(t)).sort((a, b) => a.first - b.first || (a.name < b.name ? -1 : 1));
+  if (mode() !== 'map' || S.locked || !S.now) { $('tiles').textContent = ''; return; }
+  S.endedFold ??= new Set(S.now.stages.filter(t => t.ended && !asking(t)).map(t => t.name));
+  const shown = S.now.stages.filter(t => !S.endedFold.has(t.name) || asking(t)).sort((a, b) => a.first - b.first || (a.name < b.name ? -1 : 1));
   const html = shown.map(t => `<button data-tile="${esc(t.name)}" class="${t.name === S.stage ? 'on' : ''}${t.ended ? ' ended' : ''}">`
       + `<span class="folder">${esc(folder(t.name))}</span><span class="title">${esc(t.title)}</span><span class="state ${STATES[t.state] || ''}">${esc(t.ended ? 'ended' : t.state)}</span></button>`).join('')
     + (shown.length < S.now.stages.length ? `<div data-tile="">${S.now.stages.length - shown.length} ended</div>` : '');
   if (S.drawn.tiles !== html) $('tiles').innerHTML = S.drawn.tiles = html;
 }
 const asking = t => t.choices.some(c => c.answered == null);
+const waitingChoices = stage => (stage?.choices || []).filter(a => a.answered == null);
+function sinceReview(stage) {
+  const review = stage?.review;
+  if (!review) return {seen: false, parts: []};
+  const saved = stored('review', stage.name), seen = saved.generation === review.generation && saved.offset <= review.offset;
+  const after = seen ? saved.offset : 0;
+  const parts = review.parts.map(p => ({...p, written: p.write > after, news: Object.entries(p.checks).filter(([, c]) => c.at > after)}))
+    .filter(p => p.written || p.news.length);
+  return {seen, parts};
+}
+function drawReview() {
+  const stage = mode() || S.shelved || S.cursor != null || S.locked ? null : S.summaries.get(S.stage);
+  const {seen, parts} = sinceReview(stage), choices = waitingChoices(stage);
+  const loaded = stage?.review?.generation && S.generation === stage.review.generation && S.next >= stage.review.offset;
+  const html = !parts.length && !choices.length ? '' : `<header><h2>${seen ? 'Since you last looked' : 'Changes to review'}</h2>${parts.length ? `<button data-reviewed="1"${loaded ? '' : ' disabled'}>Mark reviewed</button>` : ''}</header>`
+    + '<div class="entries">' + parts.map(p => {
+      const description = [p.written ? 'changed' : '', ...p.news.map(([kind, check]) => `${kind} ${check.ok ? 'passed' : 'failed'}`)].filter(Boolean).join(' · ');
+      const target = JSON.stringify([p.inside, p.part]);
+      return p.label || !p.part ? `<button data-review-part="${esc(target)}">${esc(p.label || 'Unmapped work')} · ${esc(description)}</button>`
+        : `<span class="cap">${esc(p.part)} · ${esc(description)}</span>`;
+    }).join('') + choices.map(a => `<button data-jump-ask="${esc(a.id)}">${esc(a.question)}</button>`).join('') + '</div>';
+  if (S.drawn.review !== html) $('review').innerHTML = S.drawn.review = html;
+}
+
 function list() {
   const row = stage => {
     const cut = stage.name.lastIndexOf('~'), name = folder(S.shelf ? stage.name.slice(0, cut) : stage.name), open = S.menu === stage.name;
     const when = S.shelf && stage.name.slice(cut + 1).match(/^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)/);
     const put = when ? `<small>archived ${new Date(when[1], when[2] - 1, when[3], when[4], when[5]).toLocaleString([], {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'})}</small>` : '';
-    return `<div class="row${open ? ' open' : ''}"><button data-stage="${esc(stage.name)}" class="${stage.name === S.stage && S.shelf === S.shelved ? 'on' : ''}">${esc(name)}<small>${esc(stage.title)}</small>${put}</button>`
+    const summary = !S.shelf && S.summaries.get(stage.name), {parts} = sinceReview(summary);
+    const choices = waitingChoices(summary);
+    const recap = parts.length ? `<small>${parts.length} ${parts.length === 1 ? 'part' : 'parts'} to review</small>` : '';
+    return `<div class="row${open ? ' open' : ''}"><button data-stage="${esc(stage.name)}" class="${stage.name === S.stage && S.shelf === S.shelved ? 'on' : ''}">${esc(name)}<small>${esc(stage.title)}</small>${put}${recap}</button>`
+      + (choices.length ? `<button class="pending" data-need="${esc(stage.name)}" data-jump-ask="${esc(choices[0].id)}">${choices.length} ${choices.length === 1 ? 'choice' : 'choices'} waiting</button>` : '')
       + `<button class="dots" data-menu="${esc(stage.name)}" aria-label="Actions for ${esc(name)}" aria-expanded="${open}">⋯</button>`
       + (open ? `<div class="menu" role="menu"><button role="menuitem" data-act="${S.shelf ? 'restore' : 'archive'}" data-on="${esc(stage.name)}" data-named="${esc(name)}">${S.shelf ? 'Restore' : 'Archive'}</button><button role="menuitem" class="danger" data-act="delete" data-on="${esc(stage.name)}" data-named="${esc(name)}">Delete…</button></div>` : '') + '</div>';
   };
@@ -510,24 +596,33 @@ function sure(what, text, yes) {
 async function act(kind, stage, name) {
   const away = S.shelf;
   if (kind === 'delete' && !(await sure(`Delete ${name}?`, 'Its map, its history and its pictures are removed from this machine. This cannot be undone.', 'Delete'))) return;
-  const known = await proven();
+  const key = secret(), known = await proven(key);
+  if (key !== secret()) return;
   if (!known) { if (known === false) { S.locked = true; render(); } return; }
-  const done = await fetch(`/api/${away ? 'archive/' : ''}${encodeURIComponent(stage)}/${kind}`, {method: 'POST', headers: headed({'Content-Type': 'application/json'}), body: '{}'});
-  if (!done.ok) return sure(kind === 'restore' ? `${name} is on the list` : 'Not done', kind === 'restore' ? 'A newer drawing has that name. Archive or delete it first, then restore this one.' : 'The drawing could not be moved or removed.');
+  let done;
+  try {
+    done = await fetch(`/api/${away ? 'archive/' : ''}${encodeURIComponent(stage)}/${kind}`, {method: 'POST', headers: headed({'Content-Type': 'application/json'}, key), body: '{}', signal: AbortSignal.timeout?.(8000)});
+  } catch (fault) { return sure('Not done', 'aiviz lost its connection. Check the session list before retrying.'); }
+  if (!done.ok) return sure(kind === 'restore' && done.status === 409 ? `${name} is on the list` : 'Not done', kind === 'restore' && done.status === 409 ? 'A newer drawing has that name. Archive or delete it first, then restore this one.' : 'The drawing could not be moved or removed.');
   if (kind === 'restore') { S.shelf = false; choose(name); }
   else if (stage === S.stage && away === S.shelved) choose(null);
   return tick();
 }
 
 function render() {
-  const n = S.cursor ?? S.events.length, F = fold(S.events, n), main = F.maps[''];
+  const n = S.cursor ?? S.events.length;
+  const F = S.cursor == null ? fold(S.events, n, S.fold, S.folded) : fold(S.events, n);
+  if (S.cursor == null) { S.fold = F; S.folded = n; }
+  const main = F.maps[''];
   if (mode()) document.body.dataset.view = mode(); else delete document.body.dataset.view;
   const lacking = missing(), note = lacking.length ? `This view needs a newer device app (it lacks ${lacking.join(', ')}): update the device app.` : '';
   if ($('note').textContent !== note) $('note').textContent = note;
   drawTiles();
+  $('connection').textContent = S.online === false && S.opened && !S.locked ? 'Connection lost. Waiting for aiviz…' : '';
   // A tab whose key ended lists nothing: the server would refuse whatever is asked from it.
   const rail = S.locked ? '' : list();
   if (S.rail !== rail) $('rail').innerHTML = S.rail = rail;
+  drawReview();
   if (S.inside && !F.maps[S.inside] && mode() !== 'part') S.inside = '';
   const view = F.maps[S.inside];
   $('scrub').max = S.events.length;
@@ -566,32 +661,44 @@ const text = new TextEncoder(), signers = {};
 // Whether the server on this port knows the key: true, false, or null when nothing answers.
 // Another program may hold the port when no session serves the page: the key is sent only
 // after this, never to it.
-async function proven() {
-  const key = secret();
+async function proven(key = secret()) {
   if (!key || !crypto.subtle) return false;
   signers[key] ??= await crypto.subtle.importKey('raw', text.encode(key), {name: 'HMAC', hash: 'SHA-256'}, false, ['sign']);
   const nonce = crypto.randomUUID();
   const due = [...new Uint8Array(await crypto.subtle.sign('HMAC', signers[key], text.encode(nonce)))].map(b => b.toString(16).padStart(2, '0')).join('');
   try {
-    const answer = await fetch('/api/proof?nonce=' + nonce, {headers: APP ? {'X-Aiviz-Client': 'app'} : {}});
+    const answer = await fetch('/api/proof?nonce=' + nonce, {headers: APP ? {'X-Aiviz-Client': 'app'} : {}, signal: AbortSignal.timeout?.(5000)});
+    if (answer.status >= 500) return null;
     return answer.ok && (await answer.json()).proof === due;
   } catch (fault) { return null; }
 }
-async function get(path, signal) {
-  const answer = await fetch(path, {headers: headed(), signal});
+async function get(path, signal = AbortSignal.timeout?.(6000), key = secret()) {
+  const answer = await fetch(path, {headers: headed({}, key), signal});
   if (!answer.ok) throw new Error(path);
   return answer.json();
 }
 // Pictures are fetched with the key in a header, like the rest, not in their address, and
 // like the rest only from a server that has just shown it knows the key.
-const pictures = {};
+const pictures = new Map();
 async function drawPictures() {
-  const missing = () => [...document.querySelectorAll('img[data-kept]:not([src])')];
-  if (missing().some(image => !pictures[image.dataset.kept]) && !(await proven())) return;
-  for (const image of missing()) {
-    const path = image.dataset.kept;
-    pictures[path] ??= fetch(path, {headers: headed()}).then(answer => answer.ok ? answer.blob() : Promise.reject()).then(blob => URL.createObjectURL(blob));
-    pictures[path].then(url => { image.src = url; }, () => { delete pictures[path]; });
+  const missing = [...document.querySelectorAll('img[data-kept]:not([src])')];
+  if (!missing.length) return;
+  const {phase, generation} = S, key = secret();
+  const cacheKey = image => JSON.stringify([generation, image.dataset.kept]);
+  if (missing.some(image => !pictures.has(cacheKey(image))) && !(await proven(key))) return;
+  if (phase !== S.phase || generation !== S.generation || key !== secret()) return;
+  for (const image of missing) {
+    const path = image.dataset.kept, id = cacheKey(image);
+    if (!pictures.has(id)) {
+      pictures.set(id, fetch(path, {headers: headed({}, key), signal: AbortSignal.timeout?.(8000)})
+        .then(answer => answer.ok ? answer.blob() : Promise.reject()).then(blob => URL.createObjectURL(blob)));
+      if (pictures.size > 80) {
+        const oldest = pictures.keys().next().value;
+        pictures.get(oldest).then(url => URL.revokeObjectURL(url), () => {});
+        pictures.delete(oldest);
+      }
+    }
+    pictures.get(id).then(url => { image.src = url; }, () => { pictures.delete(id); });
   }
 }
 // Where the stage open is asked for: among the sessions, or among the ones put away.
@@ -606,12 +713,14 @@ function waiting() {
 }
 // The part view draws the part its address names, of the session's map or of a map inside a part.
 function place() {
-  if (mode() === 'part') Object.assign(S, {sel: named('part'), inside: named('inside')});
+  if (mode() === 'part') Object.assign(S, {sel: APP ? S.partView : named('part'), inside: APP ? S.partInside : named('inside')});
 }
 function choose(stage, shelved = false) {
   if (stage === S.stage && shelved === S.shelved) return;
   S.pull?.abort();
-  Object.assign(S, {stage, shelved, events: [], next: 0, id: null, cursor: null, mode: 'now', inside: '', sel: null, asks: [], drawn: {}});
+  stop();
+  Object.assign(S, {stage, shelved, events: [], next: 0, fold: null, folded: 0, generation: '', phase: S.phase + 1, cursor: null, mode: 'now', inside: '', sel: null,
+                    asks: [], hover: null, pin: null, jumpAsk: null, drawn: {}});
   S.open.clear();
   if (!APP && (named('stage') !== (stage || '') || !!named('archived') !== shelved)) history.replaceState(null, '', '#' + new URLSearchParams({key: named('key'), ...(named('view') ? {view: named('view')} : {}), ...(stage ? {stage} : {}), ...(stage && shelved ? {archived: 1} : {})}));
   render();
@@ -621,27 +730,47 @@ let busy = false;
 async function tick() {
   if (busy || !S.started) return;
   busy = true;
+  const key = secret();
   try {
-    const known = await proven();
+    const known = await proven(key);
+    if (key !== secret()) return;
     S.locked = known === false;
     if (!known) throw new Error('no server to give the key to');
+    const [live, away, updates] = await Promise.allSettled(['/api/stages', '/api/archive', '/api/now?updates=1'].map(path => get(path, undefined, key)));
+    if (key !== secret()) return;
+    if (live.status !== 'fulfilled' || away.status !== 'fulfilled') throw new Error('session list unavailable');
     S.opened = true;
-    S.stages = await get('/api/stages');
-    S.away = await get('/api/archive');
-    if (mode() === 'map') S.now = await get('/api/now');
-    if (!S.stage && named('stage') && !APP) { S.shelf = !!named('archived'); choose(named('stage'), S.shelf); place(); }
-    if (!S.stage && S.now?.look) choose(S.now.look);
+    S.online = true;
+    S.stages = live.value;
+    S.away = away.value;
+    if (updates.status === 'fulfilled') {
+      S.now = updates.value;
+      S.summaries = new Map(updates.value.stages.map(stage => [stage.name, stage]));
+      S.skew = updates.value.now - Date.now();
+    }
+    if (!S.stage && !APP && named('stage')) { S.shelf = !!named('archived'); choose(named('stage'), S.shelf); place(); }
+    if (!S.stage && mode() === 'map' && S.now?.look) choose(S.now.look);
     if (S.shelf && !S.away.length) S.shelf = false;
+    if (S.events.length && !(S.shelved ? S.away : S.stages).some(stage => stage.name === S.stage)) choose(null);
     if (!S.stage) choose((S.shelf ? S.away : S.stages)[0]?.name || null, S.shelf);
-    const stage = S.stage, shelved = S.shelved;
+    const {stage, shelved, phase} = S;
     if (stage) {
       // A stage put away is only looked at: nothing waits for an answer there. Its journal is followed apart.
-      const asks = shelved ? [] : await get(`/api/${where()}/asks`);
-      if (stage === S.stage && shelved === S.shelved) S.asks = asks;
+      const asks = shelved ? [] : await get(`/api/${where()}/asks?receipts=1`, undefined, key);
+      if (phase === S.phase && key === secret()) {
+        S.asks = asks;
+        for (const ask of asks) {
+          const request = stored('draft', stage, ask.id).retry?.request;
+          if (request && ask.messages?.some(reply => reply.request === request)) confirmReply(stage, ask.id, request);
+        }
+      }
     }
-  } catch (fault) { /* the session ended, or is starting: the page waits */ }
-  busy = false;
-  render();
+  } catch (fault) {
+    if (key === secret()) S.online = false;
+  } finally {
+    busy = false;
+    render();
+  }
 }
 
 // The journal, followed: the server holds each request until there is a new line, so the page
@@ -650,36 +779,97 @@ async function tick() {
 const nap = ms => new Promise(go => setTimeout(go, ms));
 // What a journal answer says: a journal that began again, or another one under the same name (drawn
 // again after an archive), is read from its start. Whether it began again.
-function took(read) {
-  if (read.now) S.skew = read.now - Date.now();
-  const restarted = read.next < S.next || (read.id !== undefined && S.id !== null && read.id !== S.id);
-  if (read.id !== undefined) S.id = read.id;
-  if (restarted) Object.assign(S, {events: [], next: 0});
-  else { S.events.push(...read.events); S.next = read.next; }
-  if (restarted || read.events.length) render();
+function took(read, next = S.next, generation = S.generation) {
+  const identity = read.generation ?? String(read.id ?? ''), restarted = read.next < next || (generation && identity !== generation);
+  S.generation = identity;
+  if (Number.isFinite(read.now)) S.skew = read.now - Date.now();
+  if (restarted) {
+    stop();
+    Object.assign(S, {events: [], next: 0, fold: null, folded: 0, cursor: null, inside: '', sel: null, asks: [], hover: null, pin: null});
+    S.open.clear();
+    place();
+  } else {
+    for (const event of read.events) S.events.push(event);
+    S.next = read.next;
+  }
+  if (restarted || read.events.length || S.next !== next) render();
   return restarted;
 }
-// In the app the page holds no read, since a device's WebViews share six connections: it reads the
-// journal once each time the app says something changed.
+
+// Read a bounded snapshot when the host sends an update. A newer request can replace one in flight.
+let reading = false, readAgain = false;
 async function pull() {
-  const stage = S.stage, shelved = S.shelved;
-  if (!stage || !S.started) return;
+  if (reading) { readAgain = true; return; }
+  reading = true;
   try {
-    for (let again = true; again && stage === S.stage && shelved === S.shelved;) again = took(await get(`/api/${where()}/journal?from=${S.next}`));
-  } catch (fault) { /* told again at the next change */ }
+    do {
+      readAgain = false;
+      const {stage, phase, next, generation} = S, key = secret();
+      if (!stage || !S.started) return;
+      if (!(await proven(key)) || phase !== S.phase || key !== secret()) continue;
+      const read = await get(`/api/${where()}/journal?from=${next}&generation=${encodeURIComponent(generation)}`, undefined, key);
+      if (phase === S.phase && key === secret() && took(read, next, generation)) readAgain = true;
+    } while (readAgain);
+  } catch (fault) { /* the host can request another read */ }
+  finally { reading = false; }
 }
 async function follow() {
   if (APP) return;
   for (;;) {
-    const stage = S.stage, shelved = S.shelved;
+    const {stage, phase, next, generation} = S, key = secret();
     if (!stage || S.locked || !S.opened) { await nap(200); continue; }
+    const route = where(), pull = S.pull = new AbortController();
+    const cancel = setTimeout(() => pull.abort(), 27000);
     try {
-      if (!(await proven())) throw new Error('no server to give the key to');
-      S.pull = new AbortController();
-      const read = await get(`/api/${where()}/journal?from=${S.next}&wait=20`, S.pull.signal);
-      if (stage !== S.stage || shelved !== S.shelved) continue;
-      took(read);
-    } catch (fault) { if (stage === S.stage && shelved === S.shelved) await nap(1000); }
+      if (!(await proven(key))) throw new Error('no server to give the key to');
+      if (phase !== S.phase || key !== secret()) continue;
+      const read = await get(`/api/${route}/journal?from=${next}&wait=20&generation=${encodeURIComponent(generation)}`, pull.signal, key);
+      if (phase !== S.phase || key !== secret()) continue;
+      took(read, next, generation);
+    } catch (fault) {
+      if (phase === S.phase) await nap(1000);
+    } finally {
+      clearTimeout(cancel);
+    }
+  }
+}
+
+function confirmReply(stage, id, request) {
+  const draft = stored('draft', stage, id);
+  if (draft.retry?.request !== request) return;
+  const text = draft.text?.trim() === draft.retry.says ? '' : draft.text;
+  keep('draft', stage, id, text ? {text} : {});
+  replyErrors.delete(replyKey(stage, id));
+}
+
+async function sendReply(stage, id, content) {
+  const tag = replyKey(stage, id), draft = stored('draft', stage, id), key = secret();
+  if (sending.has(tag) || (content && draft.retry)) return;
+  const reply = draft.retry || (content && {id, request: crypto.randomUUID(), ...content});
+  if (!reply) return;
+  keep('draft', stage, id, {...draft, retry: reply});
+  sending.add(tag);
+  render();
+  try {
+    const known = await proven(key);
+    if (!known || key !== secret()) {
+      replyErrors.set(tag, {text: known === false ? 'Not sent: the key of this page ended.' : 'Not sent: nothing answers on the laptop.'});
+      return;
+    }
+    const sent = await fetch(`/api/${encodeURIComponent(stage)}/answer`, {
+      method: 'POST', headers: headed({'Content-Type': 'application/json'}, key), body: JSON.stringify(reply),
+      signal: AbortSignal.timeout?.(8000),
+    });
+    if (sent.ok) confirmReply(stage, id, reply.request);
+    else if (sent.status === 400 || sent.status === 409) replyErrors.set(tag, {refused: true, text: 'Not sent: the server refused the reply. The choice may have closed.'});
+    else if (sent.status === 403) replyErrors.set(tag, {text: 'Not sent: the session no longer takes replies here.'});
+    else throw new Error('reply unavailable');
+  } catch (fault) {
+    if (stored('draft', stage, id).retry?.request === reply.request) replyErrors.set(tag, {text: 'Reply not confirmed. You can retry when aiviz reconnects.'});
+  } finally {
+    sending.delete(tag);
+    render();
+    tick();
   }
 }
 
@@ -692,7 +882,7 @@ document.addEventListener('click', async event => {
   else if (at = hit('act')) { render(); return act(at.dataset.act, at.dataset.on, at.dataset.named); }
   else if (at = hit('shelf')) { S.shelf = !!at.dataset.shelf; choose((S.shelf ? S.away : S.stages)[0]?.name || null, S.shelf); }
   else if (at = hit('stage')) choose(at.dataset.stage, S.shelf);
-  else if ((at = hit('tile')) && at.dataset.tile) { choose(at.dataset.tile); tell('focus', at.dataset.tile); }
+  else if ((at = hit('tile')) && at.dataset.tile) { choose(at.dataset.tile); tell('focus', at.dataset.tile); if (APP) pull(); }
   else if (at = hit('close')) { if (APP) return tell('closePart'); history.replaceState(null, '', '#' + new URLSearchParams({key: named('key'), stage: S.stage})); return render(); }
   else if (at = hit('listen')) return tell('listen', at.dataset.listen);
   else if (APP && mode() === 'map' && (at = hit('id'))) {
@@ -700,14 +890,33 @@ document.addEventListener('click', async event => {
     if (S.sel === at.dataset.id) { S.sel = null; tell('closePart'); }
     else { S.sel = at.dataset.id; tell('part', S.stage, S.inside, at.dataset.id); }
   }
+  else if (at = hit('jump-ask')) {
+    if (at.dataset.need) choose(at.dataset.need);
+    stop();
+    Object.assign(S, {cursor: null, mode: 'now', jumpAsk: at.dataset.jumpAsk});
+  } else if (at = hit('reviewed')) {
+    const review = S.summaries.get(S.stage)?.review;
+    if (review && review.generation === S.generation && S.next >= review.offset) {
+      keep('review', S.stage, '', {generation: review.generation, offset: review.offset});
+    }
+  } else if (at = hit('review-part')) {
+    const [inside, part] = JSON.parse(at.dataset.reviewPart);
+    Object.assign(S, {inside, sel: part, mode: 'now'});
+    requestAnimationFrame(() => $(part ? 'panel' : 'off').scrollIntoView({block: 'nearest'}));
+  }
   else if (at = hit('mode')) S.mode = at.dataset.mode;
   else if (at = hit('into')) Object.assign(S, {inside: at.dataset.into, sel: null});
   else if (at = hit('out')) Object.assign(S, {inside: '', sel: null});
   else if (at = hit('id')) S.sel = S.sel === at.dataset.id ? null : at.dataset.id;
   else if (at = hit('earlier') || hit('file')) { const what = at.dataset.earlier || at.dataset.file; S.open.has(what) ? S.open.delete(what) : S.open.add(what); S.still = true; }
   else if (at = hit('ask')) {
-    await send(at.dataset.ask, {id: at.dataset.ask, choice: at.dataset.choice});
-    return tick();
+    return sendReply(S.stage, at.dataset.ask, {choice: at.dataset.choice});
+  } else if (at = hit('retry')) {
+    return sendReply(S.stage, at.dataset.retry);
+  } else if (at = hit('keep-draft')) {
+    const id = at.dataset.keepDraft, text = stored('draft', S.stage, id).text;
+    keep('draft', S.stage, id, text ? {text} : {});
+    replyErrors.delete(replyKey(S.stage, id));
   } else if (at = hit('peek')) {
     S.pin = S.pin?.ask === at.dataset.peek && S.pin.choice === at.dataset.option ? null : {ask: at.dataset.peek, choice: at.dataset.option};
     // The map window draws what the selected option changes.
@@ -717,36 +926,17 @@ document.addEventListener('click', async event => {
   else if (!menu) return;
   render();
 });
-// An answer or words on a choice, sent only to a server that has just shown it knows the key. One
-// not sent says so on the choice, and words not sent stay in its box.
-async function send(ask, body) {
-  let why = '';
-  try {
-    const known = await proven();
-    if (!known) why = known === false ? 'the key of this page ended' : 'nothing answers on the laptop';
-    else {
-      const sent = await fetch(`/api/${encodeURIComponent(S.stage)}/answer`, {method: 'POST', headers: headed({'Content-Type': 'application/json'}), body: JSON.stringify(body)});
-      if (!sent.ok) why = sent.status === 403 ? 'the session no longer takes it here: put away, or the key ended' : `the server answered ${sent.status}`;
-    }
-  } catch (fault) { why = 'nothing answers on the laptop'; }
-  if (why) S.unsent[ask] = why; else delete S.unsent[ask];
-  S.drawn.asks = null;
-  render();
-  return !why;
-}
 // The person's own words on a choice: kept while typed, sent with Enter or the button.
 document.addEventListener('input', event => {
   const form = event.target.closest?.('form.say');
-  if (form) S.drafts[form.dataset.say] = event.target.value;
+  if (form) keep('draft', S.stage, form.dataset.say, {...stored('draft', S.stage, form.dataset.say), text: event.target.value});
 });
 document.addEventListener('submit', async event => {
   const form = event.target.closest?.('form.say');
   if (!form) return;
   event.preventDefault();
-  const says = (S.drafts[form.dataset.say] || '').trim();
-  if (!says) return;
-  if (await send(form.dataset.say, {id: form.dataset.say, says})) delete S.drafts[form.dataset.say];
-  tick();
+  const says = form.querySelector('input[name="says"]').value.trim();
+  if (says) return sendReply(S.stage, form.dataset.say, {says});
 });
 // The option under the pointer, or the one whose button has the focus.
 for (const kind of ['mouseover', 'focusin']) document.addEventListener(kind, event => {
@@ -768,6 +958,9 @@ $('play').addEventListener('click', () => {
   render();
 });
 window.addEventListener('hashchange', () => { if (named('stage')) { S.shelf = !!named('archived'); choose(named('stage'), S.shelf); place(); } tick(); });
+window.addEventListener('storage', event => {
+  if (event.key?.startsWith('aiviz:')) { memory.delete(event.key); render(); }
+});
 window.addEventListener('resize', render);
 // What the app calls (docs/page.md): an interface that only grows.
 window.aiviz = {
@@ -775,7 +968,8 @@ window.aiviz = {
     const start = typeof given === 'string' ? JSON.parse(given) : given;
     Object.assign(S, {key: start.key || '', view: start.view || '', started: true});
     if (start.stage) choose(start.stage);
-    if (mode() === 'part') Object.assign(S, {sel: start.part || null, inside: start.inside || ''});
+    Object.assign(S, {partView: start.part || null, partInside: start.inside || ''});
+    place();
     tick();
     pull();
   },
@@ -790,7 +984,7 @@ window.aiviz = {
   },
   say(ask, text) {
     if (!S.asks.some(a => a.id === ask && !a.answered)) return;
-    S.drafts[ask] = text;
+    keep('draft', S.stage, ask, {...stored('draft', S.stage, ask), text});
     render();
   },
 };

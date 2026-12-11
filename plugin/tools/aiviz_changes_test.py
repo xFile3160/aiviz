@@ -56,10 +56,11 @@ class ChangesTest(unittest.TestCase):
             "*** Delete File: lib/gone.py",
             "*** End Patch",
         ])
-        made, edited = aiviz_changes.patched(patch, "/w")
+        made, edited, removed = aiviz_changes.patched(patch, "/w")
         self.assertEqual((made["path"], made["new"], made["added"], made["touched"]), ("/w/lib/new.py", True, 2, ["fresh"]))
         self.assertEqual((edited["path"], edited["new"], edited["added"], edited["removed"]), ("/w/lib/lex.py", False, 1, 1))
         self.assertEqual((edited["before"], edited["after"]), ("def old():\n    pass", "def old():\n    return 1"))
+        self.assertEqual((removed["path"], removed["gone"], removed["removed"]), ("/w/lib/gone.py", True, None))
 
     def looked(self, seen, named, **given):
         """What a look finds, by the file's name."""

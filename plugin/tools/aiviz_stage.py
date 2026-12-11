@@ -10,8 +10,9 @@ is AIVIZ_NAME, or the name of the folder the session works in.
   agents/<agent>.json   what the hooks remember of each agent
   seen.json             the files of the map as they were when last looked at:
                         what a command changed is found against it
-  asks/<id>.json        a choice put to the person
-  answers/<id>.json     the person's answer to it
+  asks/<id>.json        a choice and its queued replies
+  receipts/<id>.json   a choice that got a final answer
+  answers/<id>.json    replies written by older page servers
   kept/                 the pictures that results and options show, as they were
 
 The live folder is readable by its owner only. It holds .key, the key the
@@ -32,11 +33,13 @@ is):
 
 import contextlib
 import datetime
+import hashlib
 import json
 import os
 import pathlib
 import re
 import secrets
+import tempfile
 import time
 
 MANIFEST = pathlib.Path(__file__).parent.parent / ".claude-plugin" / "plugin.json"
@@ -48,6 +51,27 @@ def home(folder) -> str:
     """The folder a session started in, when the app says it; else the one given. A session
     and the agents it starts may work in another folder later: a repository below, a worktree."""
     return os.environ.get("CLAUDE_PROJECT_DIR") or str(folder)
+
+
+def file_id(value: str) -> str:
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def session_root(live: pathlib.Path, session: str, fallback) -> str:
+    """The same project for a Codex hook in another cwd and its MCP server."""
+    if not session or os.environ.get("CLAUDE_PROJECT_DIR"):
+        return home(fallback)
+    file = live / ".sessions" / (file_id(session) + ".json")
+    root = read(file)
+    return root if isinstance(root, str) else str(fallback)
+
+
+def remember_root(live: pathlib.Path, session: str, cwd) -> None:
+    if session and not os.environ.get("CLAUDE_PROJECT_DIR"):
+        file = live / ".sessions" / (file_id(session) + ".json")
+        if not file.exists():
+            private(live)
+            write(file, os.path.abspath(cwd))
 
 
 def name(folder, session: str = "") -> str:
@@ -92,12 +116,18 @@ def secret(path: pathlib.Path, text: str) -> None:
     beside.replace(path)
 
 
-def write(path: pathlib.Path, value) -> None:
+def write(path: pathlib.Path, value, *, parents: bool = True) -> None:
     # Written beside and moved in, so the page never reads half a file.
-    path.parent.mkdir(parents=True, exist_ok=True)
-    beside = path.with_suffix(".part")
-    beside.write_text(json.dumps(value))
-    beside.replace(path)
+    if parents:
+        path.parent.mkdir(parents=True, exist_ok=True)
+    made = tempfile.NamedTemporaryFile(mode="w", dir=path.parent, suffix=".part", delete=False)
+    beside = pathlib.Path(made.name)
+    try:
+        with made:
+            json.dump(value, made)
+        beside.replace(path)
+    finally:
+        beside.unlink(missing_ok=True)
 
 
 def read(path: pathlib.Path):
@@ -127,19 +157,44 @@ def alone(stage: pathlib.Path, what: str, patience: float = 3.0):
         turn.unlink(missing_ok=True)
 
 
+def timestamp() -> str:
+    return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="microseconds")
+
+
 def record(stage: pathlib.Path, event: dict) -> None:
     """Adds one line to the stage's journal, with the time."""
     stage.mkdir(parents=True, exist_ok=True)
-    now = datetime.datetime.now(datetime.timezone.utc).isoformat()
-    with open(stage / "journal.jsonl", "a") as journal:
-        journal.write(json.dumps({"t": now, **event}) + "\n")
+    with open(stage / "journal.jsonl", "ab", buffering=0) as journal:
+        journal.write((json.dumps({"t": timestamp(), **event}) + "\n").encode())
+
+
+def generation(journal, stat) -> str:
+    """Identify a journal even if a replacement reuses its inode."""
+    line = journal.readline(65536)
+    journal.seek(0)
+    return f"{stat.st_dev}:{stat.st_ino}:{hashlib.sha256(line).hexdigest()[:24]}" if line.endswith(b"\n") else ""
+
+
+def event(line: bytes):
+    try:
+        event = json.loads(line)
+    except ValueError:
+        return None
+    return event if isinstance(event, dict) and isinstance(event.get("kind"), str) else None
 
 
 def journal(stage: pathlib.Path) -> list[dict]:
+    events = []
     try:
-        return [json.loads(line) for line in (stage / "journal.jsonl").read_text().splitlines() if line.strip()]
-    except (OSError, json.JSONDecodeError):
+        with open(stage / "journal.jsonl", "rb") as journal:
+            for line in journal:
+                if not line.endswith(b"\n"):
+                    break
+                if item := event(line):
+                    events.append(item)
+    except OSError:
         return []
+    return events
 
 
 def written(events: list[dict]) -> dict:

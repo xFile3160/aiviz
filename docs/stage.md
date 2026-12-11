@@ -14,14 +14,12 @@ it started, works in another folder: a repository below, a worktree. Where
 that variable is not set, it is the folder the server was started in and the
 one a hook is called from.
 
-The hooks are told which session they are called in; the server is not. The
-`PreToolUse` hook on the aiviz tools therefore adds the session's id to each
-call, as `session`, and the server names the stage from it. An app that does
-not pass that on leaves the server drawing under the folder's name alone;
-the session's hooks see that its own stage has no map after a drawing call,
-note it in a file `unsent` there, and work on the folder's stage from then
-on. The server, the hooks and the page all name the stage the same way
-(`plugin/tools/aiviz_stage.py`), and nothing else connects them.
+Codex includes the session and thread IDs in its MCP metadata. The session
+chooses the map and the thread identifies the agent. The hooks remember the
+project folder at session start so the MCP server and hooks agree on the
+map when they start in different directories. For clients that use the
+hook-supplied ID, `PreToolUse` adds `session` to the aiviz tool call. A client
+that supplies neither uses the folder's stage, recorded by an `unsent` file.
 
 What a session leaves without ever drawing a map is its hooks' notes only.
 They are removed at a later session's start, once a day old. A stage with a
@@ -45,8 +43,9 @@ one the agent works in; a changed file lands on the part either way.
   alive                touched every minute by the session's own server: a stage
                        whose `alive` is three minutes old, or missing, has ended
   unsent               the app did not hand the session to the server
-  asks/<id>.json       a choice put to the person
-  answers/<id>.json    the person's answer to it, or their words
+  asks/<id>.json       a choice and the person's queued replies
+  receipts/<id>.json  a choice after its final answer is handed to the agent
+  answers/<id>.json   replies for choices opened by an older plugin
   kept/                the image files that results and options show
 ~/.aiviz/live/.archive/
   invoice~6b895f96~20260314-101502/   a stage archived from the page, whole, under
@@ -132,10 +131,10 @@ writes and test results recorded on it so far, and each agent's last
 
 ## Choices
 
-`ask` writes `asks/<id>.json`: the question, the options, the recommended
-one, the part it is about, and whether the agent is waiting. The page lists
-these files. Your click writes `answers/<id>.json` with the option chosen.
-The waiting `ask` call picks it up and removes both; for a choice the agent
-no longer waits on, a hook does. What you write on a choice in place of
-choosing goes the same way as `says`; it is handed to the agent, kept in the
-choice's file under `said`, and the choice stays.
+`ask` writes `asks/<id>.json` with the question, options, recommendation,
+part, and the agent that asked. The page queues replies in that file, each
+with its request ID and whether it was handed off. The waiting tool takes
+them while it runs. After its wait expires, hooks for the agent that asked
+take them. Words leave the question open. A final answer moves the file to
+`receipts/`, where the server can still recognize retries. Older choices use
+their existing file in `answers/`.

@@ -99,7 +99,7 @@ def write(live: pathlib.Path) -> None:
     for question in ("How should tax round?", "Keep the old receipts?", "Split total()?"):
         call(live, name, "ask", question=question, options=OPTIONS, recommend="Half-up", part="rounding", wait=False)
     asked = sorted((live / name / "asks").glob("*.json"))
-    shapes = [{"leaning": True, "waited": False}, {"leaning": False, "waited": True, "said": ["Why not both?"]}, {"leaning": False, "waited": False}]
+    shapes = [{"leaning": True, "waited": False}, {"leaning": False, "waited": True, "wait_until": time.time() + 600, "said": ["Why not both?"]}, {"leaning": False, "waited": False}]
     for file, shape in zip(asked, shapes):
         aiviz_stage.write(file, {**aiviz_stage.read(file), **shape})
 

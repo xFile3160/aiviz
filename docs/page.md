@@ -19,6 +19,8 @@ follows the light or dark setting of your system.
     its session draws again, it starts a new picture.
     *Delete* removes its map, its history and its pictures from the machine,
     after asking once.
+  - The row counts parts to review. A waiting-choice button opens that
+    session and goes straight to its first pending choice.
   - *Archive (n)*, under the list, shows the archived pictures in place of
     the sessions, each with the moment it was archived. One opens like any
     other, map and replay; nothing is answered there. Its dots offer
@@ -51,6 +53,10 @@ follows the light or dark setting of your system.
 - **Before and Now.** Shown when the map has plans. *Before* draws the thing
   as it was: without the new parts, with the links of `to_before`. *Now*
   draws it as it is becoming.
+- **Since you last looked.** The page highlights edits, fresh demos, and
+  test, build, or lint outcomes that changed. Select an entry to open its
+  part or choice. *Mark reviewed* saves that point in this browser. A new
+  journal for the same session starts a new review.
 - **A choice**, above the map: the question and its options side by side,
   the recommended one marked. Each option shows what the agent gave for it:
   a case, a number, a table, a snippet or a picture, with *sketch* beside
@@ -65,6 +71,10 @@ follows the light or dark setting of your system.
   something else: what you write goes to the agent at once, and the choice
   stays open with your words under it. While the session waits for the
   answer it does not read the chat, and the choice says so.
+  Replies show when they are queued and when the tool or hook hands them
+  to the agent. The browser keeps a draft through a reload. If the page
+  loses its connection before confirming a send, *Retry reply* resends
+  the original request so a reply already saved is recognized.
 
   ![A choice between three records, with a question being written](images/words.png)
 
@@ -75,7 +85,10 @@ follows the light or dark setting of your system.
     as bars; pictures are shown before and after. *Earlier results* opens
     what was shown for it before that, each with its time: a failure the
     agent showed on the way is there, not beside the result that stands;
-  - its test results;
+  - its test, build and lint results, with captured output and a tool
+    label when available. A later edit on the same part marks the evidence
+    as stale. If the hook recorded when the command started, edits during
+    the run also mark it as stale;
   - its changed files, each with its lines added and removed and who changed
     it. A click on a file opens the code, removed lines struck through and
     added lines in green. A file a command changed shows the lines it put
@@ -164,9 +177,10 @@ Without `view` the page is as above.
 | `GET /api/proof?nonce=<text>` | A proof that this server knows the key, which does not reveal it. |
 | `GET /api/stages` | The pictures that have a journal: name, title, when last changed. |
 | `GET /api/now?since=<token>&wait=<seconds>` | Every session at once, for a page or an app that follows several: each one's title, when it began and last changed, whether it has ended, its choices, its latest test, build and lint results, who wrote last, and its state; which session to look at first (`look`); the server's clock (`now`); and a `token` that changes whenever any of it does. With `since` and `wait` (at most 25), held until the token differs from `since` or the wait ends. |
-| `GET /api/<name>/journal?from=<byte>&wait=<seconds>` | The journal's whole lines from that byte on, and the byte to ask from next. With `wait` (at most 25), held until there is a new line or the wait ends. A journal shorter than that byte began again: the answer says to read it from 0. Every answer also says which journal it is (`id`: one drawn again after an archive has another) and the server's clock in milliseconds (`now`), which a reader on another device measures ages by. |
-| `GET /api/<name>/asks` | The choices waiting, and the answer to each if one was given. |
-| `POST /api/<name>/answer` | `{"id", "choice"}`: your answer to a choice; or `{"id", "says"}`: your own words on it, at most 2000 characters. |
+| `GET /api/now?updates=1` | Active sessions and pending choices, with each journal's review cursor and the last material changes per part. |
+| `GET /api/<name>/journal?from=<byte>&wait=<seconds>&generation=<id>` | Complete lines, the next byte, the journal generation, the journal ID (`id`), and the server clock in milliseconds (`now`). Pass the previous generation to detect replacement even when the new journal is longer. A reset returns `next: 0`. With `wait` (at most 25), held until there is a new line or the wait ends. |
+| `GET /api/<name>/asks` | Open and queued choices. `?receipts=1` includes up to five recent completed choices. |
+| `POST /api/<name>/answer` | `{"id", "choice"}` or `{"id", "says"}` with up to 2000 characters. Send the same optional `request` id on a retry. A previously accepted request returns 200 again without adding another reply. |
 | `GET /kept/<name>/<file>` | A picture a result or an option shows. |
 | `POST /api/<name>/archive` | Moves the picture to the archive. |
 | `POST /api/<name>/delete` | Removes the picture for good. |
@@ -183,9 +197,8 @@ A request that also carries `X-Aiviz-Client: app` comes from an app, in a
 device: it does not count as a page open on this machine, so the page still
 opens here by itself as before.
 
-The one request that changes anything is the answer to a choice, and it can
-only do that: the choice must be one that is waiting, and the answer one of
-its options, or your own words, which are handed to the agent as text.
+An answer chooses one of the open choice's options or queues words to hand
+to the agent. A final selection closes the choice to new replies.
 
 ## In a device
 
@@ -203,7 +216,8 @@ A device plugged in over USB can show the page beside your desktop.
   from the device's own shell: again whenever the key changes and whenever
   the app is opened again. It opens nothing else and moves no window; an app
   you closed stays closed. The app decides which senders it takes a key from.
-- **Without one**, it opens the page in the device's browser, once for each
+  If the configured app or receiver is missing, the launcher waits for it.
+- **With both app settings unset**, it opens the page in the device's browser, once for each
   key. There the address carries the key, as on this machine, and whatever
   program holds the device's port when the page loads could read it: this
   is for devices in developer mode.
