@@ -134,6 +134,14 @@ class SummaryTest(unittest.TestCase):
         self.assertEqual(self.summary()["look"], "older")
         self.assertNotIn("focus", self.summary())
 
+    def test_look_prefers_a_live_stage_to_one_that_ended(self):
+        live, gone = self.stage("live"), self.stage("gone", alive=False)
+        self.quiet(live, 600)
+        self.quiet(gone, 240)
+        stages = {stage["name"]: stage for stage in self.summary()["stages"]}
+        self.assertEqual((stages["live"]["ended"], stages["gone"]["ended"]), (False, True))
+        self.assertEqual(self.summary()["look"], "live")
+
     def ago(self, seconds):
         return datetime.datetime.fromtimestamp(time.time() - seconds, datetime.timezone.utc).isoformat()
 

@@ -753,7 +753,8 @@ function drawTiles() {
       + `<span class="folder">${esc(folder(t.name))}</span><span class="title">${esc(t.title)}</span><span class="state ${STATES[t.state] || ''}">${esc(t.ended ? 'ended' : t.state)}</span></button>`
       + `<button class="tdots" data-menu="${esc(t.name)}" aria-label="Actions for ${esc(folder(t.name))}">⋯</button>`
       + (S.menu === t.name ? `<div class="tmenu"><button data-act="archive" data-on="${esc(t.name)}" data-named="${esc(folder(t.name))}">Archive</button><button class="danger" data-act="delete" data-on="${esc(t.name)}">Delete</button></div>` : '') + '</div>').join('')
-    + (shown.length < S.now.stages.length ? `<div data-tile="">${S.now.stages.length - shown.length} ended</div>` : '');
+    + (shown.length < S.now.stages.length ? `<div class="tilebox"><div data-tile="">${S.now.stages.length - shown.length} ended</div><button class="tdots" data-menu="ended" aria-label="Actions for the ended sessions">⋯</button>`
+      + (S.menu === 'ended' ? '<div class="tmenu"><button data-act="archive-ended">Archive all</button></div>' : '') + '</div>' : '');
   if (S.drawn.tiles !== html) $('tiles').innerHTML = S.drawn.tiles = html;
 }
 const asking = t => t.choices.some(c => c.answered == null);
@@ -787,6 +788,11 @@ function sure(what, text, yes) {
 }
 // Puts a stage away, brings it back or removes it, then shows what is left.
 async function act(kind, stage, name) {
+  if (kind === 'archive-ended') {
+    // The sessions folded into the ended tile, put away one by one.
+    for (const t of (S.now?.stages || []).filter(t => S.endedFold?.has(t.name) && !asking(t))) await act('archive', t.name, folder(t.name));
+    return;
+  }
   const away = S.shelf;
   if (kind === 'delete' && !(await sure(`Delete ${name}?`, 'Its map, its history and its pictures are removed from this machine. This cannot be undone.', 'Delete'))) return;
   const key = secret(), known = await proven(key);
@@ -944,6 +950,9 @@ async function tick() {
     }
     if (!S.stage && !APP && named('stage')) { S.shelf = !!named('archived'); choose(named('stage'), S.shelf); place(); }
     if (!S.stage && mode() === 'map' && S.now?.look) choose(S.now.look);
+    // A session you did not pick that has ended while another runs: the map goes to the running one.
+    const look = S.now?.look;
+    if (mode() === 'map' && !S.picked && S.summaries?.get(S.stage)?.ended && look && look !== S.stage && S.summaries.get(look) && !S.summaries.get(look).ended) { choose(look); tell('focus', look); }
     if (S.shelf && !S.away.length) S.shelf = false;
     if (S.events.length && !(S.shelved ? S.away : S.stages).some(stage => stage.name === S.stage)) choose(null);
     if (!S.stage) choose((S.shelf ? S.away : S.stages)[0]?.name || null, S.shelf);
@@ -1076,7 +1085,7 @@ document.addEventListener('click', async event => {
   else if (at = hit('act')) { render(); return act(at.dataset.act, at.dataset.on, at.dataset.named); }
   else if (at = hit('shelf')) { S.shelf = !!at.dataset.shelf; choose((S.shelf ? S.away : S.stages)[0]?.name || null, S.shelf); }
   else if (at = hit('stage')) choose(at.dataset.stage, S.shelf);
-  else if ((at = hit('tile')) && at.dataset.tile) { choose(at.dataset.tile); tell('focus', at.dataset.tile); if (APP) pull(); }
+  else if ((at = hit('tile')) && at.dataset.tile) { S.picked = true; choose(at.dataset.tile); tell('focus', at.dataset.tile); if (APP) pull(); }
   else if (at = hit('close')) { if (APP) return tell('closePart'); history.replaceState(null, '', '#' + new URLSearchParams({key: named('key'), stage: S.stage})); return render(); }
   else if (at = hit('listen')) return tell('listen', at.dataset.listen);
   else if (APP && mode() === 'map' && (at = hit('id'))) {

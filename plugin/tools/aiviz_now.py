@@ -139,7 +139,9 @@ def summary(live: pathlib.Path, now: int, cache: dict, *, updates: bool = False)
     for missing in cache.keys() - {str(live / stage["name"]) for stage in stages}:
         del cache[missing]
     needing = [stage for stage in stages if stage["state"] == "needs you"]
-    first = max(needing or stages, key=lambda stage: stage["active"], default=None)
+    # First a session that needs the person, then one still running, then any: the latest of them.
+    running = [stage for stage in stages if not stage["ended"]]
+    first = max(needing or running or stages, key=lambda stage: stage["active"], default=None)
     # The token follows what a reader shows, and the moments a stage stops counting as working.
     shown = [{**stage, "recent": now - stage["active"] < WORKING * 1000} for stage in stages]
     token = hashlib.sha256(json.dumps(shown, sort_keys=True).encode()).hexdigest()[:16]
