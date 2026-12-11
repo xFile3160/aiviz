@@ -76,6 +76,8 @@ h2{font-size:12px;font-weight:600;color:var(--soft);margin:18px 0 6px;text-trans
 .ask .say input{flex:1;min-width:0;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:5px 10px}
 .ask .opts+.cap{margin-top:10px}
 .part.dim{opacity:.35}
+.into{position:absolute;z-index:1;font-size:11px;line-height:18px;padding:0 8px;border-radius:9px;background:var(--card)}
+.ask .unsent{color:var(--remove);font-weight:600}
 .who{position:absolute;left:0;top:0;z-index:2;font-size:11px;font-weight:600;line-height:18px;padding:0 8px;border-radius:9px;background:var(--card);color:var(--ink);border:1px solid var(--ink);white-space:nowrap;transition:transform .45s cubic-bezier(.3,.7,.2,1),opacity .3s;will-change:transform}
 .who.main{background:var(--ink);color:var(--bg)}
 .who.away{opacity:0;pointer-events:none}
@@ -136,7 +138,9 @@ const W = 240, H = 92, GX = 70, GY = 20, ABOVE = 16, WARM = 90000, STALE = 60000
 // drafts: what is being written on each choice, by its id.
 // hover, pin: the option of a choice pointed at, or held by a click; peek: the one of them drawn on the map.
 // away: the stages put away; shelf: the list shows them; shelved: the stage open is one of them; menu: the row whose actions are open.
-const S = {stage: null, stages: [], away: [], shelf: false, shelved: false, menu: null, drafts: {}, hover: null, pin: null, peek: null, events: [], next: 0, cursor: null, mode: 'now', inside: '', sel: null, asks: [], open: new Set(), timer: null, drawn: {}};
+const S = {stage: null, stages: [], away: [], shelf: false, shelved: false, menu: null, drafts: {}, hover: null, pin: null, peek: null, events: [], next: 0, cursor: null, mode: 'now', inside: '', sel: null, asks: [], open: new Set(), timer: null, drawn: {}, id: null, skew: 0, unsent: {}};
+// The laptop's clock, as its server last told it: a device's own clock may be off by minutes.
+const clock = () => Date.now() + S.skew;
 const key = (inside, part) => (inside || '') + '\u0000' + part;
 
 // The journal up to a moment, as the page shows it.
@@ -230,7 +234,8 @@ function drawMap(view, F, now) {
       paths += `<path data-from="${esc(p.id)}" data-to="${esc(id)}" marker-end="url(#head)" d="M${x1} ${y1} C${x1 + bend} ${y1} ${x2 - bend} ${y2} ${x2} ${y2}"/>`;
     }));
     fit.innerHTML = `<svg width="${L.width}" height="${L.height}"><defs><marker id="head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M2 1L8 5L2 9" style="stroke:context-stroke;fill:none"/></marker></defs>${paths}</svg>`
-      + parts.map(p => `<button class="part" data-id="${esc(p.id)}" style="left:${L.at[p.id].x}px;top:${L.at[p.id].y}px"><span class="tag"></span><b class="label"></b><span class="note"></span><span class="head"></span></button>`).join('');
+      + parts.map(p => `<button class="part" data-id="${esc(p.id)}" style="left:${L.at[p.id].x}px;top:${L.at[p.id].y}px"><span class="tag"></span><b class="label"></b><span class="note"></span><span class="head"></span></button>`
+        + `<button class="into" data-into="${esc(p.id)}" hidden style="right:${L.width - L.at[p.id].x - W + 8}px;top:${L.at[p.id].y + H - 9}px">Open its map</button>`).join('');
     Object.assign(S.drawn, {signature, L});
   }
   const L = S.drawn.L, room = $('map').clientWidth, scale = Math.min(1, room / L.width);
@@ -256,6 +261,7 @@ function drawMap(view, F, now) {
     box.querySelector('.note').textContent = p.note || '';
     box.querySelector('.head').textContent = before ? '' : headline(slot, p.id);
     box.title = (p.files || []).join('\n');
+    fit.querySelector(`.into[data-into="${CSS.escape(p.id)}"]`).hidden = !!S.inside || !F.maps[p.id];
   });
   drawAgents(agents, L, F);
   fit.querySelectorAll('path[data-from]').forEach(path => {
@@ -386,6 +392,7 @@ function drawAsks(view) {
       + (a.leaning ? `<div class="cap">The agent goes ahead with ${esc(a.recommend)} meanwhile.</div>` : '')
       // The person's own words, in place of a choice: the agent is handed them at once, and the choice stays open.
       + (a.said || []).map(said => `<div class="said">You wrote: ${esc(said)}</div>`).join('')
+      + (S.unsent[a.id] ? `<div class="cap unsent">Not sent: ${esc(S.unsent[a.id])}.${S.drafts[a.id] ? ' Your words are still in the box.' : ''}</div>` : '')
       + (a.waited ? '<div class="cap">The session waits for this and does not read the chat meanwhile. To ask something first, write it here.</div>' : '')
       + `<form class="say" data-say="${esc(a.id)}"><input name="says" maxlength="2000" autocomplete="off" aria-label="Ask or say something else" placeholder="Ask or say something else" value="${esc(S.drafts[a.id] || '')}"><button>Send</button></form></div>`;
   }).join('');
@@ -479,7 +486,7 @@ function render() {
   const option = at && S.asks.find(a => a.id === at.ask && !a.answered && (a.inside || '') === S.inside)?.options.find(o => o.label === at.choice);
   S.peek = option?.parts?.length ? at : null;
   drawAsks(view);
-  drawMap(S.peek ? under(view, option) : view, F, S.cursor == null ? Date.now() : F.now);
+  drawMap(S.peek ? under(view, option) : view, F, S.cursor == null ? clock() : F.now);
   drawPanel(view, F);
   drawPictures();
 }
@@ -523,9 +530,9 @@ const where = () => (S.shelved ? 'archive/' : '') + encodeURIComponent(S.stage);
 function choose(stage, shelved = false) {
   if (stage === S.stage && shelved === S.shelved) return;
   S.pull?.abort();
-  Object.assign(S, {stage, shelved, events: [], next: 0, cursor: null, mode: 'now', inside: '', sel: null, asks: [], drawn: {}});
+  Object.assign(S, {stage, shelved, events: [], next: 0, id: null, cursor: null, mode: 'now', inside: '', sel: null, asks: [], drawn: {}});
   S.open.clear();
-  if (named('stage') !== (stage || '') || !!named('archived') !== shelved) history.replaceState(null, '', '#' + new URLSearchParams({key: named('key'), ...(stage ? {stage} : {}), ...(stage && shelved ? {archived: 1} : {})}));
+  if (named('stage') !== (stage || '') || !!named('archived') !== shelved) history.replaceState(null, '', '#' + new URLSearchParams({key: named('key'), ...(named('view') ? {view: named('view')} : {}), ...(stage ? {stage} : {}), ...(stage && shelved ? {archived: 1} : {})}));
   render();
   tick();
 }
@@ -567,11 +574,14 @@ async function follow() {
       S.pull = new AbortController();
       const read = await get(`/api/${where()}/journal?from=${S.next}&wait=20`, S.pull.signal);
       if (stage !== S.stage || shelved !== S.shelved) continue;
-      const restarted = read.next < S.next;
+      if (read.now) S.skew = read.now - Date.now();
+      // A journal that began again, or another one under the same name (drawn again after an archive): read from its start.
+      const restarted = read.next < S.next || (read.id !== undefined && S.id !== null && read.id !== S.id);
+      if (read.id !== undefined) S.id = read.id;
       if (restarted) Object.assign(S, {events: [], next: 0});
       else { S.events.push(...read.events); S.next = read.next; }
       if (restarted || read.events.length) render();
-    } catch (fault) { if (stage === S.stage && shelved === S.shelved) await nap(500); }
+    } catch (fault) { if (stage === S.stage && shelved === S.shelved) await nap(1000); }
   }
 }
 
@@ -590,12 +600,29 @@ document.addEventListener('click', async event => {
   else if (at = hit('id')) S.sel = S.sel === at.dataset.id ? null : at.dataset.id;
   else if (at = hit('earlier') || hit('file')) { const what = at.dataset.earlier || at.dataset.file; S.open.has(what) ? S.open.delete(what) : S.open.add(what); S.still = true; }
   else if (at = hit('ask')) {
-    if (await proven()) await fetch(`/api/${encodeURIComponent(S.stage)}/answer`, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Aiviz-Key': named('key')}, body: JSON.stringify({id: at.dataset.ask, choice: at.dataset.choice})});
+    await send(at.dataset.ask, {id: at.dataset.ask, choice: at.dataset.choice});
     return tick();
   } else if (at = hit('peek')) S.pin = S.pin?.ask === at.dataset.peek && S.pin.choice === at.dataset.option ? null : {ask: at.dataset.peek, choice: at.dataset.option};
   else if (!menu) return;
   render();
 });
+// An answer or words on a choice, sent only to a server that has just shown it knows the key. One
+// not sent says so on the choice, and words not sent stay in its box.
+async function send(ask, body) {
+  let why = '';
+  try {
+    const known = await proven();
+    if (!known) why = known === false ? 'the key of this page ended' : 'nothing answers on the laptop';
+    else {
+      const sent = await fetch(`/api/${encodeURIComponent(S.stage)}/answer`, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Aiviz-Key': named('key')}, body: JSON.stringify(body)});
+      if (!sent.ok) why = sent.status === 403 ? 'the session no longer takes it here: put away, or the key ended' : `the server answered ${sent.status}`;
+    }
+  } catch (fault) { why = 'nothing answers on the laptop'; }
+  if (why) S.unsent[ask] = why; else delete S.unsent[ask];
+  S.drawn.asks = null;
+  render();
+  return !why;
+}
 // The person's own words on a choice: kept while typed, sent with Enter or the button.
 document.addEventListener('input', event => {
   const form = event.target.closest?.('form.say');
@@ -606,9 +633,8 @@ document.addEventListener('submit', async event => {
   if (!form) return;
   event.preventDefault();
   const says = (S.drafts[form.dataset.say] || '').trim();
-  if (!says || !await proven()) return;
-  const sent = await fetch(`/api/${encodeURIComponent(S.stage)}/answer`, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Aiviz-Key': named('key')}, body: JSON.stringify({id: form.dataset.say, says})});
-  if (sent.ok) delete S.drafts[form.dataset.say];
+  if (!says) return;
+  if (await send(form.dataset.say, {id: form.dataset.say, says})) delete S.drafts[form.dataset.say];
   tick();
 });
 // The option under the pointer, or the one whose button has the focus.
