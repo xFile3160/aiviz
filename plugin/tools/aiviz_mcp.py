@@ -31,7 +31,10 @@ PLANS = ["new", "change", "remove"]
 MOST_PARTS = 14
 MOST_FILES = 8
 LONGEST = {"title": 80, "label": 30, "note": 70}
-DISPLAYS = ["case", "same", "number", "pictures", "table", "snippet"]
+DISPLAYS = ["case", "same", "number", "pictures", "table", "snippet", "chart"]
+SHAPES = ["map", "board", "story"]
+SERIES = (2, 200)  # values in a chart's series, fewest and most
+LINES = 4  # series in a chart, at most
 KEPT = 1200  # characters kept on each side of a snippet
 SHORT = 300  # characters of each side of a case
 LARGEST = 6000  # characters of a result
@@ -95,7 +98,8 @@ RESULT = {
         '{"type": "number", "unit": "ms", "bars": [{"label": "Before", "value": 48, "tone": "before"}, {"label": "After", "value": 24, "tone": "after"}]}; '
         '{"type": "pictures", "after": "<image file: PNG, JPEG, GIF or WebP>", "before": "<image file, optional>"}; '
         '{"type": "table", "columns": ["", "A", "B"], "rows": [["first", 11, {"before": 10, "after": 11}]]}; '
-        '{"type": "snippet", "after": "<a few lines>", "before": "<optional>"}. '
+        '{"type": "snippet", "after": "<a few lines>", "before": "<optional>"}; '
+        '{"type": "chart", "unit": "ms", "series": [{"label": "before", "values": [180, 905, 930]}, {"label": "after", "values": [930, 240, 181]}], "mark": <optional index of the moment that matters>} for a measure over time. '
         'Any of them may have a "caption", at most 80 characters. Not for files changed or test results: those are recorded by themselves.'
     ),
 }
@@ -109,6 +113,16 @@ TOOLS = [
             "properties": {
                 "title": {"type": "string", "description": f"What is being done, in a line: at most {LONGEST['title']} characters."},
                 "parts": {"type": "array", "items": PART, "description": f"At most {MOST_PARTS}."},
+                "shape": {
+                    "type": "string",
+                    "enum": SHAPES,
+                    "description": (
+                        "How the parts are best seen: map when they feed each other (code, architecture, a pipeline); "
+                        "board when they are independent pieces (the sections of a page, slides, the files of a sweep); "
+                        "story when the work is an investigation: one part per finding, in order, plan remove on a lead you ruled out. "
+                        "Leave it out and the page draws a map when parts link, a board when they do not."
+                    ),
+                },
                 "inside": INSIDE,
             },
         },
@@ -161,6 +175,7 @@ TOOLS = [
                                         "plan": {"type": "string", "enum": PLANS, "description": "For a part that is on the map: change (the default) or remove."},
                                         "note": {"type": "string", "description": f"How, in one line: at most {LONGEST['note']} characters."},
                                         "to": {"type": "array", "items": {"type": "string"}, "description": "What it leads to with this option."},
+                                        "shows": {"type": "object", "description": "What this part shows with this option, as a result is given to update (not same): drawn inside its card while the option is selected, e.g. its code or what comes out of it."},
                                     },
                                 },
                             },
@@ -279,9 +294,30 @@ def result(stage: pathlib.Path, given: dict, inside: str = "", part: str = "") -
         raise ValueError('a number needs "bars": [{"label", "value"}]')
     elif kind == "table" and not (shown.get("columns") and shown.get("rows")):
         raise ValueError('a table needs "columns" and "rows"')
+    elif kind == "chart":
+        charted(shown)
     if len(json.dumps(shown)) > LARGEST:
         raise ValueError(f"a result is at most {LARGEST} characters: show the part of it that matters")
     return shown
+
+
+def charted(shown: dict) -> None:
+    """A chart's series, checked; ValueError says what is wrong."""
+    series = shown.get("series")
+    if not isinstance(series, list) or not series:
+        raise ValueError('a chart needs "series": [{"label", "values": [numbers]}]')
+    if len(series) > LINES:
+        raise ValueError(f"a chart has at most {LINES} series")
+    for line in series:
+        values = line.get("values") if isinstance(line, dict) else None
+        if not isinstance(values, list) or not SERIES[0] <= len(values) <= SERIES[1]:
+            raise ValueError(f"each series of a chart has at least {SERIES[0]} and at most {SERIES[1]} values")
+        if not all(isinstance(value, (int, float)) and not isinstance(value, bool) for value in values):
+            raise ValueError("a chart's values are numbers")
+        if len(str(line.get("label") or "")) > LONGEST["label"]:
+            raise ValueError(f"a series' label is at most {LONGEST['label']} characters")
+    if len(str(shown.get("unit") or "")) > 12:
+        raise ValueError("a chart's unit is at most 12 characters")
 
 
 WORDS = set()  # the choices sent back once for showing nothing: (stage, question)
@@ -294,7 +330,7 @@ def changes(view, option: dict) -> list[dict]:
     by = {part["id"]: part for part in view["parts"]}
     found, under = [], [dict(part) for part in view["parts"]]
     for given in option["parts"]:
-        change = {key: given[key] for key in ("id", "label", "plan", "note", "to") if key in given}
+        change = {key: given[key] for key in ("id", "label", "plan", "note", "to", "shows") if key in given}
         there = by.get(change.get("id"))
         if there is None:
             if not change.get("id") or not change.get("label"):
@@ -339,10 +375,11 @@ def ask(stage: pathlib.Path, given: dict, wait: float) -> tuple[str, bool]:
             if option.get("parts"):
                 option["parts"] = changes(view, option)
         for option in options:
-            if option.get("shows"):
-                if option["shows"].get("type") == "same":
-                    raise ValueError("an option shows a case, a number, a snippet, a table or pictures, not same")
-                option["shows"] = result(stage, option["shows"])
+            for shown in [option] + list(option.get("parts") or []):
+                if shown.get("shows"):
+                    if shown["shows"].get("type") == "same":
+                        raise ValueError("an option shows a case, a number, a snippet, a table, a chart or pictures, not same")
+                    shown["shows"] = result(stage, shown["shows"])
     except ValueError as fault:
         return f"Not asked: {fault}.", True
     waits = given.get("wait", True)
@@ -428,6 +465,10 @@ def draw(tool: str, given: dict, stage: pathlib.Path) -> tuple[str, bool]:
             return f"No part {inside} to draw inside. The parts are: {', '.join(ids)}.", True
     if tool == "show":
         view = {"title": given.get("title", ""), "parts": given.get("parts") or []}
+        if "shape" in given:
+            if given["shape"] not in SHAPES:
+                return "Not drawn: a shape is one of map, board or story, or left out.", True
+            view["shape"] = given["shape"]
         return keep(stage, inside, view, None, given)
     view = aiviz_stage.read(file)
     named = given.get("id") if tool == "update" else given.get("part")

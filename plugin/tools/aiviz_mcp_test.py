@@ -137,7 +137,7 @@ class ServerTest(Stage):
         self.assertIn("is not a picture", text)
         self.assertEqual(len(list((self.stage / "kept").iterdir())), 1)
         for wrong, why in [
-            ({"type": "chart"}, "one of case"),
+            ({"type": "graph"}, "one of case"),
             ({"type": "case", "in": "x"}, 'needs "in" and "out"'),
             ({"type": "case", "in": "x" * 301, "out": "y"}, "small real case"),
             ({"type": "pictures", "after": "/no/such.png"}, "no file"),
@@ -250,6 +250,50 @@ class ServerTest(Stage):
         self.assertIn("without being asked", first["instructions"])
         self.assertEqual([t["name"] for t in aiviz_mcp.answer({"id": 2, "method": "tools/list"})["tools"]], ["show", "update", "ask"])
         self.assertIsNone(aiviz_mcp.answer({"id": 3, "method": "nothing/known"}))
+
+
+class CanvasTest(Stage):
+    def test_show_keeps_a_shape_and_refuses_an_unknown_one(self):
+        self.assertEqual(self.call("show", title="t", parts=PARTS, shape="board")[0], "Drawn.")
+        self.assertEqual(self.view()["shape"], "board")
+        self.call("update", id="a", note="changed")
+        self.assertEqual(self.view()["shape"], "board")
+        text, refused = self.call("show", title="t", parts=PARTS, shape="grid")
+        self.assertTrue(refused)
+        self.assertIn("map, board or story", text)
+        self.call("show", title="t", parts=PARTS)
+        self.assertNotIn("shape", self.view())
+
+    def test_a_chart_is_a_result_and_a_malformed_one_is_refused(self):
+        self.call("show", title="t", parts=PARTS)
+        chart = {"type": "chart", "unit": "ms", "mark": 2, "series": [{"label": "before", "values": [180, 182, 905, 930]}, {"label": "after", "values": [905, 540, 190, 181]}]}
+        self.assertEqual(self.call("update", id="a", result=chart)[0], "Drawn.")
+        self.assertEqual(self.journal("result")[-1]["result"], chart)
+        for wrong, said in [
+            ({"type": "chart"}, "series"),
+            ({"type": "chart", "series": [{"label": "x", "values": [1]}]}, "at least 2"),
+            ({"type": "chart", "series": [{"label": "x", "values": [1, "two"]}]}, "numbers"),
+            ({"type": "chart", "series": [{"label": "x", "values": [1, 2]}] * 5}, "at most 4"),
+            ({"type": "chart", "series": [{"label": "x" * 31, "values": [1, 2]}]}, "30 characters"),
+        ]:
+            text, refused = self.call("update", id="a", result=wrong)
+            self.assertTrue(refused, wrong)
+            self.assertIn(said, text)
+
+    def test_an_option_can_show_what_each_part_it_changes_shows(self):
+        self.call("show", title="t", parts=PARTS)
+        options = [
+            {"label": "Keep", "why": "nothing moves", "parts": [{"id": "a", "shows": {"type": "case", "in": "1", "out": "2", "was": "3"}}]},
+            {"label": "Split", "why": "two files", "parts": [{"id": "c", "label": "Policy", "to": ["b"], "shows": {"type": "snippet", "after": "class Policy:"}}]},
+        ]
+        self.assertFalse(self.call("ask", question="Which?", options=options, recommend="Keep", wait=False)[1])
+        (asked,) = [aiviz_stage.read(file) for file in (self.stage / "asks").glob("*.json")]
+        shown = {part["id"]: part["shows"] for option in asked["options"] for part in option["parts"]}
+        self.assertEqual(shown, {"a": {"type": "case", "in": "1", "out": "2", "was": "3"}, "c": {"type": "snippet", "after": "class Policy:"}})
+        same = [{**options[0], "parts": [{"id": "a", "shows": {"type": "same", "caption": "x"}}]}, options[1]]
+        text, refused = self.call("ask", question="Which again?", options=same, recommend="Keep", wait=False)
+        self.assertTrue(refused)
+        self.assertIn("not same", text)
 
 
 class AliveTest(Stage):

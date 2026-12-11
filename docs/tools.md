@@ -51,6 +51,19 @@ Draws the map, replacing the last one.
 With `inside` set to a part's id, the map drawn is that part's own: what it
 is made of. The page opens it from the part.
 
+`shape` says how the parts are best seen, and the page arranges the same
+cards that way:
+
+- `map`: they feed each other, as code, an architecture or a pipeline do.
+- `board`: they are independent pieces, as the sections of a page, slides or
+  the files of a sweep are: to come, doing, done.
+- `story`: the work is an investigation, one part per finding, in order. A
+  part with `plan` `remove` is a lead ruled out: it fades to its line.
+
+Left out, the page draws a map when any part leads to another, and a board
+when none does. It stays until the next `show`; you, not the person, choose
+it, since a view the person picks for one turn may not fit the next.
+
 ## `update`
 
 One part of the map. It does one or more of:
@@ -81,6 +94,7 @@ sentence saying so. Any of them may have a `caption` (80 characters).
 | `pictures` | `after`, and `before` when there is one: image files | A picture of the work. The files are copied into the stage, so they stay as they were. Only a PNG, JPEG, GIF or WebP file of 20 MB at most is accepted, recognised by its content, not its name: the page serves what is copied, so nothing else on the machine can be put there. |
 | `table` | `columns`, `rows`; a cell is a value or `{"before", "after"}` | A few values side by side. |
 | `snippet` | `after`, and `before` when there is one | A few lines of code or text (1,200 characters a side). |
+| `chart` | `series`: up to 4 of `{"label", "values"}`, 2 to 200 numbers each; `unit`; `mark`, the index of the moment that matters | A measure over time: latency, a hit rate, a count. The last value of each series is labelled. |
 
 `same` is the one result that could be said without being true, so it is
 checked: it is refused unless a change is recorded on the part and a test
@@ -123,8 +137,10 @@ Puts a choice to you, with every option shown.
   option. For a part that is on the map: its `id` and a `plan`, `change` or
   `remove` (`change` when left out), with a `note` and its `to` when they
   change. For a part the
-  option adds: a new `id`, a `label`, and its `to`. The map itself is not
-  changed by a choice.
+  option adds: a new `id`, a `label`, and its `to`. Each may also have
+  `shows`, a result of any type but `same`: what that part shows with this
+  option, drawn inside its card while the option is selected, such as its
+  code or what comes out of it. The map itself is not changed by a choice.
 - `sketch` says that what an option shows is not run or built: a mock-up, an
   expected value. The page marks it.
 - **Every option is shown, or none is.** A choice in which some options show
