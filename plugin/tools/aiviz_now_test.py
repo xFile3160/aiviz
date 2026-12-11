@@ -123,12 +123,60 @@ class SummaryTest(unittest.TestCase):
         (stage / "alive").unlink()
         self.assertTrue(self.only(self.summary())["ended"])
 
-    def test_focus_prefers_a_stage_that_needs_the_person_then_the_latest(self):
+    def test_look_prefers_a_stage_that_needs_the_person_then_the_latest(self):
         older, newer = self.stage("older"), self.stage("newer")
         self.quiet(older, 60)
-        self.assertEqual(self.summary()["focus"], "newer")
+        self.assertEqual(self.summary()["look"], "newer")
         self.ask("older")
-        self.assertEqual(self.summary()["focus"], "older")
+        self.assertEqual(self.summary()["look"], "older")
+        self.assertNotIn("focus", self.summary())
+
+    def ago(self, seconds):
+        return datetime.datetime.fromtimestamp(time.time() - seconds, datetime.timezone.utc).isoformat()
+
+    def focus(self, name, who="main", seconds=0):
+        self.line(name, kind="focus", part="a", also=[], who=who, **{"as": ""}, tool="Bash", what="Bash build", t=self.ago(seconds))
+
+    def idle(self, name, who="main"):
+        self.line(name, kind="idle", who=who, **{"as": ""})
+
+    def test_a_long_command_keeps_a_session_working(self):
+        stage = self.stage("s")
+        self.focus("s", seconds=300)
+        self.quiet(stage, 300)
+        self.assertEqual(self.only(self.summary())["state"], "working")
+
+    def test_a_turn_that_ended_leaves_the_session_quiet_at_once(self):
+        self.stage("s")
+        self.focus("s")
+        self.idle("s")
+        self.assertEqual(self.only(self.summary())["state"], "quiet")
+
+    def test_an_agent_that_ends_leaves_the_session_working_while_another_works(self):
+        self.stage("s")
+        self.focus("s", who="main")
+        self.focus("s", who="a1b2")
+        self.idle("s", who="a1b2")
+        self.assertEqual(self.only(self.summary())["state"], "working")
+        self.idle("s", who="main")
+        self.assertEqual(self.only(self.summary())["state"], "quiet")
+
+    def test_a_focus_left_open_ten_minutes_is_quiet(self):
+        stage = self.stage("s")
+        self.focus("s", seconds=11 * 60)
+        self.quiet(stage, 11 * 60)
+        self.assertEqual(self.only(self.summary())["state"], "quiet")
+
+    def test_a_session_that_ended_mid_call_is_not_working(self):
+        stage = self.stage("s")
+        self.focus("s")
+        self.age(stage / "alive", 200)
+        self.assertEqual(self.only(self.summary())["state"], "quiet")
+
+    def test_what_decides_the_state_stays_out_of_the_summary(self):
+        self.stage("s")
+        self.focus("s")
+        self.assertEqual(set(self.only(self.summary())) - {"name", "title", "first", "changed", "results", "write", "ended", "active", "choices", "state"}, set())
 
     def test_tiles_are_ordered_by_their_first_line(self):
         self.stage("b~2")
@@ -185,6 +233,9 @@ class FixtureTest(unittest.TestCase):
         kinds = {event["result"]["type"] for event in aiviz_stage.journal(live / "results~fixture1") if event["kind"] == "result"}
         self.assertEqual(kinds, {"case", "same", "number", "pictures", "table", "snippet"})
         self.assertTrue(list((live / "results~fixture1" / "inside").glob("*.json")))
+        at_work = {event["who"]: event["what"] for event in aiviz_stage.journal(live / "results~fixture1") if event["kind"] == "focus"}
+        self.assertEqual(at_work, {"main": "Bash tests", "a1b2c3": "Read parse.py"})
+        self.assertEqual(found["results~fixture1"]["state"], "working")
         self.assertEqual(len(list((live / ".archive").iterdir())), 1)
 
 

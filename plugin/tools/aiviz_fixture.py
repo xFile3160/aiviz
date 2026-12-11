@@ -5,7 +5,8 @@
 
 Serve it with AIVIZ_LIVE=<folder> python3 aiviz_page.py. It holds:
 
-  results~fixture1   a part showing each kind of result, a written file, an inner map
+  results~fixture1   a part showing each kind of result, a written file, an inner map,
+                     and two agents at work
   choices~fixture2   three choices: one the agent goes ahead on, one it waits on,
                      one whose wait ran out, and words written on one of them
   quiet~fixture3     a session alive and idle for ten minutes
@@ -90,6 +91,8 @@ def write(live: pathlib.Path) -> None:
         for part, shown in results:
             call(live, name, "update", id=part, result=shown)
     call(live, name, "show", inside="rounding", title="Inside rounding", parts=[{"id": "mode", "label": "mode", "to": ["apply"]}, {"id": "apply", "label": "apply()"}])
+    line(live, name, kind="focus", part="parse", also=[], who="a1b2c3", **{"as": "Explore"}, tool="Read", what="Read parse.py")
+    line(live, name, kind="focus", part="total", also=[], who="main", **{"as": ""}, tool="Bash", what="Bash tests")
 
     name = "choices~fixture2"
     call(live, name, "show", title="Pick how tax rounds", parts=PARTS)
