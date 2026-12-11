@@ -127,7 +127,7 @@ svg.spark{width:100%;height:100%;overflow:visible}svg.spark path{fill:none;strok
 @keyframes wag{from{transform:rotate(-8deg)}to{transform:rotate(10deg)}}
 @keyframes puff{0%,57%{opacity:0;transform:translate(0,0) scale(.4)}61%{opacity:.9}72%,100%{opacity:0;transform:translate(var(--dx),-16px) scale(1.2)}}
 @media (prefers-reduced-motion:reduce){.fox .body,.fox .tail,.fox .puff,.coming i{animation:none}.fox .body{transform:translate(60px,97px)}}
-/* In a device app the page is the window: nothing of a browser. */
+/* In an app the page is the window: nothing of a browser. */
 html[data-app] *{-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;scrollbar-width:none}
 html[data-app] input,html[data-app] textarea{-webkit-user-select:text;user-select:text}
 html[data-app],html[data-app] body{overscroll-behavior:none;touch-action:pan-x pan-y}
@@ -168,7 +168,7 @@ pre .add{color:var(--new)}pre .del{color:var(--remove);text-decoration:line-thro
 #moment{color:var(--soft);font-size:12px;min-width:150px;text-align:right}
 .empty{color:var(--soft);margin-top:40px}
 #tiles{display:none}
-/* One window's worth (view=map, part or choice), as a device's windows show the page: no list, larger text and targets. */
+/* One window's worth (view=map, part or choice), as an app's windows show the page: no list, larger text and targets. */
 body[data-view]{display:block;font-size:16px}
 body[data-view] #rail,body[data-view] #replay{display:none}
 body[data-view] main{padding-bottom:16px}
@@ -246,7 +246,7 @@ const BOX_W = 248, BOX_H = 122, GX = 70, GY = 20, ABOVE = 16, WARM = 90000, STAL
 // hover, pin: the option of a choice pointed at, or held by a click; peek: the one of them drawn on the map.
 // away: the stages put away; shelf: the list shows them; shelved: the stage open is one of them; menu: the row whose actions are open.
 const S = {stage: null, stages: [], away: [], summaries: new Map(), shelf: false, shelved: false, menu: null, hover: null, pin: null, peek: null, events: [], next: 0, generation: '', phase: 0, cursor: null, mode: 'now', inside: '', sel: null, asks: [], open: new Set(), timer: null, now: null, skew: 0, key: '', view: '', started: !window.AivizApp, lockedAt: 0, drawn: {}};
-// In a device app, the app's bridge (see docs/page.md): it hands the page its key and view with aiviz.start,
+// In an app, the app's bridge (see docs/page.md): it hands the page its key and view with aiviz.start,
 // and opens and closes windows on the page's calls. Without it, the page is a browser's.
 const APP = window.AivizApp || null, BRIDGE = 1;
 if (APP) {
@@ -259,9 +259,9 @@ function tell(name, ...args) { if (typeof APP?.[name] === 'function') APP[name](
 // The key: in a browser after the # of the address, so no server is sent it; in the app, from aiviz.start only.
 const secret = () => APP ? S.key : named('key');
 const headed = (more = {}, key = secret()) => ({'X-Aiviz-Key': key, ...(APP ? {'X-Aiviz-Client': 'app'} : {}), ...more});
-// The window's worth the page draws: '' for the whole page, or map, part or choice (a device's windows).
+// The window's worth the page draws: '' for the whole page, or map, part or choice (an app's windows).
 const mode = () => { const view = APP ? S.view : named('view'); return ['map', 'part', 'choice'].includes(view) ? view : ''; };
-// A part's size: larger in a device's window, for its text and for a pinch.
+// A part's size: larger in an app's window, for its text and for a pinch.
 const box = () => mode() ? (S.compact ? [236, 92] : [252, 132]) : [BOX_W, BOX_H];
 // The laptop's clock, as its server last told it: a device's own clock may be off by minutes.
 const clock = () => Date.now() + S.skew;
@@ -827,7 +827,7 @@ function render() {
   if (S.cursor == null) { S.fold = F; S.folded = n; }
   const main = F.maps[''];
   if (mode()) document.body.dataset.view = mode(); else delete document.body.dataset.view;
-  const lacking = missing(), note = lacking.length ? `This view needs a newer device app (it lacks ${lacking.join(', ')}): update the device app.` : '';
+  const lacking = missing(), note = lacking.length ? `This view needs a newer app (it lacks ${lacking.join(', ')}): update the app.` : '';
   if ($('note').textContent !== note) $('note').textContent = note;
   drawTiles();
   $('connection').textContent = S.online === false && S.opened && !S.locked ? 'Connection lost. Waiting for aiviz…' : '';
@@ -916,7 +916,7 @@ async function drawPictures() {
 // Where the stage open is asked for: among the sessions, or among the ones put away.
 const where = () => (S.shelved ? 'archive/' : '') + encodeURIComponent(S.stage);
 // What the app's windows say while the page cannot read: never an address to open or a command to run,
-// which the person cannot do in a device.
+// which the person cannot do on a device.
 function waiting() {
   if (!S.started) return 'Waiting for the laptop.';
   if (!S.locked) { S.lockedAt = 0; return S.stage ? 'No map yet. It appears when the agent draws one.' : 'No session has drawn a map yet.'; }
@@ -1147,7 +1147,7 @@ document.addEventListener('submit', async event => {
 });
 // The option under the pointer, or the one whose button has the focus.
 for (const kind of ['mouseover', 'focusin']) document.addEventListener(kind, event => {
-  // A pinch in a device fires both: there an option is selected by the pinch alone.
+  // A pinch on a device fires both: there an option is selected by the pinch alone.
   if (APP || mode() === 'choice') return;
   // The box a person writes in gets the focus back each time the choices are drawn: that is no pointing.
   if (kind === 'focusin' && event.target.closest?.('form.say')) return;

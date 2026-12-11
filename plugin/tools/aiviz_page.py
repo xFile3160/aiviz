@@ -355,7 +355,7 @@ def handler(live: pathlib.Path, hosts: set):
                 return self.send(200, json.dumps({"proof": proof(live, query.get("nonce", [""])[0][:64]), "version": self.server.version}).encode())
             if not self.keyed():
                 return self.send(403)
-            if self.headers.get("X-Aiviz-Client") != "app":  # an app in a device is not a page open on this machine
+            if self.headers.get("X-Aiviz-Client") != "app":  # an app on a device is not a page open on this machine
                 self.server.seen()
             if parts == ["api", "stages"]:
                 return self.send(200, json.dumps(stages(live)).encode())

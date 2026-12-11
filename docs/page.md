@@ -123,7 +123,7 @@ list of sessions and the choices are asked for every second.
 
 ## One window's worth
 
-A device shows the page in windows of their own (see [in a device](#in-a-device)).
+An app can show the page in windows of its own (see [in an app](#in-an-app)).
 With `view` after the `#`, the page draws one of them, larger: text at least 16
 pixels, labels 14, everything you pick at least 48 by 48, and no list on the left
 or bar at the bottom.
@@ -206,36 +206,20 @@ Every request but the first two must carry the key in the `X-Aiviz-Key`
 header. Without it the answer is 403. The key is never part of a request's
 address.
 
-A request that also carries `X-Aiviz-Client: app` comes from an app, in a
-device: it does not count as a page open on this machine, so the page still
+A request that also carries `X-Aiviz-Client: app` comes from an app that
+shows the page: it does not count as a page open on this machine, so the page still
 opens here by itself as before.
 
 An answer chooses one of the open choice's options or queues words to hand
 to the agent. A final selection closes the choice to new replies.
 
-## In a device
+## In an app
 
-A device plugged in over USB can show the page beside your desktop.
-
-- `python3 plugin/tools/aiviz_device.py` keeps it bridged: the device reaches
-  the page at its own `127.0.0.1:8377` through `adb reverse`, and after a USB
-  reset the bridge is set again within a second or two. Run it on this
-  machine while a session serves the page; it runs until stopped, and only
-  one runs at a time. `AIVIZ_DEVICE_SERIAL` picks a device when several are
-  plugged in.
-- **With an app in the device** (`AIVIZ_DEVICE_APP`, its activity, and
-  `AIVIZ_DEVICE_RECEIVER`, its broadcast receiver, each as `package/.Name`), it
-  opens the app once and hands it the key and the port in a broadcast, sent
-  from the device's own shell: again whenever the key changes and whenever
-  the app is opened again. It opens nothing else and moves no window; an app
-  you closed stays closed. The app decides which senders it takes a key from.
-  If the configured app or receiver is missing, the launcher waits for it.
-- **With both app settings unset**, it opens the page in the device's browser, once for each
-  key. There the address carries the key, as on this machine, and whatever
-  program holds the device's port when the page loads could read it: this
-  is for devices in developer mode.
-- The key is never printed, and never put in a command's arguments on this
-  machine: every command that carries it is written to `adb shell`'s input.
+An app can show the page in windows of its own, on this machine or on a
+device bridged to it: over USB, `adb reverse` makes this machine's port the
+device's own `127.0.0.1:8377`. The app gets the page's key from a program it
+trusts on this machine, never from an address, and gives it only to a server
+that has just proved it knows it (`GET /api/proof`).
 
 ### The bridge to an app
 
@@ -244,7 +228,7 @@ An app shows the page in its own web views, one per window, with `view` set
 `AivizApp` before the page runs. The page then asks for nothing until the app
 starts it, takes its key only from the app, never from its address, marks
 every request with `X-Aiviz-Client: app`, and holds no request open, since a
-device's web views share six connections: it reads again each time the app
+app's web views share six connections: it reads again each time the app
 says something changed.
 
 The page calls, when the app offers them:
@@ -269,8 +253,8 @@ The app calls:
 | `aiviz.say(ask, text)` | Puts spoken words in that choice's box; dropped once the choice is closed. |
 
 This interface only grows: names are not taken away or given another
-meaning. A view that needs a call the app does not offer says *update the
-device app*.
+meaning. A view that needs a call the app does not offer says to update the
+app.
 
 ## Who can reach it
 
@@ -317,10 +301,10 @@ You, on this machine.
   pictures the agent attached, and the agent can attach only real image
   files ([the tools](tools.md#results)).
 
-- **A device.** Over `adb reverse` the device reaches this machine's port as
-  its own: any app in it can. An app is handed the key only in a broadcast
-  from the device's shell, and asks nothing before it has it; the page's
-  proof and the key work there as here.
+- **A bridged device.** Over `adb reverse` a device reaches this machine's
+  port as its own: any app on it can. An app that shows the page asks
+  nothing before it is handed the key, and the page's proof and the key work
+  there as here.
 
 To look from another device, forward the port yourself, for instance with
 `ssh -L 8377:127.0.0.1:8377 <this machine>`, and open the same address
