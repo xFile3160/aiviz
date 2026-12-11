@@ -42,6 +42,8 @@ one the agent works in; a changed file lands on the part either way.
   journal.jsonl        everything that happened, a line each
   agents/<agent>.json  what the hooks remember of each agent
   seen.json            the files of the map as they were when last looked at
+  alive                touched every minute by the session's own server: a stage
+                       whose `alive` is three minutes old, or missing, has ended
   unsent               the app did not hand the session to the server
   asks/<id>.json       a choice put to the person
   answers/<id>.json    the person's answer to it, or their words

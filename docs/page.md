@@ -95,6 +95,29 @@ holds the request until a line is written (or 20 seconds pass), so a call an
 agent makes is on the page some 10 to 20 ms after its hook records it. The
 list of sessions and the choices are asked for every second.
 
+## One window's worth
+
+A device shows the page in windows of their own (see [in a device](#in-a-device)).
+With `view` after the `#`, the page draws one of them, larger: text at least 16
+pixels, labels 14, everything you pick at least 48 by 48, and no list on the left
+or bar at the bottom.
+
+- `view=map`: the map of the session in focus, with *Before* and *Now*, and the
+  sessions as tiles along the bottom, in the order they began, each with its
+  folder, its map's title and one word for its state: *needs you*, *tests
+  failing*, *working* or *quiet*. A tile brings its session into focus.
+  Sessions that had ended when the page opened share one tile; one that ends
+  while it is open is dimmed where it is, so no tile moves under your hand; one
+  with an open choice never folds away. A map wider than the window keeps its
+  size and pans.
+- `view=part&stage=<name>&part=<id>`, with `&inside=<id>` for a part of a map
+  inside a part: that part's panel, with *Close*.
+- `view=choice&stage=<name>`: the session's open choices. An option is selected
+  only by picking it, never by pointing at it; picking it again clears it, and
+  *Choose* shows on the selected option only.
+
+Without `view` the page is as above.
+
 ## The server behind it
 
 `plugin/tools/aiviz_page.py` serves the page with Python's standard library.
@@ -137,10 +160,11 @@ list of sessions and the choices are asked for every second.
 
 | Request | Answer |
 | --- | --- |
-| `GET /` | The page. It holds no data. |
+| `GET /` | The page. It holds no data. With `?nonce=<text>`, its answer carries `X-Aiviz-Page-Proof`: a proof, made with the key, of that text and of the page's own bytes, by which an app that loads the page checks it came from this server, unchanged. |
 | `GET /api/proof?nonce=<text>` | A proof that this server knows the key, which does not reveal it. |
 | `GET /api/stages` | The pictures that have a journal: name, title, when last changed. |
-| `GET /api/<name>/journal?from=<byte>&wait=<seconds>` | The journal's whole lines from that byte on, and the byte to ask from next. With `wait` (at most 25), held until there is a new line or the wait ends. A journal shorter than that byte began again: the answer says to read it from 0. |
+| `GET /api/now?since=<token>&wait=<seconds>` | Every session at once, for a page or an app that follows several: each one's title, when it began and last changed, whether it has ended, its choices, its latest test, build and lint results, who wrote last, and its state; which session to look at first (`look`); the server's clock (`now`); and a `token` that changes whenever any of it does. With `since` and `wait` (at most 25), held until the token differs from `since` or the wait ends. |
+| `GET /api/<name>/journal?from=<byte>&wait=<seconds>` | The journal's whole lines from that byte on, and the byte to ask from next. With `wait` (at most 25), held until there is a new line or the wait ends. A journal shorter than that byte began again: the answer says to read it from 0. Every answer also says which journal it is (`id`: one drawn again after an archive has another) and the server's clock in milliseconds (`now`), which a reader on another device measures ages by. |
 | `GET /api/<name>/asks` | The choices waiting, and the answer to each if one was given. |
 | `POST /api/<name>/answer` | `{"id", "choice"}`: your answer to a choice; or `{"id", "says"}`: your own words on it, at most 2000 characters. |
 | `GET /kept/<name>/<file>` | A picture a result or an option shows. |
@@ -155,9 +179,71 @@ Every request but the first two must carry the key in the `X-Aiviz-Key`
 header. Without it the answer is 403. The key is never part of a request's
 address.
 
+A request that also carries `X-Aiviz-Client: app` comes from an app, in a
+device: it does not count as a page open on this machine, so the page still
+opens here by itself as before.
+
 The one request that changes anything is the answer to a choice, and it can
 only do that: the choice must be one that is waiting, and the answer one of
 its options, or your own words, which are handed to the agent as text.
+
+## In a device
+
+A device plugged in over USB can show the page beside your desktop.
+
+- `python3 plugin/tools/aiviz_device.py` keeps it bridged: the device reaches
+  the page at its own `127.0.0.1:8377` through `adb reverse`, and after a USB
+  reset the bridge is set again within a second or two. Run it on this
+  machine while a session serves the page; it runs until stopped, and only
+  one runs at a time. `AIVIZ_DEVICE_SERIAL` picks a device when several are
+  plugged in.
+- **With an app in the device** (`AIVIZ_DEVICE_APP`, its activity, and
+  `AIVIZ_DEVICE_RECEIVER`, its broadcast receiver, each as `package/.Name`), it
+  opens the app once and hands it the key and the port in a broadcast, sent
+  from the device's own shell: again whenever the key changes and whenever
+  the app is opened again. It opens nothing else and moves no window; an app
+  you closed stays closed. The app decides which senders it takes a key from.
+- **Without one**, it opens the page in the device's browser, once for each
+  key. There the address carries the key, as on this machine, and whatever
+  program holds the device's port when the page loads could read it: this
+  is for devices in developer mode.
+- The key is never printed, and never put in a command's arguments on this
+  machine: every command that carries it is written to `adb shell`'s input.
+
+### The bridge to an app
+
+An app shows the page in its own web views, one per window, with `view` set
+(see [one window's worth](#one-windows-worth)). It adds a JavaScript object
+`AivizApp` before the page runs. The page then asks for nothing until the app
+starts it, takes its key only from the app, never from its address, marks
+every request with `X-Aiviz-Client: app`, and holds no request open, since a
+device's web views share six connections: it reads again each time the app
+says something changed.
+
+The page calls, when the app offers them:
+
+| Call | When |
+| --- | --- |
+| `AivizApp.ready(view, bridge)` | Once, when the page can be started; `bridge` is the version of this interface the page speaks, now `1`. |
+| `AivizApp.focus(stage)` | A tile is picked. |
+| `AivizApp.part(stage, inside, part)` | A part of the map is picked: the app shows it in a window of its own. |
+| `AivizApp.closePart()` | The same part is picked again, or *Close* in the part's window. |
+| `AivizApp.preview(stage, ask, option, parts)` | An option is selected (`option` null when cleared); `parts` is its parts as JSON. |
+| `AivizApp.listen(ask)` | *Speak* by a choice's box. |
+
+The app calls:
+
+| Call | What it does |
+| --- | --- |
+| `aiviz.start({key, port, view, stage, part, inside})` | Starts the page. |
+| `aiviz.rekey(key)` | A new key, with no reload: what is typed, the focus and the open part stay. |
+| `aiviz.changed(token, now)` | Something changed (`token` and `now` from `/api/now`): the page reads what it shows again. |
+| `aiviz.preview(stage, ask, option, parts)` | The map goes to Now and draws what the option changes (`option` null clears it). |
+| `aiviz.say(ask, text)` | Puts spoken words in that choice's box; dropped once the choice is closed. |
+
+This interface only grows: names are not taken away or given another
+meaning. A view that needs a call the app does not offer says *update the
+device app*.
 
 ## Who can reach it
 
@@ -203,6 +289,11 @@ You, on this machine.
 - **Pictures.** The only files the page serves besides itself are the
   pictures the agent attached, and the agent can attach only real image
   files ([the tools](tools.md#results)).
+
+- **A device.** Over `adb reverse` the device reaches this machine's port as
+  its own: any app in it can. An app is handed the key only in a broadcast
+  from the device's shell, and asks nothing before it has it; the page's
+  proof and the key work there as here.
 
 To look from another device, forward the port yourself, for instance with
 `ssh -L 8377:127.0.0.1:8377 <this machine>`, and open the same address

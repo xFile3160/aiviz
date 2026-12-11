@@ -125,6 +125,13 @@ All are environment variables, set where the session is started.
 | `AIVIZ_WAIT` | `600` | Seconds the agent waits for your answer to a choice before going on with what does not depend on it. |
 | `AIVIZ_OPEN` | `1` | `0` keeps the page from being opened in your browser: at a session's first map, and again when an open page lost its key to a restart. |
 
+To show the page in a device plugged in over USB, run
+`python3 plugin/tools/aiviz_device.py` while a session serves it: it keeps the
+device bridged to the page and opens it there, in the browser or in an app
+that takes the key. Without an app the address carries the key in the
+device as it does here, so keep that to a device in developer mode
+([in a device](docs/page.md#in-a-device)).
+
 ## What stays on your machine
 
 Everything. The page is served on `127.0.0.1` only and loads nothing from the
