@@ -61,12 +61,7 @@ h2{font-size:12px;font-weight:600;color:var(--soft);margin:18px 0 6px;text-trans
 .part .head{font-family:var(--mono);font-size:12px;margin-top:5px}
 @keyframes focus{0%,100%{box-shadow:0 0 0 1px var(--ink),0 0 0 1px color-mix(in srgb,var(--ink) 40%,transparent)}50%{box-shadow:0 0 0 1px var(--ink),0 0 0 7px color-mix(in srgb,var(--ink) 0%,transparent)}}
 #panel,#off,#asks{max-width:980px}
-#review{max-width:980px;margin:0 0 14px}
-#review header{display:flex;align-items:center;gap:12px;margin-bottom:8px}
-#review header h2{margin:0;color:var(--ink);font-size:14px}
-#review button{font-size:12px}
-#review .entries{display:flex;flex-wrap:wrap;gap:6px}
-#connection:empty,#review:empty{display:none}
+#connection:empty{display:none}
 .ask{border:1.5px solid var(--ink);border-radius:10px;padding:12px 14px;margin-bottom:14px}
 .ask .opts{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
 .ask .opt{flex:1 1 260px;min-width:0;display:flex;flex-direction:column;gap:6px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;cursor:default}
@@ -195,7 +190,6 @@ form.say .listen{margin-left:6px}
 <h1 id="title"></h1>
 <div id="connection" class="cap" role="status"></div>
 <div id="top"></div>
-<section id="review"></section>
 <div id="asks"></div>
 <div id="map"><div id="fit"></div></div>
 <div id="panel"></div>
@@ -321,21 +315,6 @@ const cut = (name, most) => {
 // The lines some writes put in and took out; nothing when none of them could be counted (a picture, a long file).
 const lines = writes => writes.some(w => w.added != null) ? `+${writes.reduce((n, w) => n + w.added, 0)} −${writes.reduce((n, w) => n + w.removed, 0)}` : '';
 const changedSince = (check, writes) => writes.some(w => w.index > check.index || (check.started && w.t >= check.started));
-function headline(slot, id) {
-  const result = slot?.result.at(-1), shown = result?.result;
-  if (shown) {
-    if (changedSince(result, slot.write)) return 'Changed since shown';
-    if (shown.type === 'case') return `${shown.in} → ${shown.out}`;
-    if (shown.type === 'same') return `same: ${shown.caption}`;
-    if (shown.type === 'number') return shown.bars.map(b => b.value).join(' → ') + ' ' + (shown.unit || '');
-    return shown.caption || shown.type;
-  }
-  const proof = slot?.proof.at(-1);
-  if (proof) return changedSince(proof, slot.write) ? 'Changed since checked' : (proof.ok ? '✓ ' : '✗ ') + proof.line;
-  // A part that only names a function a change touched shows no count of its own.
-  const own = (slot?.write || []).filter(w => w.part === id || w.part == null), files = new Set(own.map(w => w.path)).size;
-  return own.length ? `${lines(own) && lines(own) + ' in '}${files} file${files > 1 ? 's' : ''}` : '';
-}
 const TAGS = {new: ['to come', 'new'], change: ['will change', 'changed'], remove: ['will go', 'gone']};
 
 // The shape of the work: the agent's, else a map when parts lead to each other, else a board.
@@ -374,18 +353,18 @@ function lead(slot) {
   if (!slot) return null;
   const check = slot.proof.at(-1), result = slot.result.at(-1), write = slot.write.at(-1);
   if (check && !check.ok && !changedSince(check, slot.write)) return {kind: 'check', e: check};
-  if (result) return {kind: 'result', e: result};
+  if (result && !changedSince(result, slot.write)) return {kind: 'result', e: result};
   if (write) return {kind: 'write', e: write};
   if (check) return {kind: 'check', e: check};
   return null;
 }
 function spark(r) {
-  const series = r.series || [], all = series.flatMap(s => s.values), top = Math.max(...all, 0) * 1.15 || 1;
-  const n = Math.max(...series.map(s => s.values.length)), X = i => 4 + i * 292 / Math.max(1, n - 1), Y = v => 70 - v / top * 60;
+  const series = r.series || [], all = series.flatMap(s => s.values), low = Math.min(...all, 0), high = Math.max(...all, 0), span = (high - low) * 1.15 || 1;
+  const n = Math.max(...series.map(s => s.values.length)), X = i => 4 + i * 292 / Math.max(1, n - 1), Y = v => 70 - (v - low) / span * 60;
   const path = values => values.map((v, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(' ');
   const last = series.at(-1);
   return `<svg class="spark" viewBox="0 0 300 76" preserveAspectRatio="none">${r.mark != null ? `<line x1="${X(r.mark)}" x2="${X(r.mark)}" y1="4" y2="74"/>` : ''}`
-    + (last ? `<path class="fill" d="${path(last.values)} L${X(last.values.length - 1)},74 L${X(0)},74 Z"/>` : '')
+    + (last ? `<path class="fill" d="${path(last.values)} L${X(last.values.length - 1)},${Y(low)} L${X(0)},${Y(low)} Z"/>` : '')
     + series.map((s, i) => `<path class="${i === series.length - 1 ? 'last' : ''}" d="${path(s.values)}"/>`).join('')
     + (last ? `<text x="${X(last.values.length - 1) - 4}" y="${Math.max(12, Y(last.values.at(-1)) - 6)}" text-anchor="end">${esc(last.values.at(-1))}${esc(r.unit ? ' ' + r.unit : '')}</text>` : '') + '</svg>';
 }
@@ -430,10 +409,10 @@ function drawMap(view, F, now) {
     const check = slot?.proof.at(-1), fresh = check && !changedSince(check, slot.write), done = touched || !!slot?.result.length || !!slot?.proof.length;
     const proof = p.peek && p.shows ? {kind: 'result', e: {result: p.shows}, ghost: true} : before ? null : lead(slot);
     const glyph = p.peek ? 'ghost' : shape === 'story' && p.plan === 'remove' ? 'ruled' : active ? 'active' : fresh && !check.ok ? 'failing' : fresh ? 'checked' : done ? 'done' : p.plan ? 'planned' : 'idle';
-    states[p.id] = {slot, touched, last, active, proof, glyph, column: active ? 'doing' : done ? 'done' : 'todo'};
+    states[p.id] = {slot, touched, last, active, proof, glyph, column: active || glyph === 'failing' ? 'doing' : done ? 'done' : 'todo'};
   }
   const L = arrange(view, shape, p => states[p.id]);
-  const room = $('map').clientWidth, scale = mode() === 'map' || shape !== 'map' ? 1 : Math.min(1, room / L.width);
+  const room = $('map').clientWidth, scale = mode() === 'map' ? 1 : Math.min(1, room / L.width);
   fit.style.transform = `scale(${scale})`;
   fit.style.width = L.width + 'px';
   $('map').style.height = Math.ceil(L.height * scale) + 4 + 'px';
@@ -689,38 +668,14 @@ function drawTiles() {
 }
 const asking = t => t.choices.some(c => c.answered == null);
 const waitingChoices = stage => (stage?.choices || []).filter(a => a.answered == null);
-function sinceReview(stage) {
-  const review = stage?.review;
-  if (!review) return {seen: false, parts: []};
-  const saved = stored('review', stage.name), seen = saved.generation === review.generation && saved.offset <= review.offset;
-  const after = seen ? saved.offset : 0;
-  const parts = review.parts.map(p => ({...p, written: p.write > after, news: Object.entries(p.checks).filter(([, c]) => c.at > after)}))
-    .filter(p => p.written || p.news.length);
-  return {seen, parts};
-}
-function drawReview() {
-  const stage = mode() || S.shelved || S.cursor != null || S.locked ? null : S.summaries.get(S.stage);
-  const {seen, parts} = sinceReview(stage), choices = waitingChoices(stage);
-  const loaded = stage?.review?.generation && S.generation === stage.review.generation && S.next >= stage.review.offset;
-  const html = !parts.length && !choices.length ? '' : `<header><h2>${seen ? 'Since you last looked' : 'Changes to review'}</h2>${parts.length ? `<button data-reviewed="1"${loaded ? '' : ' disabled'}>Mark reviewed</button>` : ''}</header>`
-    + '<div class="entries">' + parts.map(p => {
-      const description = [p.written ? 'changed' : '', ...p.news.map(([kind, check]) => `${kind} ${check.ok ? 'passed' : 'failed'}`)].filter(Boolean).join(' · ');
-      const target = JSON.stringify([p.inside, p.part]);
-      return p.label || !p.part ? `<button data-review-part="${esc(target)}">${esc(p.label || 'Unmapped work')} · ${esc(description)}</button>`
-        : `<span class="cap">${esc(p.part)} · ${esc(description)}</span>`;
-    }).join('') + choices.map(a => `<button data-jump-ask="${esc(a.id)}">${esc(a.question)}</button>`).join('') + '</div>';
-  if (S.drawn.review !== html) $('review').innerHTML = S.drawn.review = html;
-}
 
 function list() {
   const row = stage => {
     const cut = stage.name.lastIndexOf('~'), name = folder(S.shelf ? stage.name.slice(0, cut) : stage.name), open = S.menu === stage.name;
     const when = S.shelf && stage.name.slice(cut + 1).match(/^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)/);
     const put = when ? `<small>archived ${new Date(when[1], when[2] - 1, when[3], when[4], when[5]).toLocaleString([], {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'})}</small>` : '';
-    const summary = !S.shelf && S.summaries.get(stage.name), {parts} = sinceReview(summary);
-    const choices = waitingChoices(summary);
-    const recap = parts.length ? `<small>${parts.length} ${parts.length === 1 ? 'part' : 'parts'} to review</small>` : '';
-    return `<div class="row${open ? ' open' : ''}"><button data-stage="${esc(stage.name)}" class="${stage.name === S.stage && S.shelf === S.shelved ? 'on' : ''}">${esc(name)}<small>${esc(stage.title)}</small>${put}${recap}</button>`
+    const summary = !S.shelf && S.summaries.get(stage.name), choices = waitingChoices(summary);
+    return `<div class="row${open ? ' open' : ''}"><button data-stage="${esc(stage.name)}" class="${stage.name === S.stage && S.shelf === S.shelved ? 'on' : ''}">${esc(name)}<small>${esc(stage.title)}</small>${put}</button>`
       + (choices.length ? `<button class="pending" data-need="${esc(stage.name)}" data-jump-ask="${esc(choices[0].id)}">${choices.length} ${choices.length === 1 ? 'choice' : 'choices'} waiting</button>` : '')
       + `<button class="dots" data-menu="${esc(stage.name)}" aria-label="Actions for ${esc(name)}" aria-expanded="${open}">⋯</button>`
       + (open ? `<div class="menu" role="menu"><button role="menuitem" data-act="${S.shelf ? 'restore' : 'archive'}" data-on="${esc(stage.name)}" data-named="${esc(name)}">${S.shelf ? 'Restore' : 'Archive'}</button><button role="menuitem" class="danger" data-act="delete" data-on="${esc(stage.name)}" data-named="${esc(name)}">Delete…</button></div>` : '') + '</div>';
@@ -882,6 +837,7 @@ async function tick() {
     const known = await proven(key);
     if (key !== secret()) return;
     S.locked = known === false;
+    if (known) S.lockedAt = 0;
     if (!known) throw new Error('no server to give the key to');
     const [live, away, updates] = await Promise.allSettled(['/api/stages', '/api/archive', '/api/now?updates=1'].map(path => get(path, undefined, key)));
     if (key !== secret()) return;
@@ -1042,15 +998,6 @@ document.addEventListener('click', async event => {
     if (at.dataset.need) choose(at.dataset.need);
     stop();
     Object.assign(S, {cursor: null, mode: 'now', jumpAsk: at.dataset.jumpAsk});
-  } else if (at = hit('reviewed')) {
-    const review = S.summaries.get(S.stage)?.review;
-    if (review && review.generation === S.generation && S.next >= review.offset) {
-      keep('review', S.stage, '', {generation: review.generation, offset: review.offset});
-    }
-  } else if (at = hit('review-part')) {
-    const [inside, part] = JSON.parse(at.dataset.reviewPart);
-    Object.assign(S, {inside, sel: part, mode: 'now'});
-    requestAnimationFrame(() => $(part ? 'panel' : 'off').scrollIntoView({block: 'nearest'}));
   }
   else if (at = hit('mode')) S.mode = at.dataset.mode;
   else if (at = hit('into')) Object.assign(S, {inside: at.dataset.into, sel: null});

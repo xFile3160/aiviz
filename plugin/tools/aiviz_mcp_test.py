@@ -296,6 +296,29 @@ class CanvasTest(Stage):
         self.assertIn("not same", text)
 
 
+class CanvasFaultsTest(Stage):
+    def test_an_option_part_whose_shows_is_not_an_object_is_refused(self):
+        self.call("show", title="t", parts=PARTS)
+        options = [{"label": "Keep", "why": "x", "parts": [{"id": "a", "shows": "a sentence"}]}, {"label": "Split", "why": "y", "parts": [{"id": "b"}]}]
+        text, refused = self.call("ask", question="Which?", options=options, recommend="Keep", wait=False)
+        self.assertTrue(refused)
+        self.assertIn("result", text)
+
+    def test_a_chart_mark_and_values_must_make_sense(self):
+        self.call("show", title="t", parts=PARTS)
+        for wrong, said in [
+            ({"type": "chart", "mark": 9, "series": [{"label": "x", "values": [1, 2, 3]}]}, "mark"),
+            ({"type": "chart", "mark": "2", "series": [{"label": "x", "values": [1, 2, 3]}]}, "mark"),
+            ({"type": "chart", "series": [{"label": "x", "values": [1, float("inf")]}]}, "finite"),
+            ({"type": "chart", "series": [{"label": "x", "values": [1, float("nan")]}]}, "finite"),
+        ]:
+            text, refused = self.call("update", id="a", result=wrong)
+            self.assertTrue(refused, wrong)
+            self.assertIn(said, text)
+        ok = {"type": "chart", "mark": 1, "series": [{"label": "delta", "values": [-200, 50, 10]}]}
+        self.assertEqual(self.call("update", id="a", result=ok)[0], "Drawn.")
+
+
 class AliveTest(Stage):
     def test_a_call_marks_its_stage_alive_at_once(self):
         os.environ["AIVIZ_NAME"] = "s"

@@ -13,6 +13,7 @@ also serves the page the person watches (aiviz_page.py).
 """
 
 import json
+import math
 import os
 import pathlib
 import shutil
@@ -314,10 +315,15 @@ def charted(shown: dict) -> None:
             raise ValueError(f"each series of a chart has at least {SERIES[0]} and at most {SERIES[1]} values")
         if not all(isinstance(value, (int, float)) and not isinstance(value, bool) for value in values):
             raise ValueError("a chart's values are numbers")
+        if not all(math.isfinite(value) for value in values):
+            raise ValueError("a chart's values are finite numbers")
         if len(str(line.get("label") or "")) > LONGEST["label"]:
             raise ValueError(f"a series' label is at most {LONGEST['label']} characters")
     if len(str(shown.get("unit") or "")) > 12:
         raise ValueError("a chart's unit is at most 12 characters")
+    longest = max(len(line["values"]) for line in series)
+    if "mark" in shown and (not isinstance(shown["mark"], int) or isinstance(shown["mark"], bool) or not 0 <= shown["mark"] < longest):
+        raise ValueError(f"a chart's mark is the index of a value, from 0 to {longest - 1}")
 
 
 WORDS = set()  # the choices sent back once for showing nothing: (stage, question)
@@ -377,6 +383,8 @@ def ask(stage: pathlib.Path, given: dict, wait: float) -> tuple[str, bool]:
         for option in options:
             for shown in [option] + list(option.get("parts") or []):
                 if shown.get("shows"):
+                    if not isinstance(shown["shows"], dict):
+                        raise ValueError("what an option or one of its parts shows is a result: an object with a type")
                     if shown["shows"].get("type") == "same":
                         raise ValueError("an option shows a case, a number, a snippet, a table, a chart or pictures, not same")
                     shown["shows"] = result(stage, shown["shows"])
