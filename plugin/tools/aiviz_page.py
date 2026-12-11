@@ -336,8 +336,10 @@ def handler(live: pathlib.Path, hosts: set):
         def log_message(self, *_):  # the agent's server speaks on the standard streams
             pass
 
-        def send(self, status: int, body: bytes = b"", kind: str = "application/json") -> None:
+        def send(self, status: int, body: bytes = b"", kind: str = "application/json", extra: dict | None = None) -> None:
             self.send_response(status)
+            for name, value in (extra or {}).items():
+                self.send_header(name, value)
             self.send_header("Content-Type", kind)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
@@ -370,12 +372,16 @@ def handler(live: pathlib.Path, hosts: set):
             if not self.ours():
                 return self.send(403)
             if not parts:
-                return self.send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
+                body, nonce = PAGE.read_bytes(), query.get("nonce", [""])[0][:64]
+                # An app that loads the page itself checks it came from the server that knows the key.
+                signed = {"X-Aiviz-Page-Proof": proof(live, nonce + hashlib.sha256(body).hexdigest())} if nonce else {}
+                return self.send(200, body, "text/html; charset=utf-8", signed)
             if parts == ["api", "proof"]:
                 return self.send(200, json.dumps({"proof": proof(live, query.get("nonce", [""])[0][:64]), "version": self.server.version}).encode())
             if not self.keyed():
                 return self.send(403)
-            self.server.seen()
+            if self.headers.get("X-Aiviz-Client") != "app":  # an app in a device is not a page open on this machine
+                self.server.seen()
             if parts == ["api", "stages"]:
                 return self.send(200, json.dumps(stages(live)).encode())
             if parts == ["api", "archive"]:

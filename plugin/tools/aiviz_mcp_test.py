@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """python3 tools/aiviz_mcp_test.py"""
 
+import hashlib
+import hmac
 import io
 import os
 import json
@@ -640,6 +642,30 @@ class PageTest(Stage):
                 except ConnectionError:
                     self.server.handle_error(None, ("127.0.0.1", 1))
             self.assertEqual(said.getvalue(), "", type(gone).__name__)
+
+    def page(self, path):
+        with urllib.request.urlopen(self.at + path) as answer:
+            return answer.read(), answer.headers
+
+    def test_the_page_is_signed_for_a_nonce(self):
+        body, headers = self.page("/?nonce=abc123")
+        expected = hmac.new(aiviz_stage.key(self.live).encode(), ("abc123" + hashlib.sha256(body).hexdigest()).encode(), hashlib.sha256).hexdigest()
+        self.assertEqual(headers["X-Aiviz-Page-Proof"], expected)
+        # A long nonce is cut as the proof's is.
+        body, headers = self.page("/?nonce=" + "n" * 100)
+        cut = hmac.new(aiviz_stage.key(self.live).encode(), ("n" * 64 + hashlib.sha256(body).hexdigest()).encode(), hashlib.sha256).hexdigest()
+        self.assertEqual(headers["X-Aiviz-Page-Proof"], cut)
+
+    def test_the_page_without_a_nonce_is_as_before(self):
+        body, headers = self.page("/")
+        self.assertIn(b"<title>aiviz</title>", body)
+        self.assertIsNone(headers["X-Aiviz-Page-Proof"])
+
+    def test_the_app_is_not_an_open_page(self):
+        self.assertEqual(self.get("/api/stages", **{"X-Aiviz-Client": "app"})[0], 200)
+        self.assertFalse((self.live / ".seen").exists())
+        self.assertEqual(self.get("/api/stages")[0], 200)
+        self.assertTrue((self.live / ".seen").exists())
 
     def test_the_summary_needs_the_key_and_this_page(self):
         self.call("show", title="t", parts=PARTS)
