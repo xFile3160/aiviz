@@ -5,6 +5,7 @@ import io
 import os
 import json
 import pathlib
+import re
 import socket
 import sys
 import tempfile
@@ -449,6 +450,30 @@ class HookTest(Stage):
         gone, note = sorted(self.journal("write")[4:], key=lambda event: event["path"])
         self.assertEqual((gone["part"], gone["gone"], gone["removed"]), ("a", True, 2))
         self.assertEqual((note["part"], note["new"], note["touched"]), ("c", True, ["Todo"]))
+
+    def test_no_hook_reads_as_a_guard_on_reading_files(self):
+        """The Claude desktop app does not let Claude look at the preview of a local file while a
+        plugin has a hook it takes for a guard on the Read tool. It takes a tool list for one
+        unless the list is plain names without Read, or a single mcp__ pattern, or is left out.
+        Each list of the plugin's hooks is one of those, and together they still reach every tool
+        the hooks are for."""
+        hooks = json.loads((pathlib.Path(aiviz_hook.__file__).parent.parent / "hooks" / "hooks.json").read_text())["hooks"]
+        lists = {event: [group.get("matcher", "") for group in hooks[event]] for event in ("PreToolUse", "PostToolUse")}
+
+        def plain(matcher):  # names only: the app reads it as a list, and Read is not on it
+            return re.fullmatch(r"[a-zA-Z0-9_|, -]+", matcher) and "Read" not in [name.strip() for name in re.split(r"[|,]", matcher)]
+
+        for event, matchers in lists.items():
+            for matcher in matchers:
+                self.assertTrue(matcher == "" or plain(matcher) or re.fullmatch(r"\^?mcp__[^|,]*", matcher), f"{event}: {matcher}")
+
+        def reached(event, tool):  # as Claude Code and Codex match: no list is every tool, else a pattern
+            return sum(matcher == "" or bool(re.fullmatch(matcher, tool)) for matcher in lists[event])
+
+        for tool in ("Edit", "Write", "apply_patch", "Bash", "mcp__plugin_aiviz_aiviz__update", "mcp__aiviz__show"):
+            self.assertEqual((reached("PreToolUse", tool), reached("PostToolUse", tool)), (1, 1), tool)
+        # Before a call, also the tools that only look: the page lights what is read and searched.
+        self.assertEqual((reached("PreToolUse", "Read"), reached("PostToolUse", "Read")), (1, 0))
 
     def test_a_test_result_does_not_land_on_a_part_taken_off_the_map(self):
         self.draws("show", title="t", parts=PARTS)

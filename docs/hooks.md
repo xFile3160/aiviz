@@ -14,6 +14,13 @@ and showing what it changed.
 | `PostToolUse` on `Edit`, `Write`, `apply_patch`, `Bash` and the aiviz tools | `changed` | Records the change, what a command changed, or the test result on its part; tells the agent what is missing; hands it your answers. |
 | `Stop`, `SubagentStop` | `stop` | Sends the agent back once if parts it changed show nothing, or files it changed are on no part; when it does end, records it as idle, and the page stops showing it at work. |
 
+`hooks.json` gives the hook after a tool two tool lists, one of plain names
+and one for the aiviz tools, and the hook before a tool none. The Claude
+desktop app does not let Claude look at the preview of a local file while a
+plugin has a hook it takes for a guard on reading files: one whose list is
+neither plain names without `Read`, nor a single `mcp__` pattern, nor left
+out. A list that mixes names and a pattern is taken for one.
+
 ## Where a change lands
 
 After the agent writes a file, the hook reads the write itself: the file,

@@ -32,7 +32,16 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "Edit|Write|apply_patch|Bash|mcp__.*aiviz.*",
+        "matcher": "Edit|Write|apply_patch|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/tools/aiviz_hook.py\" changed"
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__.*aiviz.*",
         "hooks": [
           {
             "type": "command",

@@ -44,7 +44,8 @@ the folder the hook's input names.
      "SessionStart": [{"hooks": [{"type": "command", "command": "python3 <this file> started"}]}],
      "SubagentStart": [{"hooks": [{"type": "command", "command": "python3 <this file> agent"}]}],
      "PreToolUse": [{"hooks": [{"type": "command", "command": "python3 <this file> before"}]}],
-     "PostToolUse": [{"matcher": "Edit|Write|apply_patch|Bash|mcp__.*aiviz.*", "hooks": [{"type": "command", "command": "python3 <this file> changed"}]}],
+     "PostToolUse": [{"matcher": "Edit|Write|apply_patch|Bash", "hooks": [{"type": "command", "command": "python3 <this file> changed"}]},
+                     {"matcher": "mcp__.*aiviz.*", "hooks": [{"type": "command", "command": "python3 <this file> changed"}]}],
      "Stop": [{"hooks": [{"type": "command", "command": "python3 <this file> stop"}]}],
      "SubagentStop": [{"hooks": [{"type": "command", "command": "python3 <this file> stop"}]}]}}
 """
