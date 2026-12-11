@@ -138,12 +138,16 @@ body[data-view="map"] #tiles{display:flex;position:fixed;left:0;right:0;bottom:0
 body[data-view="part"] #title,body[data-view="part"] #top,body[data-view="part"] #asks,body[data-view="part"] #map,body[data-view="part"] #off:not(:has(.empty)){display:none}
 body[data-view="choice"] #top,body[data-view="choice"] #map,body[data-view="choice"] #panel,body[data-view="choice"] #off:not(:has(.empty)){display:none}
 #panel .close{float:right;margin-left:12px}
+#note:empty{display:none}
+#note{margin:12px 0;padding:10px 14px;border:1px solid var(--remove);border-radius:10px;color:var(--remove)}
+form.say .listen{margin-left:6px}
 @media (max-width:700px){body{grid-template-columns:minmax(0,1fr)}#rail{border-right:0;border-bottom:1px solid var(--line)}#replay{left:0}}
 </style>
 </head>
 <body>
 <nav id="rail"></nav>
 <main>
+<div id="note"></div>
 <h1 id="title"></h1>
 <div id="top"></div>
 <div id="asks"></div>
@@ -166,9 +170,18 @@ const BOX_W = 240, BOX_H = 92, GX = 70, GY = 20, ABOVE = 16, WARM = 90000, STALE
 // drafts: what is being written on each choice, by its id.
 // hover, pin: the option of a choice pointed at, or held by a click; peek: the one of them drawn on the map.
 // away: the stages put away; shelf: the list shows them; shelved: the stage open is one of them; menu: the row whose actions are open.
-const S = {stage: null, stages: [], away: [], shelf: false, shelved: false, menu: null, drafts: {}, hover: null, pin: null, peek: null, events: [], next: 0, cursor: null, mode: 'now', inside: '', sel: null, asks: [], open: new Set(), timer: null, drawn: {}, id: null, skew: 0, unsent: {}, now: null, folded: null};
+const S = {stage: null, stages: [], away: [], shelf: false, shelved: false, menu: null, drafts: {}, hover: null, pin: null, peek: null, events: [], next: 0, cursor: null, mode: 'now', inside: '', sel: null, asks: [], open: new Set(), timer: null, drawn: {}, id: null, skew: 0, unsent: {}, now: null, folded: null, key: '', view: '', started: !window.AivizApp, lockedAt: 0};
+// In a device app, the app's bridge (see docs/page.md): it hands the page its key and view with aiviz.start,
+// and opens and closes windows on the page's calls. Without it, the page is a browser's.
+const APP = window.AivizApp || null, BRIDGE = 1;
+const NEEDS = {map: ['focus', 'part', 'closePart'], part: ['closePart'], choice: ['preview']};
+const missing = () => APP ? (NEEDS[mode()] || []).filter(name => typeof APP[name] !== 'function') : [];
+function tell(name, ...args) { if (typeof APP?.[name] === 'function') APP[name](...args); }
+// The key: in a browser after the # of the address, so no server is sent it; in the app, from aiviz.start only.
+const secret = () => APP ? S.key : named('key');
+const headed = (more = {}) => ({'X-Aiviz-Key': secret(), ...(APP ? {'X-Aiviz-Client': 'app'} : {}), ...more});
 // The window's worth the page draws: '' for the whole page, or map, part or choice (a device's windows).
-const mode = () => ['map', 'part', 'choice'].includes(named('view')) ? named('view') : '';
+const mode = () => { const view = APP ? S.view : named('view'); return ['map', 'part', 'choice'].includes(view) ? view : ''; };
 // A part's size: larger in a device's window, for its text and for a pinch.
 const box = () => mode() ? [272, 112] : [BOX_W, BOX_H];
 // The laptop's clock, as its server last told it: a device's own clock may be off by minutes.
@@ -432,7 +445,7 @@ function drawAsks(view) {
       + (a.said || []).map(said => `<div class="said">You wrote: ${esc(said)}</div>`).join('')
       + (S.unsent[a.id] ? `<div class="cap unsent">Not sent: ${esc(S.unsent[a.id])}.${S.drafts[a.id] ? ' Your words are still in the box.' : ''}</div>` : '')
       + (a.waited ? '<div class="cap">The session waits for this and does not read the chat meanwhile. To ask something first, write it here.</div>' : '')
-      + `<form class="say" data-say="${esc(a.id)}"><input name="says" maxlength="2000" autocomplete="off" aria-label="Ask or say something else" placeholder="Ask or say something else" value="${esc(S.drafts[a.id] || '')}"><button>Send</button></form></div>`;
+      + `<form class="say" data-say="${esc(a.id)}"><input name="says" maxlength="2000" autocomplete="off" aria-label="Ask or say something else" placeholder="Ask or say something else" value="${esc(S.drafts[a.id] || '')}"><button>Send</button>${typeof APP?.listen === 'function' ? `<button type="button" class="listen" data-listen="${esc(a.id)}" aria-label="Speak">Speak</button>` : ''}</form></div>`;
   }).join('');
   if (S.drawn.asks === html) return;
   // What is being typed stays where it is when the choices are drawn again.
@@ -499,7 +512,7 @@ async function act(kind, stage, name) {
   if (kind === 'delete' && !(await sure(`Delete ${name}?`, 'Its map, its history and its pictures are removed from this machine. This cannot be undone.', 'Delete'))) return;
   const known = await proven();
   if (!known) { if (known === false) { S.locked = true; render(); } return; }
-  const done = await fetch(`/api/${away ? 'archive/' : ''}${encodeURIComponent(stage)}/${kind}`, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Aiviz-Key': named('key')}, body: '{}'});
+  const done = await fetch(`/api/${away ? 'archive/' : ''}${encodeURIComponent(stage)}/${kind}`, {method: 'POST', headers: headed({'Content-Type': 'application/json'}), body: '{}'});
   if (!done.ok) return sure(kind === 'restore' ? `${name} is on the list` : 'Not done', kind === 'restore' ? 'A newer drawing has that name. Archive or delete it first, then restore this one.' : 'The drawing could not be moved or removed.');
   if (kind === 'restore') { S.shelf = false; choose(name); }
   else if (stage === S.stage && away === S.shelved) choose(null);
@@ -509,6 +522,8 @@ async function act(kind, stage, name) {
 function render() {
   const n = S.cursor ?? S.events.length, F = fold(S.events, n), main = F.maps[''];
   if (mode()) document.body.dataset.view = mode(); else delete document.body.dataset.view;
+  const lacking = missing(), note = lacking.length ? `This view needs a newer device app (it lacks ${lacking.join(', ')}): update the device app.` : '';
+  if ($('note').textContent !== note) $('note').textContent = note;
   drawTiles();
   // A tab whose key ended lists nothing: the server would refuse whatever is asked from it.
   const rail = S.locked ? '' : list();
@@ -525,7 +540,7 @@ function render() {
     $('top').innerHTML = $('fit').innerHTML = $('panel').innerHTML = $('asks').innerHTML = '';
     $('map').style.height = '0';
     S.drawn = {};
-    $('off').innerHTML = `<div class="empty">${S.locked && S.opened ? 'The page was started again, and the key of this tab ended with that. A new tab should have opened with the new key. If none did, open the address a session gives when it starts, or run aiviz_page.py to print it.' : S.locked ? 'This address has no key, or one from before the page was last started, or another program answers on this port. Open the address the session gave when it started, or run aiviz_page.py to print it.' : S.stage ? 'No map yet. It appears when the agent draws one.' : 'No session has drawn a map yet.'}</div>`;
+    $('off').innerHTML = `<div class="empty">${APP ? esc(waiting()) : S.locked && S.opened ? 'The page was started again, and the key of this tab ended with that. A new tab should have opened with the new key. If none did, open the address a session gives when it starts, or run aiviz_page.py to print it.' : S.locked ? 'This address has no key, or one from before the page was last started, or another program answers on this port. Open the address the session gave when it started, or run aiviz_page.py to print it.' : S.stage ? 'No map yet. It appears when the agent draws one.' : 'No session has drawn a map yet.'}</div>`;
     return;
   }
   const inner = S.inside && main?.parts.find(p => p.id === S.inside);
@@ -552,18 +567,18 @@ const text = new TextEncoder(), signers = {};
 // Another program may hold the port when no session serves the page: the key is sent only
 // after this, never to it.
 async function proven() {
-  const key = named('key');
+  const key = secret();
   if (!key || !crypto.subtle) return false;
   signers[key] ??= await crypto.subtle.importKey('raw', text.encode(key), {name: 'HMAC', hash: 'SHA-256'}, false, ['sign']);
   const nonce = crypto.randomUUID();
   const due = [...new Uint8Array(await crypto.subtle.sign('HMAC', signers[key], text.encode(nonce)))].map(b => b.toString(16).padStart(2, '0')).join('');
   try {
-    const answer = await fetch('/api/proof?nonce=' + nonce);
+    const answer = await fetch('/api/proof?nonce=' + nonce, {headers: APP ? {'X-Aiviz-Client': 'app'} : {}});
     return answer.ok && (await answer.json()).proof === due;
   } catch (fault) { return null; }
 }
 async function get(path, signal) {
-  const answer = await fetch(path, {headers: {'X-Aiviz-Key': named('key')}, signal});
+  const answer = await fetch(path, {headers: headed(), signal});
   if (!answer.ok) throw new Error(path);
   return answer.json();
 }
@@ -575,12 +590,20 @@ async function drawPictures() {
   if (missing().some(image => !pictures[image.dataset.kept]) && !(await proven())) return;
   for (const image of missing()) {
     const path = image.dataset.kept;
-    pictures[path] ??= fetch(path, {headers: {'X-Aiviz-Key': named('key')}}).then(answer => answer.ok ? answer.blob() : Promise.reject()).then(blob => URL.createObjectURL(blob));
+    pictures[path] ??= fetch(path, {headers: headed()}).then(answer => answer.ok ? answer.blob() : Promise.reject()).then(blob => URL.createObjectURL(blob));
     pictures[path].then(url => { image.src = url; }, () => { delete pictures[path]; });
   }
 }
 // Where the stage open is asked for: among the sessions, or among the ones put away.
 const where = () => (S.shelved ? 'archive/' : '') + encodeURIComponent(S.stage);
+// What the app's windows say while the page cannot read: never an address to open or a command to run,
+// which the person cannot do in a device.
+function waiting() {
+  if (!S.started) return 'Waiting for the laptop.';
+  if (!S.locked) { S.lockedAt = 0; return S.stage ? 'No map yet. It appears when the agent draws one.' : 'No session has drawn a map yet.'; }
+  if (!S.lockedAt) { S.lockedAt = Date.now(); setTimeout(render, 10100); }
+  return Date.now() - S.lockedAt < 10000 ? 'Waiting for the new key from the laptop.' : 'Another program answers on the laptop\'s port, or no new key came: check the launcher on the laptop.';
+}
 // The part view draws the part its address names, of the session's map or of a map inside a part.
 function place() {
   if (mode() === 'part') Object.assign(S, {sel: named('part'), inside: named('inside')});
@@ -590,13 +613,13 @@ function choose(stage, shelved = false) {
   S.pull?.abort();
   Object.assign(S, {stage, shelved, events: [], next: 0, id: null, cursor: null, mode: 'now', inside: '', sel: null, asks: [], drawn: {}});
   S.open.clear();
-  if (named('stage') !== (stage || '') || !!named('archived') !== shelved) history.replaceState(null, '', '#' + new URLSearchParams({key: named('key'), ...(named('view') ? {view: named('view')} : {}), ...(stage ? {stage} : {}), ...(stage && shelved ? {archived: 1} : {})}));
+  if (!APP && (named('stage') !== (stage || '') || !!named('archived') !== shelved)) history.replaceState(null, '', '#' + new URLSearchParams({key: named('key'), ...(named('view') ? {view: named('view')} : {}), ...(stage ? {stage} : {}), ...(stage && shelved ? {archived: 1} : {})}));
   render();
   tick();
 }
 let busy = false;
 async function tick() {
-  if (busy) return;
+  if (busy || !S.started) return;
   busy = true;
   try {
     const known = await proven();
@@ -606,7 +629,7 @@ async function tick() {
     S.stages = await get('/api/stages');
     S.away = await get('/api/archive');
     if (mode() === 'map') S.now = await get('/api/now');
-    if (!S.stage && named('stage')) { S.shelf = !!named('archived'); choose(named('stage'), S.shelf); place(); }
+    if (!S.stage && named('stage') && !APP) { S.shelf = !!named('archived'); choose(named('stage'), S.shelf); place(); }
     if (!S.stage && S.now?.look) choose(S.now.look);
     if (S.shelf && !S.away.length) S.shelf = false;
     if (!S.stage) choose((S.shelf ? S.away : S.stages)[0]?.name || null, S.shelf);
@@ -625,7 +648,28 @@ async function tick() {
 // hears of what an agent does as it is written, not at its next look. The key goes only to a
 // server that has just shown it knows it.
 const nap = ms => new Promise(go => setTimeout(go, ms));
+// What a journal answer says: a journal that began again, or another one under the same name (drawn
+// again after an archive), is read from its start. Whether it began again.
+function took(read) {
+  if (read.now) S.skew = read.now - Date.now();
+  const restarted = read.next < S.next || (read.id !== undefined && S.id !== null && read.id !== S.id);
+  if (read.id !== undefined) S.id = read.id;
+  if (restarted) Object.assign(S, {events: [], next: 0});
+  else { S.events.push(...read.events); S.next = read.next; }
+  if (restarted || read.events.length) render();
+  return restarted;
+}
+// In the app the page holds no read, since a device's WebViews share six connections: it reads the
+// journal once each time the app says something changed.
+async function pull() {
+  const stage = S.stage, shelved = S.shelved;
+  if (!stage || !S.started) return;
+  try {
+    for (let again = true; again && stage === S.stage && shelved === S.shelved;) again = took(await get(`/api/${where()}/journal?from=${S.next}`));
+  } catch (fault) { /* told again at the next change */ }
+}
 async function follow() {
+  if (APP) return;
   for (;;) {
     const stage = S.stage, shelved = S.shelved;
     if (!stage || S.locked || !S.opened) { await nap(200); continue; }
@@ -634,13 +678,7 @@ async function follow() {
       S.pull = new AbortController();
       const read = await get(`/api/${where()}/journal?from=${S.next}&wait=20`, S.pull.signal);
       if (stage !== S.stage || shelved !== S.shelved) continue;
-      if (read.now) S.skew = read.now - Date.now();
-      // A journal that began again, or another one under the same name (drawn again after an archive): read from its start.
-      const restarted = read.next < S.next || (read.id !== undefined && S.id !== null && read.id !== S.id);
-      if (read.id !== undefined) S.id = read.id;
-      if (restarted) Object.assign(S, {events: [], next: 0});
-      else { S.events.push(...read.events); S.next = read.next; }
-      if (restarted || read.events.length) render();
+      took(read);
     } catch (fault) { if (stage === S.stage && shelved === S.shelved) await nap(1000); }
   }
 }
@@ -654,8 +692,14 @@ document.addEventListener('click', async event => {
   else if (at = hit('act')) { render(); return act(at.dataset.act, at.dataset.on, at.dataset.named); }
   else if (at = hit('shelf')) { S.shelf = !!at.dataset.shelf; choose((S.shelf ? S.away : S.stages)[0]?.name || null, S.shelf); }
   else if (at = hit('stage')) choose(at.dataset.stage, S.shelf);
-  else if ((at = hit('tile')) && at.dataset.tile) choose(at.dataset.tile);
-  else if (at = hit('close')) { history.replaceState(null, '', '#' + new URLSearchParams({key: named('key'), stage: S.stage})); return render(); }
+  else if ((at = hit('tile')) && at.dataset.tile) { choose(at.dataset.tile); tell('focus', at.dataset.tile); }
+  else if (at = hit('close')) { if (APP) return tell('closePart'); history.replaceState(null, '', '#' + new URLSearchParams({key: named('key'), stage: S.stage})); return render(); }
+  else if (at = hit('listen')) return tell('listen', at.dataset.listen);
+  else if (APP && mode() === 'map' && (at = hit('id'))) {
+    // In the app a part opens in a window of its own beside the map, and a second pinch closes it.
+    if (S.sel === at.dataset.id) { S.sel = null; tell('closePart'); }
+    else { S.sel = at.dataset.id; tell('part', S.stage, S.inside, at.dataset.id); }
+  }
   else if (at = hit('mode')) S.mode = at.dataset.mode;
   else if (at = hit('into')) Object.assign(S, {inside: at.dataset.into, sel: null});
   else if (at = hit('out')) Object.assign(S, {inside: '', sel: null});
@@ -664,7 +708,12 @@ document.addEventListener('click', async event => {
   else if (at = hit('ask')) {
     await send(at.dataset.ask, {id: at.dataset.ask, choice: at.dataset.choice});
     return tick();
-  } else if (at = hit('peek')) S.pin = S.pin?.ask === at.dataset.peek && S.pin.choice === at.dataset.option ? null : {ask: at.dataset.peek, choice: at.dataset.option};
+  } else if (at = hit('peek')) {
+    S.pin = S.pin?.ask === at.dataset.peek && S.pin.choice === at.dataset.option ? null : {ask: at.dataset.peek, choice: at.dataset.option};
+    // The map window draws what the selected option changes.
+    const option = S.pin && S.asks.find(a => a.id === S.pin.ask)?.options.find(o => o.label === S.pin.choice);
+    tell('preview', S.stage, at.dataset.peek, S.pin ? S.pin.choice : null, JSON.stringify(option?.parts || []));
+  }
   else if (!menu) return;
   render();
 });
@@ -676,7 +725,7 @@ async function send(ask, body) {
     const known = await proven();
     if (!known) why = known === false ? 'the key of this page ended' : 'nothing answers on the laptop';
     else {
-      const sent = await fetch(`/api/${encodeURIComponent(S.stage)}/answer`, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Aiviz-Key': named('key')}, body: JSON.stringify(body)});
+      const sent = await fetch(`/api/${encodeURIComponent(S.stage)}/answer`, {method: 'POST', headers: headed({'Content-Type': 'application/json'}), body: JSON.stringify(body)});
       if (!sent.ok) why = sent.status === 403 ? 'the session no longer takes it here: put away, or the key ended' : `the server answered ${sent.status}`;
     }
   } catch (fault) { why = 'nothing answers on the laptop'; }
@@ -702,7 +751,7 @@ document.addEventListener('submit', async event => {
 // The option under the pointer, or the one whose button has the focus.
 for (const kind of ['mouseover', 'focusin']) document.addEventListener(kind, event => {
   // A pinch in a device fires both: there an option is selected by the pinch alone.
-  if (mode() === 'choice') return;
+  if (APP || mode() === 'choice') return;
   // The box a person writes in gets the focus back each time the choices are drawn: that is no pointing.
   if (kind === 'focusin' && event.target.closest?.('form.say')) return;
   const at = event.target.closest?.('[data-peek]'), hover = at ? {ask: at.dataset.peek, choice: at.dataset.option} : null;
@@ -720,9 +769,35 @@ $('play').addEventListener('click', () => {
 });
 window.addEventListener('hashchange', () => { if (named('stage')) { S.shelf = !!named('archived'); choose(named('stage'), S.shelf); place(); } tick(); });
 window.addEventListener('resize', render);
-setInterval(tick, 1000);
+// What the app calls (docs/page.md): an interface that only grows.
+window.aiviz = {
+  start(given) {
+    const start = typeof given === 'string' ? JSON.parse(given) : given;
+    Object.assign(S, {key: start.key || '', view: start.view || '', started: true});
+    if (start.stage) choose(start.stage);
+    if (mode() === 'part') Object.assign(S, {sel: start.part || null, inside: start.inside || ''});
+    tick();
+    pull();
+  },
+  rekey(key) { S.key = key; tick(); pull(); },
+  changed(token, now) { if (now) S.skew = now - Date.now(); tick(); pull(); },
+  preview(stage, ask, option, parts) {
+    if (stage !== S.stage) return;
+    S.inside = S.asks.find(a => a.id === ask)?.inside || '';
+    S.mode = 'now';
+    S.pin = option == null ? null : {ask, choice: option};
+    render();
+  },
+  say(ask, text) {
+    if (!S.asks.some(a => a.id === ask && !a.answered)) return;
+    S.drafts[ask] = text;
+    render();
+  },
+};
+setInterval(() => APP || tick(), 1000);  // in the app, the app says when something changed
 tick();
 follow();
+if (APP) tell('ready', named('view'), String(BRIDGE));
 </script>
 </body>
 </html>

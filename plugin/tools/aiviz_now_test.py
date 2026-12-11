@@ -226,6 +226,8 @@ class FixtureTest(unittest.TestCase):
         self.assertEqual(sorted(found), ["choices~fixture2", "ended~fixture4", "quiet~fixture3", "results~fixture1", "same~fixturea", "same~fixtureb", "wide~fixture5"])
         self.assertEqual(found["choices~fixture2"]["state"], "needs you")
         self.assertEqual(len(found["choices~fixture2"]["choices"]), 3)
+        asked = [aiviz_stage.read(file) for file in sorted((live / "choices~fixture2" / "asks").glob("*.json"))]
+        self.assertEqual({o["label"]: [(q["id"], q["plan"]) for q in o["parts"]] for o in asked[0]["options"]}, {"Half-up": [("rounding", "change")], "Banker's": [("rounding", "change"), ("total", "change")], "Truncate": [("rounding", "remove")]})
         self.assertTrue(found["ended~fixture4"]["ended"])
         self.assertEqual(found["quiet~fixture3"]["state"], "quiet")
         self.assertNotEqual(found["same~fixturea"]["title"], found["same~fixtureb"]["title"])

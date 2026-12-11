@@ -37,9 +37,9 @@ PARTS = [
     {"id": "tests", "label": "tests", "files": ["tests/"], "note": "invoice cases"},
 ]
 OPTIONS = [
-    {"label": "Half-up", "why": "matches the paper invoices", "shows": {"type": "table", "columns": ["", "this option"], "rows": [["2.675", "2.68"]]}},
-    {"label": "Banker's", "why": "fewer drifts over many lines", "shows": {"type": "table", "columns": ["", "this option"], "rows": [["2.675", "2.68"]]}},
-    {"label": "Truncate", "why": "simplest", "shows": {"type": "table", "columns": ["", "this option"], "rows": [["2.675", "2.67"]]}},
+    {"label": "Half-up", "why": "matches the paper invoices", "shows": {"type": "table", "columns": ["", "this option"], "rows": [["2.675", "2.68"]]}, "parts": [{"id": "rounding", "plan": "change"}]},
+    {"label": "Banker's", "why": "fewer drifts over many lines", "shows": {"type": "table", "columns": ["", "this option"], "rows": [["2.675", "2.68"]]}, "parts": [{"id": "rounding", "plan": "change"}, {"id": "total", "plan": "change"}]},
+    {"label": "Truncate", "why": "simplest", "shows": {"type": "table", "columns": ["", "this option"], "rows": [["2.675", "2.67"]]}, "parts": [{"id": "rounding", "plan": "remove"}]},
 ]
 
 
