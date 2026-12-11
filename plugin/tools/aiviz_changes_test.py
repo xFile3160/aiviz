@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """python3 tools/aiviz_changes_test.py"""
 
+import os
 import pathlib
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
@@ -58,6 +60,70 @@ class ChangesTest(unittest.TestCase):
         self.assertEqual((made["path"], made["new"], made["added"], made["touched"]), ("/w/lib/new.py", True, 2, ["fresh"]))
         self.assertEqual((edited["path"], edited["new"], edited["added"], edited["removed"]), ("/w/lib/lex.py", False, 1, 1))
         self.assertEqual((edited["before"], edited["after"]), ("def old():\n    pass", "def old():\n    return 1"))
+
+    def looked(self, seen, named, **given):
+        """What a look finds, by the file's name."""
+        return {os.path.basename(event["path"]): event for event in aiviz_changes.look(seen, named, **given)}
+
+    def test_what_a_command_left_on_disk_is_a_write_with_its_lines_counted(self):
+        root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (root / "lib").mkdir()
+        code = root / "lib" / "a.py"
+        code.write_text("def one():\n    return 1\n")
+        seen, named = {}, [str(root / "lib"), str(root / "style.css"), str(root / "images")]
+        # What is there when a part is first followed is not a change.
+        self.assertEqual(self.looked(seen, named), {})
+        (root / "style.css").write_text("a{}\nb{}\n")
+        code.write_text("def one():\n    return 2\ndef two():\n    return 3\n")
+        (root / "images").mkdir()
+        (root / "images" / "p.png").write_bytes(b"\x89PNG\0\0")
+        found = self.looked(seen, named)
+        self.assertEqual(sorted(found), ["a.py", "p.png", "style.css"])
+        self.assertTrue(all(event["kind"] == "write" and event["by"] == "command" and event["before"] == "" for event in found.values()))
+        made = found["style.css"]
+        self.assertEqual((made["path"], made["new"], made["added"], made["removed"], made["after"]), (str(root / "style.css"), True, 2, 0, "a{}\nb{}"))
+        # The lines put in are kept; of the lines taken out, their number.
+        edited = found["a.py"]
+        self.assertEqual((edited["new"], edited["added"], edited["removed"], edited["touched"]), (False, 3, 1, ["one", "two"]))
+        self.assertEqual(edited["after"], "    return 2\ndef two():\n    return 3")
+        # A file that is not text has no lines to count.
+        self.assertEqual((found["p.png"]["new"], found["p.png"]["added"], found["p.png"]["removed"]), (True, None, None))
+        # Seen once, told once; a file written again as it was is not a change.
+        self.assertEqual(self.looked(seen, named), {})
+        os.utime(code, ns=(1, 1))
+        self.assertEqual(self.looked(seen, named), {})
+        code.unlink()
+        gone = self.looked(seen, named)["a.py"]
+        self.assertEqual((gone["gone"], gone["new"], gone["added"], gone["removed"]), (True, False, 0, 4))
+        self.assertEqual(self.looked(seen, named), {})
+
+    def test_a_file_a_file_tool_is_writing_or_wrote_is_not_a_command_s(self):
+        root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        code = root / "a.py"
+        code.write_text("x = 1\n")
+        seen, named = {}, [str(root)]
+        self.looked(seen, named)
+        code.write_text("x = 2\ny = 3\n")
+        # While a file tool has it, it is left: the tool's own record is the one kept.
+        self.assertEqual(self.looked(seen, named, busy={str(code)}), {})
+        aiviz_changes.saw(seen, named, str(code))
+        self.assertEqual(self.looked(seen, named), {})
+        # Left alone by its tool (the write was refused), it is a command's after all.
+        code.write_text("x = 4\n")
+        self.assertEqual(self.looked(seen, named, busy={str(code)}), {})
+        self.assertEqual(sorted(self.looked(seen, named)), ["a.py"])
+
+    def test_a_folder_a_tool_keeps_for_itself_and_a_long_file_are_not_counted(self):
+        root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        seen, named = {}, [str(root)]
+        self.looked(seen, named)
+        for folder in (".git", "node_modules", "src"):
+            (root / folder).mkdir()
+            (root / folder / "x.txt").write_text("x\n")
+        (root / "long.txt").write_text("line\n" * (aiviz_changes.LONG + 1))
+        found = self.looked(seen, named)
+        self.assertEqual(sorted(event["path"] for event in found.values()), [str(root / "long.txt"), str(root / "src" / "x.txt")])
+        self.assertEqual(found["long.txt"]["added"], None)
 
 
 if __name__ == "__main__":

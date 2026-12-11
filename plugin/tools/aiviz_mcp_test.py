@@ -400,6 +400,56 @@ class HookTest(Stage):
         self.assertIn("look at: b, a.", self.said("stop"))
         self.assertEqual((second["part"], second["line"][:11]), ("b", "Ran 2 tests"))
 
+    def test_what_a_command_writes_lands_on_the_map_once(self):
+        work = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory())) / "s"
+        (work / "lib").mkdir(parents=True)
+        parse = work / "lib" / "parse.py"
+        parse.write_text("def old():\n    pass\n")
+        at = {"cwd": str(work)}
+        command = {"tool_name": "Bash", "tool_input": {"command": "make"}, "tool_response": {}}
+
+        def drawn(tool, **given):
+            text, _ = self.call(tool, **given)
+            self.hook("changed", **at, tool_name=f"mcp__aiviz__{tool}", tool_input=given, tool_response=[{"type": "text", "text": text}])
+
+        drawn("show", title="t", parts=PARTS)
+        # A command edits a file of one part and makes a folder of another. What was there when
+        # the map was drawn is what it is compared with: the file edited is not a new one.
+        parse.write_text("def old():\n    return 1\n")
+        (work / "lib" / "fmt").mkdir()
+        (work / "lib" / "fmt" / "units.py").write_text("def units():\n    pass\n")
+        self.hook("changed", **at, agent_id="x1", agent_type="helper", **command)
+        self.assertEqual(len(self.journal("write")), 2)
+        made, edited = sorted(self.journal("write"), key=lambda event: event["path"])
+        self.assertEqual((edited["path"], edited["part"], edited["new"], edited["added"], edited["removed"]), (str(parse), "a", False, 1, 1))
+        self.assertEqual((edited["by"], edited["who"], edited["as"], edited["after"]), ("command", "x1", "helper", "    return 1"))
+        self.assertEqual((made["part"], made["new"], made["added"], made["touched"]), ("b", True, 2, ["units"]))
+        # The agent whose command it was is held to showing the parts it changed, as for a write.
+        self.assertIn("look at: a, b.", self.said("stop", **at, agent_id="x1"))
+        # A file a file tool wrote is recorded by its tool, not again by the next command.
+        parse.write_text("def old():\n    return 2\n")
+        self.hook("changed", **at, **edit(str(parse), old="    return 1\n", new="    return 2\n"))
+        self.hook("changed", **at, **command)
+        self.assertEqual([event.get("by") for event in self.journal("write")], ["command", "command", None])
+        # Nor by a command that ends while the tool has the file: between its write and its record.
+        writes = {"tool_name": "Write", "tool_input": {"file_path": str(parse), "content": "def old():\n    return 3\n"}, "tool_response": {"type": "update", "originalFile": "def old():\n    return 2\n"}}
+        self.hook("before", **at, agent_id="x1", **writes)
+        parse.write_text("def old():\n    return 3\n")
+        self.hook("changed", **at, **command)
+        self.hook("changed", **at, agent_id="x1", **writes)
+        self.hook("changed", **at, **command)
+        self.assertEqual([event.get("by") for event in self.journal("write")], ["command", "command", None, None])
+        # A part drawn later is followed from then on, and a file a command removes is told.
+        drawn("update", id="c", label="Notes", files=["notes"])
+        (work / "notes").mkdir()
+        (work / "notes" / "todo.md").write_text("# Todo\n")
+        parse.unlink()
+        self.hook("changed", **at, **command)
+        self.assertEqual(len(self.journal("write")), 6)
+        gone, note = sorted(self.journal("write")[4:], key=lambda event: event["path"])
+        self.assertEqual((gone["part"], gone["gone"], gone["removed"]), ("a", True, 2))
+        self.assertEqual((note["part"], note["new"], note["touched"]), ("c", True, ["Todo"]))
+
     def test_a_test_result_does_not_land_on_a_part_taken_off_the_map(self):
         self.draws("show", title="t", parts=PARTS)
         self.hook("changed", **edit("/w/s/lib/parse.py"))

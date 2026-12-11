@@ -1,0 +1,57 @@
+[
+ {
+  "name": "the_files_are_first_looked_at_after_the_command",
+  "why": "Without a look when the map is drawn, the first command's changes are taken as what was there.",
+  "edits": [
+   {
+    "file": "plugin/tools/aiviz_hook.py",
+    "old": "                followed(stage, lambda seen: aiviz_changes.settle(seen, named(stage, agent, roots)))\n",
+    "new": ""
+   }
+  ]
+ },
+ {
+  "name": "a_tool_s_write_is_not_taken_as_seen",
+  "why": "A file a file tool wrote would be told again by the next command.",
+  "edits": [
+   {
+    "file": "plugin/tools/aiviz_hook.py",
+    "old": "                    followed(stage, lambda seen: aiviz_changes.saw(seen, named(stage, agent, roots), path))\n",
+    "new": ""
+   }
+  ]
+ },
+ {
+  "name": "a_file_being_written_is_not_left_to_its_tool",
+  "why": "A command that ends between a tool's write and its record would tell the write too.",
+  "edits": [
+   {
+    "file": "plugin/tools/aiviz_hook.py",
+    "old": "if now - since < WRITING\n",
+    "new": "if now - since < 0\n"
+   }
+  ]
+ },
+ {
+  "name": "a_file_removed_is_not_told",
+  "why": "A part whose file a command removed would stay as it was.",
+  "edits": [
+   {
+    "file": "plugin/tools/aiviz_changes.py",
+    "old": "        if path in busy or os.path.exists(path) or not within(path, named):\n",
+    "new": "        if True:\n"
+   }
+  ]
+ },
+ {
+  "name": "a_command_s_write_lands_on_no_part",
+  "why": "What a command changed would be looked for and not recorded.",
+  "edits": [
+   {
+    "file": "plugin/tools/aiviz_hook.py",
+    "old": "                events += commanded(stage, agent, roots)\n",
+    "new": "                commanded(stage, agent, roots)\n"
+   }
+  ]
+ }
+]

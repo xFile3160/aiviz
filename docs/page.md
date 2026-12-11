@@ -65,13 +65,17 @@ follows the light or dark setting of your system.
 
   ![An option pointed at, with what it changes on the map](images/option.png)
 - **A part's panel**, below the map, after a click on the part:
-  - what was shown for it. A case is played through the part, with what came
-    out before struck through; a number is drawn as bars; pictures are shown
-    before and after;
+  - what was last shown for it. A case is played through the part, with what
+    came out before struck through after the word *before*; a number is drawn
+    as bars; pictures are shown before and after. *Earlier results* opens
+    what was shown for it before that, each with its time: a failure the
+    agent showed on the way is there, not beside the result that stands;
   - its test results;
   - its changed files, each with its lines added and removed and who changed
     it. A click on a file opens the code, removed lines struck through and
-    added lines in green;
+    added lines in green. A file a command changed shows the lines it put
+    in; a picture, or a long file, shows no count; a file removed says
+    *gone*;
   - *Open its own map*, when an agent drew one inside the part.
 - **Changed, on no part of the map**: files the agent changed that the map
   does not cover yet.

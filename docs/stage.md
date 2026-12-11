@@ -41,6 +41,7 @@ one the agent works in; a changed file lands on the part either way.
   inside/<part>.json   the map drawn inside a part
   journal.jsonl        everything that happened, a line each
   agents/<agent>.json  what the hooks remember of each agent
+  seen.json            the files of the map as they were when last looked at
   unsent               the app did not hand the session to the server
   asks/<id>.json       a choice put to the person
   answers/<id>.json    the person's answer to it, or their words
@@ -90,6 +91,10 @@ A file written:
 - `touched` are the names of the definitions in the changed text.
 - `before` and `after` are the changed text, 1,200 characters of each at
   most.
+- A change a command made has `"by": "command"`: `after` holds the lines it
+  put in and `before` is empty; `added` and `removed` are `null` for a file
+  that is not text or is long; a file it removed has `"gone": true`
+  ([what a command changed](hooks.md#what-a-command-changed)).
 
 A test, build or lint result:
 

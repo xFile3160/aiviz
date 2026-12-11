@@ -48,9 +48,10 @@ flowchart LR
    the call is about to work on, and the page lights it, with a chip for
    the agent, within a few tens of milliseconds. After each file it writes, the `PostToolUse` hook records
    the change on the part whose files name that file, and on the parts that
-   name a function the change touches. After each command, a test, build or
-   lint result in its output is recorded on the part the agent is at. The
-   agent says nothing for this to happen.
+   name a function the change touches. After each command, what it made,
+   changed or removed among the files of the map is recorded the same way,
+   and a test, build or lint result in its output is recorded on the part
+   the agent is at. The agent says nothing for this to happen.
 4. **It shows each part working.** With `update` it attaches a result to a
    part: a real case through it, a number, a picture. If it moves on from a
    part it changed without showing anything, the hook tells it once.

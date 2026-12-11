@@ -87,7 +87,9 @@ h2{font-size:12px;font-weight:600;color:var(--soft);margin:18px 0 6px;text-trans
 .pipe i{position:absolute;top:-4px;left:0;width:9px;height:9px;border-radius:50%;background:var(--new);opacity:0;animation:go 1.1s ease-in-out both}
 .pipe.two i{animation-delay:1.1s}
 .box{border:1.5px solid var(--change);border-radius:8px;padding:7px 12px;font-weight:600;font-size:13px}
-.was{font-family:var(--mono);font-size:12px;color:var(--soft);text-decoration:line-through;margin-left:10px;animation:appear .4s 2.4s both}
+.was{font-size:12px;color:var(--soft);margin-left:10px;animation:appear .4s 2.4s both}.was s{font-family:var(--mono)}
+.earlier{background:none;border:0;padding:0;color:var(--soft);font-size:12px;cursor:pointer;margin:2px 0 8px}.earlier:hover{color:var(--ink)}
+.past{border-left:2px solid var(--line);padding-left:12px;margin:0 0 8px}.past .chip.out,.past .was,.still .chip.out,.still .was,.still .pipe i{animation:none}
 @keyframes go{0%{left:0;opacity:0}15%,85%{opacity:1}100%{left:calc(100% - 9px);opacity:0}}
 @keyframes appear{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion: reduce){.pipe i,.part.active{animation:none}.chip.out,.was{animation:none}.who{transition:opacity .3s}}
@@ -184,6 +186,8 @@ function layout(parts) {
 }
 
 const short = path => String(path || '').split('/').slice(-2).join('/');
+// The lines some writes put in and took out; nothing when none of them could be counted (a picture, a long file).
+const lines = writes => writes.some(w => w.added != null) ? `+${writes.reduce((n, w) => n + w.added, 0)} −${writes.reduce((n, w) => n + w.removed, 0)}` : '';
 function headline(slot, id) {
   const shown = slot?.result.at(-1)?.result;
   if (shown) {
@@ -196,7 +200,7 @@ function headline(slot, id) {
   if (proof) return (proof.ok ? '✓ ' : '✗ ') + proof.line;
   // A part that only names a function a change touched shows no count of its own.
   const own = (slot?.write || []).filter(w => w.part === id || w.part == null), files = new Set(own.map(w => w.path)).size;
-  return own.length ? `+${own.reduce((n, w) => n + w.added, 0)} −${own.reduce((n, w) => n + w.removed, 0)} in ${files} file${files > 1 ? 's' : ''}` : '';
+  return own.length ? `${lines(own) && lines(own) + ' in '}${files} file${files > 1 ? 's' : ''}` : '';
 }
 const TAGS = {new: ['to come', 'new'], change: ['will change', 'changed'], remove: ['will go', 'gone']};
 
@@ -273,7 +277,7 @@ function drawAgents(agents, L) {
 
 // The lines of two texts, as kept, taken out or put in.
 function diff(a, b) {
-  const x = a.split('\n'), y = b.split('\n');
+  const x = a ? a.split('\n') : [], y = b ? b.split('\n') : [];
   if (x.length * y.length > 60000) return [...x.map(t => ['del', t]), ...y.map(t => ['add', t])];
   const m = Array.from({length: x.length + 1}, () => new Uint16Array(y.length + 1));
   for (let i = x.length - 1; i >= 0; i--) for (let j = y.length - 1; j >= 0; j--) m[i][j] = x[i] === y[j] ? m[i + 1][j + 1] + 1 : Math.max(m[i + 1][j], m[i][j + 1]);
@@ -288,7 +292,7 @@ function diff(a, b) {
 
 function showResult(shown, label, differs = () => false) {
   const cap = shown.caption ? `<div class="cap">${esc(shown.caption)}</div>` : '';
-  if (shown.type === 'case') return `<div class="case"><span class="chip">${esc(shown.in)}</span><span class="pipe"><i></i></span><span class="box">${esc(label)}</span><span class="pipe two"><i></i></span><span class="chip out${shown.refused ? ' bad' : ''}">${esc(shown.out)}</span>${shown.was != null ? `<span class="was">${esc(shown.was)}</span>` : ''}</div>${cap}`;
+  if (shown.type === 'case') return `<div class="case"><span class="chip">${esc(shown.in)}</span><span class="pipe"><i></i></span><span class="box">${esc(label)}</span><span class="pipe two"><i></i></span><span class="chip out${shown.refused ? ' bad' : ''}">${esc(shown.out)}</span>${shown.was != null ? `<span class="was">before: <s>${esc(shown.was)}</s></span>` : ''}</div>${cap}`;
   if (shown.type === 'same') return `<div class="row"><span class="ok">behaves as before</span><span>${esc(shown.caption)}</span></div>`;
   if (shown.type === 'number') {
     const most = Math.max(...shown.bars.map(b => +b.value || 0)) || 1;
@@ -308,8 +312,9 @@ function showFiles(writes) {
   writes.forEach(w => (files[w.path] ??= []).push(w));
   return Object.entries(files).map(([path, list]) => {
     const who = [...new Set(list.map(w => w.as || (w.who === 'main' ? 'session' : 'agent')))].join(', ');
-    const code = S.open.has(path) ? list.map(w => `<pre>${diff(w.before || '', w.after || '').map(([c, t]) => `<span class="${c}">${esc(t)}</span>`).join('\n')}</pre>`).join('') : '';
-    return `<div class="row file" data-file="${esc(path)}" title="${esc(path)}"><span class="path">${esc(short(path))}</span><span class="n">+${list.reduce((n, w) => n + w.added, 0)} −${list.reduce((n, w) => n + w.removed, 0)}${list[0].new ? ' new' : ''}</span><span class="n">${esc(who)}</span></div>${code}`;
+    // A command's write keeps the lines it put in, and nothing of a file that is not text.
+    const code = S.open.has(path) ? list.filter(w => w.before || w.after).map(w => `<pre>${diff(w.before || '', w.after || '').map(([c, t]) => `<span class="${c}">${esc(t)}</span>`).join('\n')}</pre>`).join('') : '';
+    return `<div class="row file" data-file="${esc(path)}" title="${esc(path)}"><span class="path">${esc(short(path))}</span><span class="n">${[lines(list), list.at(-1).gone ? 'gone' : list[0].new ? 'new' : ''].filter(Boolean).join(' ')}</span><span class="n">${esc(who)}</span></div>${code}`;
   }).join('');
 }
 
@@ -325,11 +330,17 @@ function drawPanel(view, F) {
   if (p) {
     const slot = F.on[key(S.inside, p.id)] || {result: [], write: [], proof: []};
     html = `<h2>${esc(p.label)}${!S.inside && F.maps[p.id] ? ` <button data-into="${esc(p.id)}">Open its own map</button>` : ''}</h2>`;
-    html += slot.result.slice().reverse().map(r => showResult(r.result, p.label)).join('');
+    // The last result is what the part shows now; the ones before it are its history, opened on request.
+    const [latest, ...earlier] = slot.result.slice().reverse(), past = `earlier ${S.inside}/${p.id}`;
+    html += latest ? showResult(latest.result, p.label) : '';
+    if (earlier.length) html += `<button class="earlier" data-earlier="${esc(past)}" aria-expanded="${S.open.has(past)}">${S.open.has(past) ? '▾' : '▸'} Earlier results (${earlier.length})</button>`
+      + (S.open.has(past) ? '<div class="past">' + earlier.map(r => `<div class="cap">${new Date(Date.parse(r.t)).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}</div>${showResult(r.result, p.label)}`).join('') + '</div>' : '');
     html += showProofs(slot.proof) + showFiles(slot.write);
     if (!slot.result.length && !slot.write.length && !slot.proof.length) html += '<div class="cap">Nothing has happened on it yet.</div>';
   }
-  if (S.drawn.panel !== html) $('panel').innerHTML = S.drawn.panel = html;
+  // Opening a file or the earlier results draws the panel again: what it already showed does not play again.
+  if (S.drawn.panel !== html) { $('panel').className = S.still ? 'still' : ''; $('panel').innerHTML = S.drawn.panel = html; }
+  S.still = false;
   const off = S.inside || S.mode === 'before' ? '' : (F.off.length ? '<h2>Changed, on no part of the map</h2>' + showFiles(F.off) : '') + (F.loose.length ? '<h2>Test results, on no part of the map</h2>' + showProofs(F.loose) : '');
   if (S.drawn.off !== off) $('off').innerHTML = S.drawn.off = off;
 }
@@ -559,7 +570,7 @@ document.addEventListener('click', async event => {
   else if (at = hit('into')) Object.assign(S, {inside: at.dataset.into, sel: null});
   else if (at = hit('out')) Object.assign(S, {inside: '', sel: null});
   else if (at = hit('id')) S.sel = S.sel === at.dataset.id ? null : at.dataset.id;
-  else if (at = hit('file')) S.open.has(at.dataset.file) ? S.open.delete(at.dataset.file) : S.open.add(at.dataset.file);
+  else if (at = hit('earlier') || hit('file')) { const what = at.dataset.earlier || at.dataset.file; S.open.has(what) ? S.open.delete(what) : S.open.add(what); S.still = true; }
   else if (at = hit('ask')) {
     if (await proven()) await fetch(`/api/${encodeURIComponent(S.stage)}/answer`, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Aiviz-Key': named('key')}, body: JSON.stringify({id: at.dataset.ask, choice: at.dataset.choice})});
     return tick();

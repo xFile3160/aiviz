@@ -23,7 +23,9 @@ Claude Code's, and Codex's, which have the same form.
                           apply_patch, Bash and the aiviz tools): a file
                           written lands on the part whose files name it and
                           on the parts that name a function it touches, a
-                          test result on the part the agent is at; the
+                          test result on the part the agent is at; after a
+                          command, what it made, changed or removed among
+                          the files of the map lands the same way; the
                           agent is told when a file is on no part, when it
                           moves on from a part that shows nothing, and the
                           person's answers to its choices
@@ -35,7 +37,7 @@ Claude Code's, and Codex's, which have the same form.
 
 Each agent has its own state, live/<name>/agents/<agent>.json: the part it
 is at, the files it changed that are on no part, the map it drew inside a
-part. <name> and the live folder are found as the server finds them, from
+part, the files a file tool of its is writing. <name> and the live folder are found as the server finds them, from
 the folder the hook's input names.
 
   {"hooks": {
@@ -164,6 +166,46 @@ def drew(stage: pathlib.Path, tool: str, given: dict, agent: dict, roots: tuple)
 
 
 WRITERS = ("Edit", "Write", "apply_patch")
+WRITING = 600.0  # seconds a file is left to the file tool that said it would write it
+
+
+def written_by(tool: str, given: dict, root: str) -> list[str]:
+    """The files a file tool's call writes."""
+    paths = [change["path"] for change in aiviz_changes.patched(str(given.get("command", "")), root)] if tool == "apply_patch" else [given.get("file_path")]
+    return [os.path.normpath(os.path.join(root, path)) for path in paths if isinstance(path, str) and path]
+
+
+def named(stage: pathlib.Path, agent: dict, roots: tuple) -> list[str]:
+    """Where the parts live on the maps an agent's changes land on: each file or folder a
+    part names, from the folder the session started in and from the one it works in."""
+    found = []
+    for inside in ([agent["inside"]] if agent["inside"] and shown(stage, "", agent["inside"]) else []) + [""]:
+        for part in (aiviz_stage.read(aiviz_stage.picture(stage, inside)) or {}).get("parts") or []:
+            found += [os.path.normpath(os.path.join(root, each)) for each in part.get("files") or [] for root in roots]
+    return list(dict.fromkeys(found))
+
+
+def followed(stage: pathlib.Path, act):
+    """Reads what was last seen of the files of the map, lets [act] look again, and keeps
+    what it then holds: one hook at a time, so a change is told once."""
+    with aiviz_stage.alone(stage, "seen"):
+        seen = aiviz_stage.read(stage / "seen.json") or {}
+        was = json.dumps(seen)
+        found = act(seen)
+        if json.dumps(seen) != was:  # most commands change no file of the map
+            aiviz_stage.write(stage / "seen.json", seen)
+    return found
+
+
+def commanded(stage: pathlib.Path, agent: dict, roots: tuple) -> list[dict]:
+    """What a command made, changed or removed among the files of the map, as writes. A
+    file a file tool is writing, whoever's, is left for that tool's own record."""
+    now = time.time()
+    busy = {
+        path for file in (stage / "agents").glob("*.json")
+        for path, since in ((aiviz_stage.read(file) or {}).get("writing") or {}).items() if now - since < WRITING
+    }
+    return followed(stage, lambda seen: aiviz_changes.look(seen, named(stage, agent, roots), busy))
 WHAT = 80  # characters of the call a focus keeps: what the page shows the agent doing
 
 
@@ -262,7 +304,7 @@ def main(argv: list[str]) -> int:
     who = given.get("agent_id") or "main"
     file = stage / "agents" / f"{who}.json"
     # The session draws the map; an agent it started draws one only inside a part, if it does.
-    agent = {"held": False, "off": [], "at": None, "at_inside": "", "nudged": [], "inside": "" if who == "main" else None, **(aiviz_stage.read(file) or {})}
+    agent = {"held": False, "off": [], "at": None, "at_inside": "", "nudged": [], "writing": {}, "inside": "" if who == "main" else None, **(aiviz_stage.read(file) or {})}
     mapped = (stage / "view.json").exists()
     short = "{} you changed {} on no part of the map: {}. Add the part with the aiviz update tool (a new id, a label, its files), or give the file to the part it belongs to."
     if argv[0] in ("before", "drawing"):
@@ -277,6 +319,10 @@ def main(argv: list[str]) -> int:
             return 0
         if tool and tool not in WRITERS:
             return 0  # only a write is held
+        if mapped:
+            # Until its record is made, the file is this tool's: a command that ends meanwhile leaves it.
+            agent["writing"].update(dict.fromkeys(written_by(tool, given.get("tool_input") or {}, root), time.time()))
+            aiviz_stage.write(file, agent)
     if argv[0] == "started":
         import aiviz_mcp
         import aiviz_page
@@ -324,8 +370,17 @@ def main(argv: list[str]) -> int:
         if "aiviz" in tool:
             if drawn:
                 drew(stage, tool, given.get("tool_input") or {}, agent, roots)
+                followed(stage, lambda seen: aiviz_changes.settle(seen, named(stage, agent, roots)))
         else:
-            for event in did(tool, given.get("tool_input") or {}, given.get("tool_response"), root):
+            events = did(tool, given.get("tool_input") or {}, given.get("tool_response"), root)
+            if mapped and tool == "Bash":
+                events += commanded(stage, agent, roots)
+            elif mapped and tool in WRITERS:
+                # As its tool left it: the next command finds it as the journal has it.
+                for path in written_by(tool, given.get("tool_input") or {}, root):
+                    followed(stage, lambda seen: aiviz_changes.saw(seen, named(stage, agent, roots), path))
+                    agent["writing"].pop(path, None)
+            for event in events:
                 if event["kind"] == "write":
                     path = os.path.normpath(os.path.join(root, event["path"] or ""))
                     event = {**event, "path": path}

@@ -8,6 +8,8 @@ is AIVIZ_NAME, or the name of the folder the session works in.
   inside/<part>.json    the map drawn inside a part
   journal.jsonl         everything that happened, a line each: what the page reads
   agents/<agent>.json   what the hooks remember of each agent
+  seen.json             the files of the map as they were when last looked at:
+                        what a command changed is found against it
   asks/<id>.json        a choice put to the person
   answers/<id>.json     the person's answer to it
   kept/                 the pictures that results and options show, as they were
@@ -23,16 +25,19 @@ is):
   {"kind": "picture", "view": {"title", "parts"}}       a map drawn or changed
   {"kind": "result",  "part", "result": {a display}}    a part shown working
   {"kind": "write",   "part", "also", "who", "as", "path", "added", "removed", "new", "touched", "before", "after"}
+                      a command's has "by": "command", and "gone" for a file it removed
   {"kind": "proof",   "part", "who", "as", "what", "ok", "line"}
   {"kind": "placed",  "part", "path"}                   a file given to a part after it was written
 """
 
+import contextlib
 import datetime
 import json
 import os
 import pathlib
 import re
 import secrets
+import time
 
 MANIFEST = pathlib.Path(__file__).parent.parent / ".claude-plugin" / "plugin.json"
 VERSION = json.loads(MANIFEST.read_text())["version"]  # of this copy of the plugin
@@ -100,6 +105,26 @@ def read(path: pathlib.Path):
         return json.loads(path.read_text())
     except (OSError, json.JSONDecodeError):
         return None
+
+
+@contextlib.contextmanager
+def alone(stage: pathlib.Path, what: str, patience: float = 3.0):
+    """One hook at a time reads and writes [what] of a stage: the others wait their turn. A
+    hook that ended without giving its turn back is waited for no longer than [patience]."""
+    stage.mkdir(parents=True, exist_ok=True)
+    turn, until = stage / f"{what}.turn", time.monotonic() + patience
+    while True:
+        try:
+            os.close(os.open(turn, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+            break
+        except FileExistsError:
+            if time.monotonic() > until:
+                break
+            time.sleep(0.01)
+    try:
+        yield
+    finally:
+        turn.unlink(missing_ok=True)
 
 
 def record(stage: pathlib.Path, event: dict) -> None:

@@ -4,8 +4,16 @@
 A write is a file created, replaced or edited through the agent's file
 tools: Edit and Write in Claude Code, apply_patch in Codex. A proof is a
 result line a command printed, recognised by its wording (Bazel, Flutter,
-pytest, unittest, Cargo, go test, Jest). What an agent changes through a
-shell command is not seen.
+pytest, unittest, Cargo, go test, Jest).
+
+What a shell command made, changed or removed is a write too ("by":
+"command"), found on disk: the files of the map are compared with how they
+were when last looked at. Of each is kept when it was written, its size and,
+for a text that is not long, its lines as a number each: enough to count the
+lines a command put in and took out, not to read them. Such a write keeps
+the lines put in ("after") and nothing of what was there ("before" is
+empty); a file that is not text, or is long, has no count (None). A file
+removed is a write with "gone".
 
   {"kind": "write", "path", "added", "removed", "new", "touched", "before", "after"}
   {"kind": "proof", "what": "tests" | "build" | "lint", "ok", "line"}
@@ -14,8 +22,13 @@ shell command is not seen.
 import difflib
 import os
 import re
+import zlib
 
 KEPT = 1200  # characters of code kept on each side of a change
+FOLLOWED = 1500  # files of the map whose state is kept, to find what a command changed
+LONG = 2000  # lines of a file past which they are not counted
+COUNTED = 60000  # lines kept in all, as a number each
+ASIDE = {"node_modules", "__pycache__"}  # folders a tool keeps for itself, with the ones whose name starts with a dot
 
 DEFINITION = re.compile(
     r"^[ \t]*(?:(?:pub(?:\([a-z]+\))?|export|static|inline|async|final|const|abstract|virtual|"
@@ -124,3 +137,110 @@ def proofs(output: str) -> list[dict]:
             if what not in last or found > last[what][0]:
                 last[what] = (found, ok, match.group(0).strip()[:160])
     return [{"kind": "proof", "what": what, "ok": ok, "line": line} for what, (_, ok, line) in last.items()]
+
+
+def under(named: list[str]) -> list[str]:
+    """The files that are, or are under, the files and folders named: at most
+    FOLLOWED, and none in a folder a tool keeps for itself."""
+    found = [at for at in named if os.path.isfile(at)]
+    for at in named:
+        for folder, folders, files in os.walk(at):
+            folders[:] = sorted(name for name in folders if not name.startswith(".") and name not in ASIDE)
+            found += [os.path.join(folder, name) for name in sorted(files)]
+            if len(found) >= FOLLOWED:
+                break
+    return list(dict.fromkeys(found))[:FOLLOWED]
+
+
+def state(path: str, room: int):
+    """A file as it is: ([when it was written, its size, its lines as a
+    number each], its lines). Its lines only for a text of at most LONG
+    lines, while [room] lines are left to keep; None for a file that cannot
+    be read."""
+    try:
+        at = os.stat(path)
+        # A file too large to be LONG lines of text is not read.
+        with open(path, "rb") as file:
+            data = file.read() if at.st_size <= LONG * 400 else None
+    except OSError:
+        return None
+    lines = None if data is None or b"\0" in data else data.decode("utf-8", "replace").splitlines()
+    if lines is not None and len(lines) > min(LONG, room):
+        lines = None
+    return [at.st_mtime_ns, at.st_size, None if lines is None else [zlib.crc32(line.encode()) for line in lines]], lines
+
+
+def room(files: dict) -> int:
+    return COUNTED - sum(len(entry[2] or ()) for entry in files.values())
+
+
+def within(path: str, named: list[str]) -> bool:
+    return any(path == at or path.startswith(at.rstrip(os.sep) + os.sep) for at in named)
+
+
+def settle(seen: dict, named: list[str]) -> None:
+    """Takes the files under the names not followed yet as they are: what is
+    there when a part is drawn is not a change."""
+    files, known = seen.setdefault("files", {}), seen.setdefault("named", [])
+    fresh = [at for at in named if at not in known]
+    for path in under(fresh):
+        found = path not in files and state(path, room(files))
+        if found:
+            files[path] = found[0]
+    known += fresh
+
+
+def saw(seen: dict, named: list[str], path: str) -> None:
+    """Takes a file as it is now: one a file tool just wrote is in the journal already."""
+    settle(seen, named)
+    if within(path, named):
+        files = seen["files"]
+        files.pop(path, None)
+        found = state(path, room(files))
+        if found:
+            files[path] = found[0]
+
+
+def look(seen: dict, named: list[str], busy=()) -> list[dict]:
+    """What a command made, changed or removed among the files of the map
+    since they were last looked at, as writes; [seen] then holds them as
+    they are. A file in [busy], which a file tool is writing, is left for
+    its tool to record."""
+    settle(seen, named)
+    files, there, events = seen["files"], under(named), []
+    for path in there:
+        was = files.get(path)
+        try:
+            at = os.stat(path)
+        except OSError:
+            continue
+        if path in busy or (was and was[:2] == [at.st_mtime_ns, at.st_size]):
+            continue
+        files.pop(path, None)
+        found = state(path, room(files))
+        if not found:
+            continue
+        files[path], lines = found
+        now, before = found[0][2], was[2] if was else []
+        if was and now is not None and now == before:
+            continue  # written again as it was
+        added = removed = None
+        put = lines or []
+        if now is not None and before is not None:
+            steps = [step for step in difflib.SequenceMatcher(None, before, now, autojunk=False).get_opcodes() if step[0] != "equal"]
+            added, removed = sum(j2 - j1 for _, _, _, j1, j2 in steps), sum(i2 - i1 for _, i1, i2, _, _ in steps)
+            put = [line for _, _, _, j1, j2 in steps for line in lines[j1:j2]]
+        document = path.lower().endswith((".md", ".markdown"))
+        events.append({
+            "kind": "write", "by": "command", "path": path, "added": added, "removed": removed, "new": was is None,
+            "touched": sorted(names("\n".join(lines or []), document))[:60], "before": "", "after": "\n".join(put)[:KEPT],
+        })
+    for path in set(files) - set(there):
+        if path in busy or os.path.exists(path) or not within(path, named):
+            continue  # past the files followed, or of a part the map no longer has
+        was = files.pop(path)
+        events.append({
+            "kind": "write", "by": "command", "path": path, "added": 0, "removed": None if was[2] is None else len(was[2]),
+            "new": False, "gone": True, "touched": [], "before": "", "after": "",
+        })
+    return events

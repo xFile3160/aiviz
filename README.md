@@ -133,12 +133,15 @@ another user of the same machine cannot read it; the page gives the key
 only to a server that has shown it knows it. The pictures are plain
 files under `~/.aiviz/live/`, a folder only your user can open: for each
 change they hold the file's path and up to 1,200 characters of the code
-before and after. Delete a folder there to forget a picture.
+before and after, and for each file of the map a number for each of its
+lines. Delete a folder there to forget a picture.
 
 ## What it does not do
 
 - A change made by a shell command (`sed`, a formatter, a code generator) is
-  not seen. Only the agent's own file tools are.
+  seen only in the files the parts of the map name: its lines are counted
+  and the lines put in are kept, not the lines taken out. In a file no part
+  names it is not seen.
 - A file outside the folder the session started in and the one it works in
   is recorded only when a part names it. An agent's own notes are not the
   work.

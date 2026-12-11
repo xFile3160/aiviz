@@ -11,7 +11,7 @@ and showing what it changed.
 | `SessionStart` | `started` | Gives the agent the instructions, removes what sessions that never drew left a day ago, tells you the page's address with its key, once the session's server serves it (it is given three seconds), or that another program holds the page's port. |
 | `SubagentStart` | `agent` | Tells an agent the session started the parts of the map, and to show its own. |
 | `PreToolUse` on every tool | `before` | Records what the agent is about to work on as its focus, so the page lights that part while the call runs. On the aiviz tools, adds the session's id to the call, so that the server draws on this session's picture. On `Edit`, `Write`, `apply_patch`, holds a write once when there is no map, or when three changed files are on no part. |
-| `PostToolUse` on `Edit`, `Write`, `apply_patch`, `Bash` and the aiviz tools | `changed` | Records the change or the test result on its part; tells the agent what is missing; hands it your answers. |
+| `PostToolUse` on `Edit`, `Write`, `apply_patch`, `Bash` and the aiviz tools | `changed` | Records the change, what a command changed, or the test result on its part; tells the agent what is missing; hands it your answers. |
 | `Stop`, `SubagentStop` | `stop` | Sends the agent back once if parts it changed show nothing, or files it changed are on no part; when it does end, records it as idle, and the page stops showing it at work. |
 
 ## Where a change lands
@@ -41,8 +41,35 @@ takes its changes as any other.
 
 A change is read from the agent's own file tools: `Edit` and `Write` in
 Claude Code, `apply_patch` in Codex (one change for each file the patch adds
-or updates; a file it deletes is not recorded). A file changed by a shell
-command is not seen.
+or updates; a file it deletes is not recorded).
+
+## What a command changed
+
+A shell command writes files without those tools: `cp`, `sed`, a formatter,
+a code generator, a script. After every command the hook looks at the files
+of the map on disk, the files and folders the parts name, and compares them
+with how they were when it last looked. What it finds is recorded as a
+change, on the same part a file tool's change would land on, for the agent
+whose command it was:
+
+- a file that was not there is new;
+- a file whose text differs is changed, with the lines put in and taken out
+  counted, and the lines put in kept (1,200 characters at most);
+- a file that is gone is recorded as gone.
+
+The files are first looked at when a part that names them is drawn: what is
+there then is not a change. A file a file tool is writing is left to that
+tool, so a change is recorded once.
+
+What is kept between two looks is in the stage's `seen.json`: for each file
+when it was written, its size and, for a text of at most 2,000 lines, a
+number for each line (60,000 lines in all). That is enough to count lines,
+not to read them. A file that is not text, or is longer, is recorded as new,
+changed or gone with no count. A part's files are followed up to 1,500 files
+in all; folders named `node_modules` or `__pycache__`, and folders whose name
+starts with a dot inside a folder a part names, are left out.
+
+A command's change to a file that no part names is not seen.
 
 ## What the agent works on now
 
