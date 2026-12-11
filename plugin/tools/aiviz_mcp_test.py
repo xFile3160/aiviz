@@ -247,6 +247,30 @@ class ServerTest(Stage):
         self.assertIsNone(aiviz_mcp.answer({"id": 3, "method": "nothing/known"}))
 
 
+class AliveTest(Stage):
+    def test_a_call_marks_its_stage_alive_at_once(self):
+        os.environ["AIVIZ_NAME"] = "s"
+        message = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "show", "arguments": {"title": "t", "parts": PARTS}}}
+        with mock.patch.object(aiviz_mcp, "LIVE", self.live), mock.patch.object(aiviz_mcp, "STAGES", set()), mock.patch.object(aiviz_page, "shows", lambda *given: None):
+            aiviz_mcp.answer(message)
+            self.assertEqual(aiviz_mcp.STAGES, {"s"})
+        self.assertTrue((self.stage / "alive").is_file())
+
+    def test_the_heartbeat_keeps_its_stages_alive_until_it_stops(self):
+        self.call("show", title="t", parts=PARTS)
+        stop = threading.Event()
+        beating = threading.Thread(target=aiviz_mcp.heartbeat, args=(self.live, {"s", "gone"}, 0.2, stop), daemon=True)
+        beating.start()
+        time.sleep(0.35)
+        first = (self.stage / "alive").stat().st_mtime_ns
+        time.sleep(0.5)
+        self.assertGreater((self.stage / "alive").stat().st_mtime_ns, first)
+        self.assertFalse((self.live / "gone").exists())  # a stage put away is not made again
+        stop.set()
+        beating.join(1)
+        self.assertFalse(beating.is_alive())
+
+
 class HookTest(Stage):
     def test_the_hooks_ask_for_a_map_first_and_for_the_files_on_no_part(self):
         with socket.socket() as free:

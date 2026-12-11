@@ -382,6 +382,24 @@ def ask(stage: pathlib.Path, given: dict, wait: float) -> tuple[str, bool]:
 
 DRAWING = threading.Lock()
 SHOWN = threading.Event()  # this session has drawn its first map
+STAGES = set()  # the stages this session has drawn to: kept alive while it runs
+ALIVE_EVERY = 60  # seconds between two marks that a session is alive
+
+
+def alive(live: pathlib.Path, names) -> None:
+    """Marks that the session drawing to these stages still runs: the page tells
+    a session that ended from one that is busy by this, not by its last change."""
+    for name in list(names):
+        if (live / name).is_dir():
+            try:
+                (live / name / "alive").touch()
+            except OSError:
+                pass
+
+
+def heartbeat(live: pathlib.Path, names, every: float, stop: threading.Event) -> None:
+    while not stop.wait(every):
+        alive(live, names)
 
 
 def call(tool: str, given: dict, live: pathlib.Path, name: str, wait: float = WAIT) -> tuple[str, bool]:
@@ -468,6 +486,8 @@ def answer(message: dict):
         # The server is not told which session calls it; the hook adds it to each call.
         name = aiviz_stage.name(pathlib.Path.cwd(), str(given.pop("session", "") or ""))
         text, refused = call(params.get("name"), given, LIVE, name)
+        STAGES.add(name)
+        alive(LIVE, [name])
         if params.get("name") == "show" and not refused and not given.get("inside") and not SHOWN.is_set():
             SHOWN.set()  # once a session: a person who closed the page is not given it again
             aiviz_page.shows(LIVE, name)
@@ -480,6 +500,7 @@ def answer(message: dict):
 def main() -> int:
     out = threading.Lock()
     threading.Thread(target=aiviz_page.keep, args=(LIVE,), daemon=True).start()
+    threading.Thread(target=heartbeat, args=(LIVE, STAGES, ALIVE_EVERY, threading.Event()), daemon=True).start()
 
     def reply(message: dict) -> None:
         found = answer(message)
