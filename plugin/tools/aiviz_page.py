@@ -240,21 +240,27 @@ def delete(stage: pathlib.Path) -> bool:
     return True
 
 
-def since(stage: pathlib.Path, start: int, wait: float = 0.0) -> dict:
-    """The journal's whole lines from a byte on, and the byte to ask from next.
-    With [wait], held until there is a whole line from that byte on, or for that
-    many seconds: a page asks again at once, and so hears of a line as it is written."""
+def since(stage: pathlib.Path, start: int, wait: float = 0.0, stop: threading.Event | None = None) -> dict:
+    """The journal's whole lines from a byte on, the byte to ask from next, and
+    which journal it is: a stage drawn again after an archive starts a new one,
+    with a new id, which tells it apart even when the new one is already longer.
+    With [wait], held until there is a whole line from that byte on, for that
+    many seconds, or until [stop] is set: a page asks again at once, and so
+    hears of a line as it is written."""
     until = time.monotonic() + min(max(wait, 0.0), HOLD)
+    pause = stop.wait if stop else time.sleep
     while time.monotonic() < until and news(stage, start) is False:
-        time.sleep(LOOK)
+        if pause(LOOK):
+            break  # the server stops: it answers at once
     try:
         with open(stage / "journal.jsonl", "rb") as file:
-            if start > os.fstat(file.fileno()).st_size:
-                return {"next": 0, "events": []}  # it began again: the page reads it from its start
+            held = os.fstat(file.fileno())
+            if start > held.st_size:
+                return {"next": 0, "events": [], "id": held.st_ino}  # it began again: the page reads it from its start
             file.seek(start)
             data = file.read()
     except OSError:
-        return {"next": 0, "events": []}
+        return {"next": 0, "events": [], "id": 0}
     whole = data[: data.rfind(b"\n") + 1]
     events = []
     for line in whole.splitlines():
@@ -262,7 +268,17 @@ def since(stage: pathlib.Path, start: int, wait: float = 0.0) -> dict:
             events.append(json.loads(line))
         except json.JSONDecodeError:
             pass
-    return {"next": start + len(whole), "events": events}
+    return {"next": start + len(whole), "events": events, "id": held.st_ino}
+
+
+def waiting(given: str) -> float:
+    """How long a read may be held, from its `wait`: none when it asks for none."""
+    return min(float(given), HOLD) if re.fullmatch(r"\d{1,3}(\.\d{1,3})?", given) else 0.0
+
+
+def now() -> int:
+    """The server's clock, in milliseconds: clients measure ages by it, not by their own."""
+    return int(time.time() * 1000)
 
 
 def news(stage: pathlib.Path, start: int):
@@ -365,9 +381,9 @@ def handler(live: pathlib.Path, hosts: set):
             root, parts = self.placed(parts)
             stage = self.stage(root, parts[1]) if len(parts) == 3 else None
             if stage and parts[0] == "api" and parts[2] == "journal":
-                start, wait = query.get("from", ["0"])[0], query.get("wait", ["0"])[0]
-                held = float(wait) if re.fullmatch(r"\d{1,3}(\.\d{1,3})?", wait) else 0.0
-                return self.send(200, json.dumps(since(stage, int(start) if start.isdigit() else 0, held)).encode())
+                start = query.get("from", ["0"])[0]
+                read = since(stage, int(start) if start.isdigit() else 0, waiting(query.get("wait", ["0"])[0]), self.server.stopping)
+                return self.send(200, json.dumps({**read, "now": now()}).encode())
             if stage and parts[0] == "api" and parts[2] == "asks":
                 return self.send(200, json.dumps(asks(stage)).encode())
             if stage and parts[0] == "kept" and NAMED.fullmatch(parts[2]) and (stage / "kept" / parts[2]).is_file():
@@ -402,10 +418,24 @@ class Server(http.server.ThreadingHTTPServer):
     told = 0.0  # when it last noted that a page is open
     back = None  # the timer that opens the page again, when a page lost its key to this start
 
+    def __init__(self, *given, **named):
+        self.stopping = threading.Event()  # held reads answer at once when it is set
+        super().__init__(*given, **named)
+
+    def shutdown(self):
+        self.stopping.set()
+        super().shutdown()
+
     def server_close(self):
+        self.stopping.set()
         if self.back:
             self.back.cancel()
         super().server_close()
+
+    def handle_error(self, request, client_address):
+        # A page that went away mid-answer, as over a cable that was just reset, is no fault.
+        if not isinstance(sys.exc_info()[1], ConnectionError):
+            super().handle_error(request, client_address)
 
     def server_bind(self):
         if SHARED:

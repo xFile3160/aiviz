@@ -239,6 +239,11 @@ class PushTest(Live):
         with urllib.request.urlopen(request, timeout=30) as answer:
             return json.loads(answer.read())
 
+    def lines(self, query):
+        """What a read says of the journal's lines: where to ask from next, and what is new."""
+        read = self.read(query)
+        return {"next": read["next"], "events": read["events"]}
+
     def test_a_waiting_page_hears_of_a_line_as_it_is_written(self):
         lags = []
         for _ in range(10):
@@ -258,7 +263,7 @@ class PushTest(Live):
 
     def test_a_wait_with_no_news_ends_and_a_wait_is_bounded(self):
         started = time.monotonic()
-        self.assertEqual(self.read(f"from={self.next}&wait=0.4"), {"next": self.next, "events": []})
+        self.assertEqual(self.lines(f"from={self.next}&wait=0.4"), {"next": self.next, "events": []})
         self.assertTrue(0.35 < time.monotonic() - started < 2)
         with mock.patch.object(aiviz_page, "HOLD", 0.2, create=True):
             started = time.monotonic()
@@ -271,7 +276,7 @@ class PushTest(Live):
 
     def test_a_journal_that_began_again_is_read_from_its_start_at_once(self):
         started = time.monotonic()
-        self.assertEqual(self.read(f"from={self.next + 10_000}&wait=5"), {"next": 0, "events": []})
+        self.assertEqual(self.lines(f"from={self.next + 10_000}&wait=5"), {"next": 0, "events": []})
         self.assertLess(time.monotonic() - started, 1)
 
 

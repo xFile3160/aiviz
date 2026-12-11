@@ -551,7 +551,9 @@ class PageTest(Stage):
             journal.write('{"kind": "half')
         first = json.loads(self.get("/api/s/journal?from=0")[1])
         self.assertEqual([event["kind"] for event in first["events"]], ["picture"])
-        self.assertEqual(json.loads(self.get(f"/api/s/journal?from={first['next']}")[1]), {"next": first["next"], "events": []})
+        later = json.loads(self.get(f"/api/s/journal?from={first['next']}")[1])
+        self.assertEqual((later["next"], later["events"], later["id"]), (first["next"], [], first["id"]))
+        self.assertLess(abs(later["now"] - time.time() * 1000), 5000)
         self.assertEqual(self.get("/kept/s/1.png"), (200, PNG))
         # Without the key nothing is read: only the page itself, which holds nothing. The key is never part of an address.
         nobody = {"X-Aiviz-Key": "guess"}
@@ -578,6 +580,41 @@ class PageTest(Stage):
         self.assertEqual(self.get("/api/s/answer", "POST", answer, **json_body, Origin=self.at)[0], 200)
         self.assertEqual(json.loads(self.get("/api/s/asks")[1])[0]["answered"], "Split")
         self.assertIn('Split it?\\": Split.', self.said("stop"))
+
+    def read(self, path):
+        return json.loads(self.get(path)[1])
+
+    def test_a_journal_drawn_again_after_an_archive_has_a_new_id(self):
+        self.call("show", title="t", parts=PARTS)
+        first = self.read("/api/s/journal?from=0")
+        self.assertEqual(self.get("/api/s/archive", "POST", {"by": "the page"}, **{"Content-Type": "application/json"})[0], 200)
+        for title in ("again", "and again", "once more"):
+            self.call("show", title=title, parts=PARTS)
+        self.assertGreater((self.stage / "journal.jsonl").stat().st_size, first["next"])
+        self.assertNotEqual(self.read(f"/api/s/journal?from={first['next']}")["id"], first["id"])
+
+    def test_how_long_a_read_may_wait(self):
+        given = ("", "x", "0", "1", "2.5", "20", "99", "-3", "1000")
+        self.assertEqual([aiviz_page.waiting(wait) for wait in given], [0, 0, 0, 1, 2.5, 20, 25, 0, 0])
+
+    def test_a_server_that_stops_answers_its_held_reads_at_once(self):
+        self.call("show", title="t", parts=PARTS)
+        start = self.read("/api/s/journal?from=0")["next"]
+        threading.Thread(target=self.get, args=(f"/api/s/journal?from={start}&wait=25",), daemon=True).start()
+        time.sleep(0.3)
+        began = time.monotonic()
+        self.server.shutdown()
+        self.server.server_close()
+        self.assertLess(time.monotonic() - began, 1.5)
+
+    def test_a_connection_the_other_side_closed_leaves_no_traceback(self):
+        for gone in (ConnectionResetError(), BrokenPipeError()):
+            with mock.patch("sys.stderr", io.StringIO()) as said:
+                try:
+                    raise gone
+                except ConnectionError:
+                    self.server.handle_error(None, ("127.0.0.1", 1))
+            self.assertEqual(said.getvalue(), "", type(gone).__name__)
 
     def test_a_person_writes_back_on_a_choice_and_it_stays_open(self):
         self.call("show", title="t", parts=PARTS)
