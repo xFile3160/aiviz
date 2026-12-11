@@ -111,6 +111,33 @@ pre .add{color:var(--new)}pre .del{color:var(--remove);text-decoration:line-thro
 #replay input{flex:1}
 #moment{color:var(--soft);font-size:12px;min-width:150px;text-align:right}
 .empty{color:var(--soft);margin-top:40px}
+#tiles{display:none}
+/* One window's worth (view=map, part or choice), as a device's windows show the page: no list, larger text and targets. */
+body[data-view]{display:block;font-size:16px}
+body[data-view] #rail,body[data-view] #replay{display:none}
+body[data-view] main{padding-bottom:16px}
+body[data-view] button{min-height:48px;min-width:48px}
+body[data-view] .cap,body[data-view] small,body[data-view] table,body[data-view] pre,body[data-view] .row,body[data-view] .row .n,body[data-view] figcaption{font-size:14px}
+body[data-view] .part{width:var(--w);height:var(--h)}
+body[data-view] .part .note,body[data-view] .part .head,body[data-view] .part .tag,body[data-view] .who{font-size:14px}
+body[data-view] .part .label{font-size:16px}
+body[data-view] .who{line-height:22px}
+body[data-view] .into{font-size:14px;line-height:22px}
+body[data-view="map"] #asks,body[data-view="map"] #panel,body[data-view="map"] #off:not(:has(.empty)){display:none}
+body[data-view="map"] #map{overflow:auto}
+body[data-view="map"] main{padding-bottom:96px}
+body[data-view="map"] #tiles{display:flex;position:fixed;left:0;right:0;bottom:0;gap:8px;padding:8px 12px;overflow-x:auto;background:var(--bg);border-top:1px solid var(--line)}
+#tiles [data-tile]{flex:0 0 210px;min-height:64px;text-align:left;padding:6px 12px;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+#tiles [data-tile].on{border-color:var(--ink);background:var(--card)}
+#tiles [data-tile].ended{opacity:.45}
+#tiles [data-tile=""]{display:flex;align-items:center;color:var(--soft);flex-basis:120px}
+#tiles .folder{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tiles .title,#tiles .state{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tiles .title{color:var(--soft)}
+#tiles .s-needs{color:var(--change);font-weight:600}#tiles .s-failing{color:var(--remove)}#tiles .s-working{color:var(--new)}#tiles .s-quiet{color:var(--soft)}
+body[data-view="part"] #title,body[data-view="part"] #top,body[data-view="part"] #asks,body[data-view="part"] #map,body[data-view="part"] #off:not(:has(.empty)){display:none}
+body[data-view="choice"] #top,body[data-view="choice"] #map,body[data-view="choice"] #panel,body[data-view="choice"] #off:not(:has(.empty)){display:none}
+#panel .close{float:right;margin-left:12px}
 @media (max-width:700px){body{grid-template-columns:minmax(0,1fr)}#rail{border-right:0;border-bottom:1px solid var(--line)}#replay{left:0}}
 </style>
 </head>
@@ -124,6 +151,7 @@ pre .add{color:var(--new)}pre .del{color:var(--remove);text-decoration:line-thro
 <div id="panel"></div>
 <div id="off"></div>
 </main>
+<nav id="tiles" aria-label="Sessions"></nav>
 <div id="replay"><button id="play">Play</button><input id="scrub" type="range" min="0" max="0" value="0" aria-label="Moment"><button id="live">Live</button><span id="moment"></span></div>
 <dialog id="sure"><b id="sure-what"></b><p id="sure-text"></p><form method="dialog"><button value="no" id="sure-no"></button><button value="yes" id="sure-yes" class="danger"></button></form></dialog>
 <script>
@@ -133,12 +161,16 @@ const esc = text => String(text ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '
 // STALE: how long a focus counts with nothing after it, for a session cut off without ending.
 // BURST: calls an agent makes together (their focus within this of each other) are all lit, not the last alone.
 // ABOVE: the room over the top row of parts, for the chips of the agents at work on them.
-const W = 240, H = 92, GX = 70, GY = 20, ABOVE = 16, WARM = 90000, STALE = 600000, BURST = 500;
+const BOX_W = 240, BOX_H = 92, GX = 70, GY = 20, ABOVE = 16, WARM = 90000, STALE = 600000, BURST = 500;
 // locked: the server does not prove itself with this tab's key; opened: it did before, so the key was good and has ended.
 // drafts: what is being written on each choice, by its id.
 // hover, pin: the option of a choice pointed at, or held by a click; peek: the one of them drawn on the map.
 // away: the stages put away; shelf: the list shows them; shelved: the stage open is one of them; menu: the row whose actions are open.
-const S = {stage: null, stages: [], away: [], shelf: false, shelved: false, menu: null, drafts: {}, hover: null, pin: null, peek: null, events: [], next: 0, cursor: null, mode: 'now', inside: '', sel: null, asks: [], open: new Set(), timer: null, drawn: {}, id: null, skew: 0, unsent: {}};
+const S = {stage: null, stages: [], away: [], shelf: false, shelved: false, menu: null, drafts: {}, hover: null, pin: null, peek: null, events: [], next: 0, cursor: null, mode: 'now', inside: '', sel: null, asks: [], open: new Set(), timer: null, drawn: {}, id: null, skew: 0, unsent: {}, now: null, folded: null};
+// The window's worth the page draws: '' for the whole page, or map, part or choice (a device's windows).
+const mode = () => ['map', 'part', 'choice'].includes(named('view')) ? named('view') : '';
+// A part's size: larger in a device's window, for its text and for a pinch.
+const box = () => mode() ? [272, 112] : [BOX_W, BOX_H];
 // The laptop's clock, as its server last told it: a device's own clock may be off by minutes.
 const clock = () => Date.now() + S.skew;
 const key = (inside, part) => (inside || '') + '\u0000' + part;
@@ -171,6 +203,7 @@ function fold(events, n) {
 
 // Columns by what feeds what; a part sits after everything that leads to it.
 function layout(parts) {
+  const [W, H] = box();
   const by = Object.fromEntries(parts.map(p => [p.id, p]));
   const leads = p => [...new Set([...(p.to || []), ...(p.to_before || [])])].filter(id => by[id]);
   const before = {};
@@ -223,7 +256,10 @@ function headline(slot, id) {
 const TAGS = {new: ['to come', 'new'], change: ['will change', 'changed'], remove: ['will go', 'gone']};
 
 function drawMap(view, F, now) {
-  const parts = view.parts, signature = S.stage + key(S.inside, JSON.stringify(parts.map(p => [p.id, p.to, p.to_before])));
+  const parts = view.parts, signature = mode() + S.stage + key(S.inside, JSON.stringify(parts.map(p => [p.id, p.to, p.to_before])));
+  const [W, H] = box(), lift = mode() ? 24 : 9;
+  $('fit').style.setProperty('--w', W + 'px');
+  $('fit').style.setProperty('--h', H + 'px');
   const fit = $('fit');
   if (S.drawn.signature !== signature) {
     const L = layout(parts);
@@ -235,10 +271,10 @@ function drawMap(view, F, now) {
     }));
     fit.innerHTML = `<svg width="${L.width}" height="${L.height}"><defs><marker id="head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M2 1L8 5L2 9" style="stroke:context-stroke;fill:none"/></marker></defs>${paths}</svg>`
       + parts.map(p => `<button class="part" data-id="${esc(p.id)}" style="left:${L.at[p.id].x}px;top:${L.at[p.id].y}px"><span class="tag"></span><b class="label"></b><span class="note"></span><span class="head"></span></button>`
-        + `<button class="into" data-into="${esc(p.id)}" hidden style="right:${L.width - L.at[p.id].x - W + 8}px;top:${L.at[p.id].y + H - 9}px">Open its map</button>`).join('');
+        + `<button class="into" data-into="${esc(p.id)}" hidden style="right:${L.width - L.at[p.id].x - W + 8}px;top:${L.at[p.id].y + H - lift}px">Open its map</button>`).join('');
     Object.assign(S.drawn, {signature, L});
   }
-  const L = S.drawn.L, room = $('map').clientWidth, scale = Math.min(1, room / L.width);
+  const L = S.drawn.L, room = $('map').clientWidth, scale = mode() === 'map' ? 1 : Math.min(1, room / L.width);
   fit.style.transform = `scale(${scale})`;
   fit.style.width = L.width + 'px';
   $('map').style.height = Math.ceil(L.height * scale) + 4 + 'px';
@@ -275,6 +311,7 @@ function drawMap(view, F, now) {
 // A chip for each agent at work, on the part it works on; it glides when the agent moves on,
 // and fades while the agent works on nothing this map has.
 function drawAgents(agents, L, F) {
+  const [W] = box();
   const fit = $('fit'), here = {}, kept = new Set();
   agents.forEach(e => { if ((e.inside || '') === S.inside && L.at[e.part]) (here[e.part] ??= []).push(e); });
   agents.forEach(e => {
@@ -351,7 +388,8 @@ function drawPanel(view, F) {
   let html = '';
   if (p) {
     const slot = F.on[key(S.inside, p.id)] || {result: [], write: [], proof: []};
-    html = `<h2>${esc(p.label)}${!S.inside && F.maps[p.id] ? ` <button data-into="${esc(p.id)}">Open its own map</button>` : ''}</h2>`;
+    html = (mode() === 'part' ? '<button class="close" data-close="1" aria-label="Close">Close</button>' : '')
+      + `<h2>${esc(p.label)}${!S.inside && F.maps[p.id] && mode() !== 'part' ? ` <button data-into="${esc(p.id)}">Open its own map</button>` : ''}</h2>`;
     // The last result is what the part shows now; the ones before it are its history, opened on request.
     const [latest, ...earlier] = slot.result.slice().reverse(), past = `earlier ${S.inside}/${p.id}`;
     html += latest ? showResult(latest.result, p.label) : '';
@@ -380,12 +418,12 @@ function drawAsks(view) {
     const odd = (i, line) => codes.length > 1 && line.trim() !== '' && !codes.every(code => code.has(line.trim()));
     const marks = o => o.shows.type === 'table' ? differs(o.shows.rows) : o.shows.type === 'snippet' ? odd : undefined;
     return `<div class="ask"><b>${esc(a.question)}</b><div class="opts${codes.length ? ' code' : ''}">` + a.options.map(o => {
-      const peeked = S.peek?.ask === a.id && S.peek.choice === o.label;
+      const held = mode() === 'choice' ? S.pin : S.peek, peeked = held?.ask === a.id && held.choice === o.label;
       return `<div class="opt${peeked ? ' peek' : ''}" data-peek="${esc(a.id)}" data-option="${esc(o.label)}">`
         + `<div><b>${esc(o.label)}</b>${o.label === a.recommend ? ' <small>recommended</small>' : ''}${o.sketch ? '<span class="sketch" title="The agent has not run or built this">sketch</span>' : ''}</div>`
         + `<small>${esc(o.why)}</small>`
         + (o.shows ? `<div class="shown">${showResult(o.shows, about || o.label, marks(o))}</div>` : '')
-        + `<button class="pick" data-ask="${esc(a.id)}" data-choice="${esc(o.label)}">Choose ${esc(o.label)}</button></div>`;
+        + (mode() !== 'choice' || peeked ? `<button class="pick" data-ask="${esc(a.id)}" data-choice="${esc(o.label)}">Choose ${esc(o.label)}</button>` : '') + '</div>';
     }).join('') + '</div>'
       + (codes.length > 1 ? '<div class="cap">Coloured lines are the ones not every option has.</div>' : '')
       + (here && a.options.some(o => o.parts?.length) ? '<div class="cap">Point at an option to see on the map what it changes.</div>' : '')
@@ -417,6 +455,20 @@ function under(view, option) {
 // A picture is shown under the name of the folder its session started in: its own name may
 // end with ~ and the start of the session's id, which tells the sessions of a folder apart.
 const folder = name => name.replace(/~[0-9A-Za-z]{8}$/, '');
+// The sessions as tiles along the bottom of the map view, from the server's summary, in the order
+// they began: none moves while the page is open. Those that had ended when it opened share one tile;
+// one that ends later is dimmed where it is. One with an open choice never folds.
+const STATES = {'needs you': 's-needs', 'tests failing': 's-failing', working: 's-working', quiet: 's-quiet'};
+function drawTiles() {
+  if (mode() !== 'map' || !S.now) return;
+  S.folded ??= new Set(S.now.stages.filter(t => t.ended && !asking(t)).map(t => t.name));
+  const shown = S.now.stages.filter(t => !S.folded.has(t.name) || asking(t)).sort((a, b) => a.first - b.first || (a.name < b.name ? -1 : 1));
+  const html = shown.map(t => `<button data-tile="${esc(t.name)}" class="${t.name === S.stage ? 'on' : ''}${t.ended ? ' ended' : ''}">`
+      + `<span class="folder">${esc(folder(t.name))}</span><span class="title">${esc(t.title)}</span><span class="state ${STATES[t.state] || ''}">${esc(t.ended ? 'ended' : t.state)}</span></button>`).join('')
+    + (shown.length < S.now.stages.length ? `<div data-tile="">${S.now.stages.length - shown.length} ended</div>` : '');
+  if (S.drawn.tiles !== html) $('tiles').innerHTML = S.drawn.tiles = html;
+}
+const asking = t => t.choices.some(c => c.answered == null);
 function list() {
   const row = stage => {
     const cut = stage.name.lastIndexOf('~'), name = folder(S.shelf ? stage.name.slice(0, cut) : stage.name), open = S.menu === stage.name;
@@ -456,10 +508,12 @@ async function act(kind, stage, name) {
 
 function render() {
   const n = S.cursor ?? S.events.length, F = fold(S.events, n), main = F.maps[''];
+  if (mode()) document.body.dataset.view = mode(); else delete document.body.dataset.view;
+  drawTiles();
   // A tab whose key ended lists nothing: the server would refuse whatever is asked from it.
   const rail = S.locked ? '' : list();
   if (S.rail !== rail) $('rail').innerHTML = S.rail = rail;
-  if (S.inside && !F.maps[S.inside]) S.inside = '';
+  if (S.inside && !F.maps[S.inside] && mode() !== 'part') S.inside = '';
   const view = F.maps[S.inside];
   $('scrub').max = S.events.length;
   $('scrub').value = n;
@@ -482,7 +536,7 @@ function render() {
   if (S.drawn.top !== top) $('top').innerHTML = S.drawn.top = top;
   if (!planned) S.mode = 'now';
   // The option pointed at, or held by a click where there is no pointer, when it changes this map.
-  const at = S.cursor == null && S.mode === 'now' ? S.hover || S.pin : null;
+  const at = S.cursor == null && S.mode === 'now' ? (mode() === 'choice' ? S.pin : S.hover || S.pin) : null;
   const option = at && S.asks.find(a => a.id === at.ask && !a.answered && (a.inside || '') === S.inside)?.options.find(o => o.label === at.choice);
   S.peek = option?.parts?.length ? at : null;
   drawAsks(view);
@@ -527,6 +581,10 @@ async function drawPictures() {
 }
 // Where the stage open is asked for: among the sessions, or among the ones put away.
 const where = () => (S.shelved ? 'archive/' : '') + encodeURIComponent(S.stage);
+// The part view draws the part its address names, of the session's map or of a map inside a part.
+function place() {
+  if (mode() === 'part') Object.assign(S, {sel: named('part'), inside: named('inside')});
+}
 function choose(stage, shelved = false) {
   if (stage === S.stage && shelved === S.shelved) return;
   S.pull?.abort();
@@ -547,7 +605,9 @@ async function tick() {
     S.opened = true;
     S.stages = await get('/api/stages');
     S.away = await get('/api/archive');
-    if (!S.stage && named('stage')) { S.shelf = !!named('archived'); choose(named('stage'), S.shelf); }
+    if (mode() === 'map') S.now = await get('/api/now');
+    if (!S.stage && named('stage')) { S.shelf = !!named('archived'); choose(named('stage'), S.shelf); place(); }
+    if (!S.stage && S.now?.look) choose(S.now.look);
     if (S.shelf && !S.away.length) S.shelf = false;
     if (!S.stage) choose((S.shelf ? S.away : S.stages)[0]?.name || null, S.shelf);
     const stage = S.stage, shelved = S.shelved;
@@ -594,6 +654,8 @@ document.addEventListener('click', async event => {
   else if (at = hit('act')) { render(); return act(at.dataset.act, at.dataset.on, at.dataset.named); }
   else if (at = hit('shelf')) { S.shelf = !!at.dataset.shelf; choose((S.shelf ? S.away : S.stages)[0]?.name || null, S.shelf); }
   else if (at = hit('stage')) choose(at.dataset.stage, S.shelf);
+  else if ((at = hit('tile')) && at.dataset.tile) choose(at.dataset.tile);
+  else if (at = hit('close')) { history.replaceState(null, '', '#' + new URLSearchParams({key: named('key'), stage: S.stage})); return render(); }
   else if (at = hit('mode')) S.mode = at.dataset.mode;
   else if (at = hit('into')) Object.assign(S, {inside: at.dataset.into, sel: null});
   else if (at = hit('out')) Object.assign(S, {inside: '', sel: null});
@@ -639,6 +701,8 @@ document.addEventListener('submit', async event => {
 });
 // The option under the pointer, or the one whose button has the focus.
 for (const kind of ['mouseover', 'focusin']) document.addEventListener(kind, event => {
+  // A pinch in a device fires both: there an option is selected by the pinch alone.
+  if (mode() === 'choice') return;
   // The box a person writes in gets the focus back each time the choices are drawn: that is no pointing.
   if (kind === 'focusin' && event.target.closest?.('form.say')) return;
   const at = event.target.closest?.('[data-peek]'), hover = at ? {ask: at.dataset.peek, choice: at.dataset.option} : null;
@@ -654,7 +718,7 @@ $('play').addEventListener('click', () => {
   S.timer = setInterval(() => { if (++S.cursor >= S.events.length) { S.cursor = null; stop(); } render(); }, 700);
   render();
 });
-window.addEventListener('hashchange', () => { if (named('stage')) { S.shelf = !!named('archived'); choose(named('stage'), S.shelf); } tick(); });
+window.addEventListener('hashchange', () => { if (named('stage')) { S.shelf = !!named('archived'); choose(named('stage'), S.shelf); place(); } tick(); });
 window.addEventListener('resize', render);
 setInterval(tick, 1000);
 tick();
