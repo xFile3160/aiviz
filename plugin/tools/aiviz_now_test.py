@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+"""python3 tools/aiviz_now_test.py"""
+
+import datetime
+import json
+import os
+import pathlib
+import sys
+import tempfile
+import time
+import unittest
+from unittest import mock
+
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+import aiviz_mcp
+import aiviz_now
+import aiviz_stage
+
+PARTS = [{"id": "a", "label": "Parser", "files": ["lib/parse.py"], "to": ["b"]}, {"id": "b", "label": "Formatter"}]
+OPTIONS = [{"label": "Keep", "why": "nothing moves", "parts": [{"id": "a"}]}, {"label": "Split", "why": "two files", "parts": [{"id": "b"}]}]
+
+
+class SummaryTest(unittest.TestCase):
+    def setUp(self):
+        self.live = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(mock.patch.dict(os.environ))
+        os.environ.pop("AIVIZ_NAME", None)
+        self.cache = {}
+        self.now = int(time.time() * 1000)
+
+    def stage(self, name, title="t", alive=True):
+        aiviz_mcp.call("show", {"title": title, "parts": PARTS}, live=self.live, name=name, wait=0)
+        if alive:
+            (self.live / name / "alive").touch()
+        return self.live / name
+
+    def line(self, name, **event):
+        stamp = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        with open(self.live / name / "journal.jsonl", "a") as journal:
+            journal.write(json.dumps({"t": stamp, "inside": "", **event}) + "\n")
+
+    def ask(self, name, waited=False, leaning=True):
+        aiviz_mcp.call("ask", {"question": "Split it?", "options": OPTIONS, "recommend": "Keep", "wait": False}, live=self.live, name=name, wait=0)
+        (file,) = (self.live / name / "asks").glob("*.json")
+        aiviz_stage.write(file, {**aiviz_stage.read(file), "waited": waited, "leaning": leaning})
+        return file.stem
+
+    def age(self, path, seconds):
+        when = time.time() - seconds
+        os.utime(path, (when, when))
+
+    def quiet(self, stage, seconds):
+        """Makes every sign of activity in a stage this old."""
+        for path in [stage, *stage.rglob("*")]:
+            if path.name != "alive":
+                self.age(path, seconds)
+
+    def summary(self, now=None):
+        return aiviz_now.summary(self.live, now or self.now, self.cache)
+
+    def only(self, found):
+        (stage,) = found["stages"]
+        return stage
+
+    def test_a_new_choice_changes_the_token_without_a_journal_line(self):
+        stage = self.stage("s")
+        before = self.summary()
+        size = (stage / "journal.jsonl").stat().st_size
+        self.ask("s")
+        after = self.summary()
+        self.assertEqual((stage / "journal.jsonl").stat().st_size, size)
+        self.assertNotEqual(after["token"], before["token"])
+        self.assertEqual([(c["question"], c["answered"]) for c in self.only(after)["choices"]], [("Split it?", None)])
+
+    def test_an_answer_changes_the_token_and_sets_answered_to_the_label(self):
+        self.stage("s")
+        asked = self.ask("s")
+        before = self.summary()
+        aiviz_stage.write(self.live / "s" / "answers" / f"{asked}.json", {"id": asked, "choice": "Split"})
+        after = self.summary()
+        self.assertNotEqual(after["token"], before["token"])
+        self.assertEqual(self.only(after)["choices"][0]["answered"], "Split")
+
+    def test_states_in_order(self):
+        stage = self.stage("s")
+        self.ask("s")
+        self.line("s", kind="proof", part="a", who="main", **{"as": ""}, what="lint", ok=False, line="2 errors")
+        self.assertEqual(self.only(self.summary())["state"], "needs you")
+        for file in (stage / "asks").glob("*.json"):
+            file.unlink()
+        self.assertEqual(self.only(self.summary())["state"], "tests failing")
+        self.line("s", kind="proof", part="a", who="main", **{"as": ""}, what="lint", ok=True, line="clean")
+        self.assertEqual(self.only(self.summary())["state"], "working")
+        self.quiet(stage, 120)
+        self.assertEqual(self.only(self.summary())["state"], "quiet")
+
+    def test_a_choice_the_agent_waits_on_keeps_a_stage_working_once_answered(self):
+        stage = self.stage("s")
+        asked = self.ask("s", waited=True, leaning=False)
+        aiviz_stage.write(stage / "answers" / f"{asked}.json", {"id": asked, "choice": "Keep"})
+        self.quiet(stage, 300)
+        self.assertEqual(self.only(self.summary())["state"], "working")
+
+    def test_results_keep_the_latest_of_each_kind(self):
+        self.stage("s")
+        self.line("s", kind="proof", part="a", who="main", **{"as": ""}, what="tests", ok=False, line="1 failed")
+        self.line("s", kind="proof", part="b", who="main", **{"as": ""}, what="build", ok=True, line="built")
+        self.line("s", kind="proof", part="a", who="main", **{"as": ""}, what="tests", ok=True, line="5 passed")
+        results = self.only(self.summary())["results"]
+        self.assertEqual({kind: (r["ok"], r["line"]) for kind, r in results.items()}, {"tests": (True, "5 passed"), "build": (True, "built")})
+
+    def test_the_last_write_names_who_and_what_kind(self):
+        self.stage("s")
+        self.line("s", kind="write", part="a", who="a1b2", **{"as": "Explore"}, path="/w/lib/parse.py", added=3, removed=1)
+        write = self.only(self.summary())["write"]
+        self.assertEqual((write["who"], write["as"]), ("a1b2", "Explore"))
+
+    def test_a_stage_without_alive_for_three_minutes_has_ended(self):
+        stage = self.stage("s")
+        self.assertFalse(self.only(self.summary())["ended"])
+        self.age(stage / "alive", 200)
+        self.assertTrue(self.only(self.summary())["ended"])
+        (stage / "alive").unlink()
+        self.assertTrue(self.only(self.summary())["ended"])
+
+    def test_focus_prefers_a_stage_that_needs_the_person_then_the_latest(self):
+        older, newer = self.stage("older"), self.stage("newer")
+        self.quiet(older, 60)
+        self.assertEqual(self.summary()["focus"], "newer")
+        self.ask("older")
+        self.assertEqual(self.summary()["focus"], "older")
+
+    def test_tiles_are_ordered_by_their_first_line(self):
+        self.stage("b~2")
+        time.sleep(0.01)
+        self.stage("a~1")
+        found = self.summary()["stages"]
+        self.assertEqual([s["name"] for s in sorted(found, key=lambda s: s["first"])], ["b~2", "a~1"])
+        self.assertEqual({s["name"]: s["title"] for s in found}, {"b~2": "t", "a~1": "t"})
+
+    def test_archived_and_mapless_stages_are_absent(self):
+        self.stage("s")
+        (self.live / "notes~x").mkdir()
+        (self.live / ".archive" / "old~1").mkdir(parents=True)
+        self.assertEqual([s["name"] for s in self.summary()["stages"]], ["s"])
+
+    def test_an_unchanged_journal_is_not_read_again(self):
+        self.stage("s")
+        self.ask("s")
+        real, journals = open, []
+
+        def watched(path, *given, **named):
+            if str(path).endswith("journal.jsonl"):
+                journals.append(path)
+            return real(path, *given, **named)
+
+        with mock.patch("builtins.open", watched):
+            first, second = self.summary(), self.summary()
+        self.assertEqual(len(journals), 1)
+        self.assertEqual(first["token"], second["token"])
+
+    def test_crossing_ninety_seconds_changes_the_token(self):
+        self.stage("s")
+        self.ask("s")  # the state stays "needs you" either way
+        busy = self.summary()
+        later = self.summary(self.now + 95_000)
+        self.assertEqual(self.only(later)["state"], "needs you")
+        self.assertNotEqual(later["token"], busy["token"])
+
+
+if __name__ == "__main__":
+    unittest.main()

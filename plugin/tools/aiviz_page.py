@@ -55,6 +55,7 @@ import urllib.parse
 import urllib.request
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
+import aiviz_now
 import aiviz_stage
 
 PORT = int(os.environ.get("AIVIZ_PORT", 8377))
@@ -74,6 +75,7 @@ SAID = 2000  # characters of what a person writes on a choice
 PATIENCE = 3.0  # seconds a starting session's server is given to take the port
 HOLD = 25.0  # seconds at most a page's request for news is held until there is some
 LOOK = 0.02  # seconds between two looks at a held journal
+GLANCE = 0.2  # seconds between two summaries while a read of /api/now is held: a summary looks at every stage
 
 
 def address(live: pathlib.Path, name: str = "", port=None) -> str:
@@ -378,6 +380,12 @@ def handler(live: pathlib.Path, hosts: set):
                 return self.send(200, json.dumps(stages(live)).encode())
             if parts == ["api", "archive"]:
                 return self.send(200, json.dumps(stages(live / ARCHIVE)).encode())
+            if parts == ["api", "now"]:
+                behind = query.get("since", [""])[0]
+                found, until = aiviz_now.summary(live, now(), self.server.summaries), time.monotonic() + waiting(query.get("wait", [""])[0])
+                while found["token"] == behind and time.monotonic() < until and not self.server.stopping.wait(GLANCE):
+                    found = aiviz_now.summary(live, now(), self.server.summaries)
+                return self.send(200, json.dumps(found).encode())
             root, parts = self.placed(parts)
             stage = self.stage(root, parts[1]) if len(parts) == 3 else None
             if stage and parts[0] == "api" and parts[2] == "journal":
@@ -420,6 +428,7 @@ class Server(http.server.ThreadingHTTPServer):
 
     def __init__(self, *given, **named):
         self.stopping = threading.Event()  # held reads answer at once when it is set
+        self.summaries = {}  # what each stage's journal told, until it changes
         super().__init__(*given, **named)
 
     def shutdown(self):

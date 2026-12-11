@@ -19,6 +19,7 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import aiviz_hook
 import aiviz_mcp
+import aiviz_now
 import aiviz_page
 import aiviz_stage
 
@@ -639,6 +640,38 @@ class PageTest(Stage):
                 except ConnectionError:
                     self.server.handle_error(None, ("127.0.0.1", 1))
             self.assertEqual(said.getvalue(), "", type(gone).__name__)
+
+    def test_the_summary_needs_the_key_and_this_page(self):
+        self.call("show", title="t", parts=PARTS)
+        self.assertEqual(self.get("/api/now", **{"X-Aiviz-Key": "guess"})[0], 403)
+        self.assertEqual(self.get("/api/now", Host="elsewhere.example")[0], 403)
+        found = self.read("/api/now")
+        self.assertEqual([stage["name"] for stage in found["stages"]], ["s"])
+        self.assertLess(abs(found["now"] - time.time() * 1000), 5000)
+
+    def test_a_held_summary_answers_when_a_choice_opens(self):
+        self.call("show", title="t", parts=PARTS)
+        token = self.read("/api/now")["token"]
+        options = [{"label": "Keep", "why": "x", "parts": [{"id": "a"}]}, {"label": "Split", "why": "y", "parts": [{"id": "b"}]}]
+        threading.Timer(0.5, lambda: self.call("ask", question="Split it?", options=options, recommend="Keep", wait=False)).start()
+        began = time.monotonic()
+        held = self.read(f"/api/now?since={token}&wait=5")
+        self.assertLess(time.monotonic() - began, 1.6)
+        self.assertNotEqual(held["token"], token)
+
+    def test_a_held_summary_is_worked_out_a_few_times_a_second(self):
+        self.call("show", title="t", parts=PARTS)
+        token = self.read("/api/now")["token"]
+        real, worked = aiviz_now.summary, []
+        with mock.patch.object(aiviz_now, "summary", lambda *given: worked.append(1) or real(*given)):
+            self.read(f"/api/now?since={token}&wait=1")
+        self.assertLessEqual(len(worked), 8)
+
+    def test_a_held_summary_answers_at_once_when_it_is_behind(self):
+        self.call("show", title="t", parts=PARTS)
+        began = time.monotonic()
+        self.read("/api/now?since=old&wait=5")
+        self.assertLess(time.monotonic() - began, 0.5)
 
     def test_a_person_writes_back_on_a_choice_and_it_stays_open(self):
         self.call("show", title="t", parts=PARTS)
