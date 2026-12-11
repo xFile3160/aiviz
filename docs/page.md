@@ -46,9 +46,19 @@ follows the light or dark setting of your system.
     part the agent works on, fades while the agent works on nothing the map
     has, and goes when the agent ends. A session's journal from before 0.8.6 has no focus: there
     a part pulses for a minute and a half after a change instead.
-  - The line under a part's name is the latest thing shown for it: its
-    result, else its last test result, else how many lines changed in how
-    many files.
+  - Each part is a card that shows one proof, the one that says most at a
+    glance: a test that fails, else the result the agent showed (what comes
+    out, a number, a chart, the picture), else the lines that changed, else
+    a test that passes. Before anything happens on it, its note says what is
+    planned. Its mark says where it stands: dashed to come, filled done, a
+    tick when its last check passed after its last change, red when it
+    fails, pulsing while an agent is at it.
+  - The cards are arranged by the shape of the work: as a map with its
+    links when parts feed each other, as a board (to come, doing, done) when
+    they are independent pieces, as a story of findings when the agent says
+    the work is an investigation. The agent picks it with `show`; without
+    it, a map when parts link and a board when they do not. Cards glide to
+    their new place as the work moves on.
   - A part that a choice is about says *your choice*.
 - **Before and Now.** Shown when the map has plans. *Before* draws the thing
   as it was: without the new parts, with the links of `to_before`. *Now*
@@ -79,7 +89,10 @@ follows the light or dark setting of your system.
   ![A choice between three records, with a question being written](images/words.png)
 
   ![An option pointed at, with what it changes on the map](images/option.png)
-- **A part's panel**, below the map, after a click on the part:
+- **A part's panel**, below the map, after a click on the part, holds the
+  reasons behind its card: its note, what it showed over time, its checks,
+  every change in full, and the parts it is fed by and feeds (a click goes
+  there):
   - what was last shown for it. A case is played through the part, with what
     came out before struck through after the word *before*; a number is drawn
     as bars; pictures are shown before and after. *Earlier results* opens
