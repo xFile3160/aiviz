@@ -179,6 +179,12 @@ body[data-view="map"] #asks,body[data-view="map"] #panel,body[data-view="map"] #
 body[data-view="map"] #map{overflow:auto}
 body[data-view="map"] main{padding-bottom:96px}
 body[data-view="map"] #tiles{display:flex;position:fixed;left:0;right:0;bottom:0;gap:8px;padding:8px 12px;overflow-x:auto;background:var(--bg);border-top:1px solid var(--line)}
+#tiles .tilebox{position:relative;flex:0 0 210px;display:flex}
+#tiles .tilebox [data-tile]{flex:1}
+#tiles .tdots{position:absolute;right:2px;top:2px;min-width:44px!important;min-height:44px!important;padding:0;border:0;background:none;color:var(--soft);font-size:20px;line-height:1}
+#tiles .tmenu{position:absolute;inset:4px 48px 4px 4px;z-index:6;display:flex;gap:8px;align-items:center;padding:0 6px;background:var(--card);border-radius:12px}
+#tiles .tmenu button{flex:1}
+#top .back{font-weight:600}
 #tiles [data-tile]{flex:0 0 210px;min-height:64px;text-align:left;padding:6px 12px;border:1px solid var(--line);border-radius:10px;overflow:hidden}
 #tiles [data-tile].on{border-color:var(--ink);background:var(--card)}
 #tiles [data-tile].ended{opacity:.45}
@@ -689,8 +695,10 @@ function drawTiles() {
   if (mode() !== 'map' || S.locked || !S.now) { $('tiles').textContent = ''; return; }
   S.endedFold ??= new Set(S.now.stages.filter(t => t.ended && !asking(t)).map(t => t.name));
   const shown = S.now.stages.filter(t => !S.endedFold.has(t.name) || asking(t)).sort((a, b) => a.first - b.first || (a.name < b.name ? -1 : 1));
-  const html = shown.map(t => `<button data-tile="${esc(t.name)}" class="${t.name === S.stage ? 'on' : ''}${t.ended ? ' ended' : ''}">`
-      + `<span class="folder">${esc(folder(t.name))}</span><span class="title">${esc(t.title)}</span><span class="state ${STATES[t.state] || ''}">${esc(t.ended ? 'ended' : t.state)}</span></button>`).join('')
+  const html = shown.map(t => `<div class="tilebox"><button data-tile="${esc(t.name)}" class="${t.name === S.stage ? 'on' : ''}${t.ended ? ' ended' : ''}">`
+      + `<span class="folder">${esc(folder(t.name))}</span><span class="title">${esc(t.title)}</span><span class="state ${STATES[t.state] || ''}">${esc(t.ended ? 'ended' : t.state)}</span></button>`
+      + `<button class="tdots" data-menu="${esc(t.name)}" aria-label="Actions for ${esc(folder(t.name))}">⋯</button>`
+      + (S.menu === t.name ? `<div class="tmenu"><button data-act="archive" data-on="${esc(t.name)}" data-named="${esc(folder(t.name))}">Archive</button><button class="danger" data-act="delete" data-on="${esc(t.name)}">Delete</button></div>` : '') + '</div>').join('')
     + (shown.length < S.now.stages.length ? `<div data-tile="">${S.now.stages.length - shown.length} ended</div>` : '');
   if (S.drawn.tiles !== html) $('tiles').innerHTML = S.drawn.tiles = html;
 }
@@ -771,7 +779,8 @@ function render() {
   const inner = S.inside && main?.parts.find(p => p.id === S.inside);
   $('title').innerHTML = inner ? `<a data-out="1">${esc(main.title)}</a> › ${esc(inner.label)}` : esc(view.title);
   const planned = view.parts.some(p => p.plan || p.to_before);
-  const top = (planned ? `<button data-mode="before" class="${S.mode === 'before' ? 'on' : ''}">Before</button><button data-mode="now" class="${S.mode === 'now' ? 'on' : ''}">Now</button>` : '')
+  const back = S.inside ? '<button data-out="1" class="back">‹ Back to the map</button>' : '';
+  const top = back + (planned && !S.inside ? `<button data-mode="before" class="${S.mode === 'before' ? 'on' : ''}">Before</button><button data-mode="now" class="${S.mode === 'now' ? 'on' : ''}">Now</button>` : '')
     + '<span id="legend"><b style="color:var(--new)">new</b><b style="color:var(--change)">changed</b><b style="color:var(--remove)">removed</b><b>dashed: planned</b></span>';
   if (S.drawn.top !== top) $('top').innerHTML = S.drawn.top = top;
   if (!planned) S.mode = 'now';
