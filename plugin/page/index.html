@@ -84,7 +84,7 @@ h2{font-size:12px;font-weight:600;color:var(--soft);margin:18px 0 6px;text-trans
 /* The canvas: a card is a part being made; its mark is its state; its body is its proof. */
 .part{border-radius:14px;padding:10px 12px;transition:left .6s cubic-bezier(.2,.8,.2,1),top .6s cubic-bezier(.2,.8,.2,1),width .4s,height .4s,opacity .5s,background .4s,border-color .4s}
 .part .glyph{position:absolute;left:12px;top:12px;width:14px;height:14px;border-radius:50%;border:1.5px solid var(--soft);display:grid;place-items:center;font-size:10px;font-weight:800;line-height:1;color:var(--bg)}
-.part .label{padding-left:22px}
+.part .label{position:absolute;left:32px;right:12px;top:10px}
 .part.g-planned .glyph{border-style:dashed;opacity:.8}.part.g-idle .glyph{opacity:.45}
 .part.g-done .glyph{background:var(--soft);border-color:var(--soft)}
 .part.g-checked .glyph{background:var(--new);border-color:var(--new)}.part.g-checked .glyph::after{content:"✓"}
@@ -98,7 +98,10 @@ h2{font-size:12px;font-weight:600;color:var(--soft);margin:18px 0 6px;text-trans
 .part.ghostproof .proof{outline:1px dashed var(--change);outline-offset:4px;border-radius:6px}
 @keyframes beat{50%{transform:scale(.75)}}
 @media (prefers-reduced-motion: reduce){.part{transition:none}.part.g-active .glyph{animation:none}}
-.mcase{font:600 17px/1 var(--mono);display:flex!important;align-items:baseline;gap:8px}.mcase span{color:var(--soft);font-size:13px}.mcase i{color:var(--soft);font-style:normal;font-size:13px}.mcase b{color:var(--new)}.mcase b.bad{color:var(--remove)}.mcase s{color:var(--soft);font-size:13px}
+.mcase{display:grid!important;grid-template-columns:auto 1fr;align-items:baseline;column-gap:8px;row-gap:4px;width:100%;font:600 17px/1.2 var(--mono)}
+.mcase span{grid-column:1/3;color:var(--soft);font:13px/1.3 system-ui;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mcase i{color:var(--soft);font-style:normal;font-size:14px}.mcase b{color:var(--new);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mcase b.bad{color:var(--remove)}
+.mcase s{grid-column:2;color:var(--soft);font-size:12px;font-weight:500}
 .mnum{display:flex!important;align-items:baseline;gap:6px}.mnum b{font-size:24px;font-weight:700;letter-spacing:-.02em}.mnum small{color:var(--soft)}.mnum .was{color:var(--soft);font-size:12px;margin-left:6px}
 .msame{color:var(--new);font-size:13px}
 .mpics{display:flex!important;gap:6px;height:100%;width:100%}.mpics img{flex:1;min-width:0;height:100%;object-fit:cover;object-position:top;border-radius:6px;border:1px solid var(--line)}.mpics img.b{flex:.7;opacity:.6}
@@ -159,6 +162,16 @@ body[data-view] .cap,body[data-view] small,body[data-view] table,body[data-view]
 body[data-view] .part{width:var(--w);height:var(--h)}
 body[data-view] .part .note,body[data-view] .part .head,body[data-view] .part .tag,body[data-view] .who{font-size:14px}
 body[data-view] .part .label{font-size:16px}
+body[data-view] main{padding:12px 20px 0}
+body[data-view] h1{font-size:22px;margin:2px 0 0}
+body[data-view] #top{position:absolute;right:20px;top:10px;margin:0;min-height:0}
+body[data-view] h1{padding-right:220px}
+.part .what{display:block!important;white-space:normal!important;color:var(--ink);opacity:.82;font-size:13px;line-height:1.35;max-height:2.7em;overflow:hidden}
+.part .size{display:block!important;margin-top:6px;font:600 12px var(--mono);color:var(--soft)}.part .size b{color:var(--new);font-weight:600}.part .size s{color:var(--remove);text-decoration:none}
+.part .changed{display:flex!important;flex-direction:column;justify-content:center;width:100%}
+body[data-view] .part .what{font-size:15px}body[data-view] .part .size{font-size:13px}
+.part.compact .proof{top:34px;bottom:8px}.part.compact .what{max-height:1.4em}
+body[data-view] #legend{display:none}
 body[data-view] .part .proof .intent,body[data-view] pre.mini,body[data-view] .check,body[data-view] .mcase span,body[data-view] .mcase i,body[data-view] .mcase s,body[data-view] .mnum .was,body[data-view] .msame,body[data-view] svg.spark text{font-size:14px}
 body[data-view] .who{line-height:22px}
 body[data-view] .into{font-size:14px;line-height:22px}
@@ -227,7 +240,7 @@ const headed = (more = {}, key = secret()) => ({'X-Aiviz-Key': key, ...(APP ? {'
 // The window's worth the page draws: '' for the whole page, or map, part or choice (a device's windows).
 const mode = () => { const view = APP ? S.view : named('view'); return ['map', 'part', 'choice'].includes(view) ? view : ''; };
 // A part's size: larger in a device's window, for its text and for a pinch.
-const box = () => mode() ? [272, 140] : [BOX_W, BOX_H];
+const box = () => mode() ? (S.compact ? [236, 92] : [252, 132]) : [BOX_W, BOX_H];
 // The laptop's clock, as its server last told it: a device's own clock may be off by minutes.
 const clock = () => Date.now() + S.skew;
 const key = (inside, part) => (inside || '') + '\u0000' + part;
@@ -278,7 +291,7 @@ function fold(events, n, F, from = 0) {
 
 // Columns by what feeds what; a part sits after everything that leads to it.
 function layout(parts) {
-  const [W, H] = box();
+  const [W, H] = box(), [GX, GY] = mode() ? [40, 16] : [70, 20];
   const by = Object.fromEntries(parts.map(p => [p.id, p]));
   const leads = p => [...new Set([...(p.to || []), ...(p.to_before || [])])].filter(id => by[id]);
   const before = {};
@@ -377,9 +390,10 @@ function proofSmall(h) {
     return `<span class="check ${e.ok ? 'ok' : 'no'}">${bar}<span>${esc(e.what || 'tests')} · ${esc(line.slice(0, 48))}</span></span>`;
   }
   if (h.kind === 'write') {
-    const changed = diff(e.before || '', e.after || '').filter(([k]) => k).slice(0, 3);
-    if (!changed.length) return `<span class="intent">${esc(short(e.path))} ${esc(lines([e]))}</span>`;
-    return `<pre class="mini">${changed.map(([k, t]) => `<span class="${k}">${k === 'add' ? '+' : '−'} ${esc(t.trim().slice(0, 70))}</span>`).join('')}</pre>`;
+    const writes = h.slot?.write?.length ? h.slot.write : [e], files = new Set(writes.map(w => w.path)).size;
+    const counted = writes.some(w => w.added != null), added = writes.reduce((n, w) => n + (w.added || 0), 0), removed = writes.reduce((n, w) => n + (w.removed || 0), 0);
+    const size = (counted ? `<b>+${added}</b> <s>−${removed}</s> · ` : '') + `${files} file${files > 1 ? 's' : ''}`;
+    return `<span class="changed"><span class="what">${esc(h.note || short(e.path))}</span><span class="size">${size}</span></span>`;
   }
   const r = e.result;
   if (r.type === 'case') return `<span class="mcase"><span>${esc(r.in)}</span><i>→</i><b class="${r.refused ? 'bad' : ''}">${esc(r.out)}</b>${r.was != null ? `<s>${esc(r.was)}</s>` : ''}</span>`;
@@ -407,13 +421,27 @@ function drawMap(view, F, now) {
     const slot = F.on[key(S.inside, p.id)], touched = !!slot?.write.length;
     const written = slot?.write.at(-1), last = F.focused ? on[p.id]?.[0] : written && now - Date.parse(written.t) < WARM ? written : null, active = !before && !!last;
     const check = slot?.proof.at(-1), fresh = check && !changedSince(check, slot.write), done = touched || !!slot?.result.length || !!slot?.proof.length;
-    const proof = p.peek && p.shows ? {kind: 'result', e: {result: p.shows}, ghost: true} : before ? null : lead(slot);
+    const found = p.peek && p.shows ? {kind: 'result', e: {result: p.shows}, ghost: true} : before ? null : lead(slot);
+    const proof = found && {...found, slot, note: p.note};
     const glyph = p.peek ? 'ghost' : shape === 'story' && p.plan === 'remove' ? 'ruled' : active ? 'active' : fresh && !check.ok ? 'failing' : fresh ? 'checked' : done ? 'done' : p.plan ? 'planned' : 'idle';
     states[p.id] = {slot, touched, last, active, proof, glyph, column: active || glyph === 'failing' ? 'doing' : done ? 'done' : 'todo'};
   }
-  const L = arrange(view, shape, p => states[p.id]);
-  const room = $('map').clientWidth, scale = mode() === 'map' ? 1 : Math.min(1, room / L.width);
+  let L = arrange(view, shape, p => states[p.id]);
+  const roomW = $('map').clientWidth, roomH = window.innerHeight - $('map').getBoundingClientRect().top - ($('tiles').offsetHeight || 0) - 12;
+  const fits = M => Math.min(1, roomW / M.width, roomH / M.height);
+  if (mode() === 'map' && shape === 'map') {
+    S.compact = false;
+    L = arrange(view, shape, p => states[p.id]);
+    if (fits(L) < 0.8) { S.compact = true; L = arrange(view, shape, p => states[p.id]); }
+  }
+  const room = $('map').clientWidth;
+  let scale = Math.min(1, room / L.width);
+  if (mode() === 'map') {
+    const tall = window.innerHeight - $('map').getBoundingClientRect().top - ($('tiles').offsetHeight || 0) - 12;
+    scale = Math.max(0.6, Math.min(1, room / L.width, tall / L.height));
+  }
   fit.style.transform = `scale(${scale})`;
+  fit.style.left = Math.max(0, (room - L.width * scale) / 2) + 'px';
   fit.style.width = L.width + 'px';
   $('map').style.height = Math.ceil(L.height * scale) + 4 + 'px';
   if (S.drawn.fit !== S.stage + S.inside) {
@@ -441,7 +469,7 @@ function drawMap(view, F, now) {
     }
     Object.assign(card.style, {left: a.x + 'px', top: a.y + 'px', width: a.w + 'px', height: a.h + 'px'});
     card.className = 'part' + (p.plan ? ` p-${p.plan}` : '') + (!before && st.touched && !p.peek ? ' touched' : '') + (p.plan && (before || !st.touched || p.peek) ? ' planned' : '') + (view.peeking && !p.peek ? ' dim' : '')
-      + (!before && p.plan === 'remove' && st.touched ? ' gone' : '') + (before && p.plan === 'new' ? ' hide' : '') + (S.sel === p.id ? ' sel' : '') + (st.active ? ' active' : '') + ` g-${st.glyph}` + (st.proof?.ghost ? ' ghostproof' : '');
+      + (!before && p.plan === 'remove' && st.touched ? ' gone' : '') + (before && p.plan === 'new' ? ' hide' : '') + (S.sel === p.id ? ' sel' : '') + (st.active ? ' active' : '') + ` g-${st.glyph}` + (st.proof?.ghost ? ' ghostproof' : '') + (S.compact && mode() === 'map' ? ' compact' : '');
     // What the agent does on it, or that it waits for your choice: the corner says it in a few words.
     const who = !st.active ? '' : st.last.kind === 'focus' && st.last.what ? (st.last.what.length > 24 ? st.last.what.slice(0, 23) + '…' : st.last.what) : called(F, st.last) + ' on it';
     const tag = before ? '' : p.peek ? TAGS[p.plan][0] : asked.has(p.id) ? 'your choice' : who || (!st.proof && p.plan ? TAGS[p.plan][+st.touched] : '');
