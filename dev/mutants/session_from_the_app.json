@@ -1,0 +1,46 @@
+[
+  {
+    "name": "hook-always-adds",
+    "why": "the hook changes every drawing call, as before: auto mode refuses it",
+    "edits": [
+      {
+        "file": "plugin/tools/aiviz_hook.py",
+        "old": "if session and (asks or os.environ.get(\"CLAUDE_CODE_SESSION_ID\") != session):",
+        "new": "if session:"
+      }
+    ]
+  },
+  {
+    "name": "server-ignores-the-app",
+    "why": "the server does not read the session Claude Code gives it: the map lands on the folder's stage",
+    "edits": [
+      {
+        "file": "plugin/tools/aiviz_mcp.py",
+        "old": "str(given.pop(\"session\", \"\") or os.environ.get(\"CLAUDE_CODE_SESSION_ID\") or \"\")",
+        "new": "str(given.pop(\"session\", \"\") or \"\")"
+      }
+    ]
+  },
+  {
+    "name": "hook-never-adds",
+    "why": "the hook stops adding the session for every app: one that does not tell its server draws on the folder's stage",
+    "edits": [
+      {
+        "file": "plugin/tools/aiviz_hook.py",
+        "old": "if session and (asks or os.environ.get(\"CLAUDE_CODE_SESSION_ID\") != session):",
+        "new": "if False:"
+      }
+    ]
+  },
+  {
+    "name": "subagent-ask-unnamed",
+    "why": "a subagent's ask is left as it is: the page cannot tell which agent asks",
+    "edits": [
+      {
+        "file": "plugin/tools/aiviz_hook.py",
+        "old": "if session and (asks or os.environ.get(\"CLAUDE_CODE_SESSION_ID\") != session):",
+        "new": "if session and os.environ.get(\"CLAUDE_CODE_SESSION_ID\") != session:"
+      }
+    ]
+  }
+]
