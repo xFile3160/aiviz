@@ -32,7 +32,7 @@ PLANS = ["new", "change", "remove"]
 MOST_PARTS = 14
 MOST_FILES = 8
 LONGEST = {"title": 80, "label": 30, "note": 70}
-DISPLAYS = ["case", "same", "number", "pictures", "table", "snippet", "chart", "preview"]
+DISPLAYS = ["case", "same", "number", "pictures", "table", "snippet", "chart", "preview", "timeline", "trace"]
 SHAPES = ["map", "board", "story"]
 SERIES = (2, 200)  # values in a chart's series, fewest and most
 LINES = 4  # series in a chart, at most
@@ -45,92 +45,54 @@ HEAVIEST = 20_000_000  # bytes of a picture
 PICTURES = [(b"\x89PNG\r\n\x1a\n", ".png"), (b"\xff\xd8\xff", ".jpg"), (b"GIF87a", ".gif"), (b"GIF89a", ".gif")]
 
 INSTRUCTIONS = """\
-The person follows this session on a page, by looking, not by reading your messages. \
-Keep one picture of the thing you are working on current there, without being asked.
-
-- Before you change anything in a task of more than a few steps, and before you propose such \
-a change and wait for the person's word, call `show` with a map of \
-the thing as it is: its parts as the person would name them (modules, files, stages, sections), \
-`to` for what each feeds or is used by, `files` for where each lives (its source and its tests), \
-and `names` when a part is a function or a class inside a file. \
-On each part you intend to touch give `plan` (new, change or remove) and a note of a few words \
-saying how. Draw the parts you will touch and their neighbours: not the whole repository, and \
-not your steps.
-- Your changes land on the map by themselves, by file, and so do test results. Do not report them.
-- When a part works, show it: `update` with a `result`, in the same message as your next action. \
-One real case through it (what goes in, what comes out, and what came out before if that \
-changed), or a number before and after, or a picture before and after. When a part changed \
-shape but not behaviour, the result is `same`, once its tests have passed.
-- Show a thing as it looks when the person would look at it: a page, a screen or a game is a \
-`preview` (its HTML, drawn live; the person can click it) or a picture. What code does is one \
-real case; a measure is a number or a chart; a snippet or a table only when the thing is code \
-or data.
-- A file you change that is on no part means the map is short: add the part with `update`, or \
-give the file to the part it belongs to.
-- When the work needs the person's decision, call `ask` with the options; do not put the \
-question in your message. Show every option, the ones you would not take as much as the one you \
-recommend: `shows` with what it gives, on a case where the options differ (a preview of each, \
-one real case through it, a number, a picture), `parts` with what it changes on the map. Mark as `sketch` what you have not run or built. \
-Give no option for "something else" or "let me ask first": the page lets the person write back \
-on any choice, and you get their words at once. A plain go-ahead with nothing to compare \
-(commit, continue, yes or no) is not a choice for the page: end your message with it.
-- Use the real names of things. A label is a few words, at most 30 characters; a note or a \
-caption is one line, at most 70 and 80. No prose.
-- If you start subagents, tell each which part is theirs. Their changes land on the map as \
-yours do, and each shows its own part with `update`. A part too large for one box gets its own \
-map: `show` with `inside` set to its id.
+Keep the person's page current without being asked.
+Before multi-step work and before you propose such a change, show the affected parts and neighbours. Use real names, files including tests, links and planned changes. Map the thing, not your steps. Give each subagent its part. Add missing files via update. Edits and tests appear automatically.
+When a part works, update it alongside your next action. Show one real outcome as it looks. Prefer compact facts. Never draw ASCII diagrams. Use trace for a path with checks, timeline for overlap, case for behaviour, preview or pictures for a screen. Use same only after tests pass.
+For a decision call ask instead of writing the question. Compare every option on the same revealing example. Show its outcome and map changes. Mark unbuilt examples sketch. The person can reply freely without approving. Simple go-aheads belong in chat.
 """
 
 PART = {
     "type": "object",
     "required": ["id", "label"],
     "properties": {
-        "id": {"type": "string", "description": "A short name to update it by, e.g. parser."},
-        "label": {"type": "string", "description": f"Its real name, in a few words: at most {LONGEST['label']} characters."},
-        "files": {"type": "array", "items": {"type": "string"}, "description": f"Where it lives: files or folders, its tests included; at most {MOST_FILES}, name a folder for more. Changes to them land on this part."},
-        "names": {"type": "array", "items": {"type": "string"}, "description": f"The functions or classes it is, when it is finer than a file; at most {MOST_FILES}. Changes to them land on this part."},
-        "plan": {"type": "string", "enum": PLANS, "description": "What you intend for it; leave out for a part you will not touch."},
-        "note": {"type": "string", "description": f"How it will change, or what it is, in one line: at most {LONGEST['note']} characters."},
-        "to": {"type": "array", "items": {"type": "string"}, "description": "Ids of the parts it feeds or is used by, as the thing will be."},
-        "to_before": {"type": "array", "items": {"type": "string"}, "description": "The same as the thing is now, when your work changes it."},
+        "id": {"type": "string", "description": "Short stable id."},
+        "label": {"type": "string", "description": "Real name, max 30."},
+        "files": {"type": "array", "items": {"type": "string"}, "description": "Files or folders, max 8."},
+        "names": {"type": "array", "items": {"type": "string"}, "description": "Functions or classes within files, max 8."},
+        "plan": {"type": "string", "enum": PLANS, "description": "Omit if untouched."},
+        "note": {"type": "string", "description": "Change, max 70."},
+        "to": {"type": "array", "items": {"type": "string"}, "description": "Ids fed by this part."},
+        "to_before": {"type": "array", "items": {"type": "string"}, "description": "Previous links if changed."},
     },
 }
-INSIDE = {"type": "string", "description": "The id of the part whose own map this is about."}
+INSIDE = {"type": "string", "description": "Parent part id for submap."}
 RESULT = {
     "type": "object",
     "description": (
-        "What the person looks at to see that this part works, in place of words. One of: "
-        '{"type": "case", "in": "<what goes in>", "out": "<what comes out>", "was": "<what came out before, if it changed>", "refused": true when the part rightly turns the input down}; '
-        '{"type": "same", "caption": "<what stays as it was>"} for a part whose shape changed and behaviour did not, once its tests have passed; '
-        '{"type": "number", "unit": "ms", "bars": [{"label": "Before", "value": 48, "tone": "before"}, {"label": "After", "value": 24, "tone": "after"}]}; '
-        '{"type": "pictures", "after": "<image file: PNG, JPEG, GIF or WebP>", "before": "<image file, optional>"}; '
-        '{"type": "table", "columns": ["", "A", "B"], "rows": [["first", 11, {"before": 10, "after": 11}]]}; '
-        '{"type": "preview", "html": "<a small page: its HTML, CSS and script in one>", "height": <pixels, 60 to 720>} or {"type": "preview", "file": "<an HTML file>"} '
-        "for what is seen: a page, a screen, a game, drawn live in a frame the person can click, about 260 pixels wide in a choice; it reaches no network and no file, so keep it whole in itself; "
-        '{"type": "snippet", "after": "<a few lines>", "before": "<optional>"}; '
-        '{"type": "chart", "unit": "ms", "series": [{"label": "before", "values": [180, 905, 930]}, {"label": "after", "values": [930, 240, 181]}], "mark": <optional index of the moment that matters>} for a measure over time. '
-        'Any of them may have a "caption", at most 80 characters. Not for files changed or test results: those are recorded by themselves.'
+        "Result by type, optional caption up to 80 chars. "
+        "case: in,out,optional was,refused. same: caption. "
+        "trace: 2-8 steps [[label,string value,status],...] with status ok/fail/unknown. "
+        "timeline: 1-4 tracks of 2-33 increasing boundaries on one scale, e.g. "
+        '{"Beat":[0,4,8],"Slice":[0,3,5,8]}, optional focus track name for overlap. '
+        "number: unit,bars [{label,value,tone?:before/after}]. chart: unit,series [{label,values}],optional mark index. "
+        "table: columns,rows (cells may be {before,after}). pictures or snippet: after,optional before (image paths or code). "
+        "preview: self-contained offline html or file, optional height 60–720."
     ),
 }
 TOOLS = [
     {
         "name": "show",
-        "description": "Draws the map the person watches, replacing the last one: the parts of the thing being worked on, what each feeds, where each lives, and what you plan for each. Call it before starting a task of more than a few steps.",
+        "description": "Replace the map.",
         "inputSchema": {
             "type": "object",
             "required": ["title", "parts"],
             "properties": {
-                "title": {"type": "string", "description": f"What is being done, in a line: at most {LONGEST['title']} characters."},
+                "title": {"type": "string", "description": "Max 80."},
                 "parts": {"type": "array", "items": PART, "description": f"At most {MOST_PARTS}."},
                 "shape": {
                     "type": "string",
                     "enum": SHAPES,
-                    "description": (
-                        "How the parts are best seen: map when they feed each other (code, architecture, a pipeline); "
-                        "board when they are independent pieces (the sections of a page, slides, the files of a sweep); "
-                        "story when the work is an investigation: one part per finding, in order, plan remove on a lead you ruled out. "
-                        "Leave it out and the page draws a map when parts link, a board when they do not."
-                    ),
+                    "description": "Auto by links, or story for ordered findings (remove rules one out).",
                 },
                 "inside": INSIDE,
             },
@@ -138,7 +100,7 @@ TOOLS = [
     },
     {
         "name": "update",
-        "description": "One part of the map: shows it working with a result, changes what is drawn of it, or adds it (a new id with a label). Send it in the same message as your next action.",
+        "description": "Update a part or add one with a label.",
         "inputSchema": {
             "type": "object",
             "required": ["id"],
@@ -146,19 +108,20 @@ TOOLS = [
                 "id": {"type": "string"},
                 "result": RESULT,
                 **{key: PART["properties"][key] for key in ("label", "files", "names", "plan", "note", "to", "to_before")},
-                "gone": {"type": "boolean", "description": "True to take a part drawn by mistake off the map."},
+                "gone": {"type": "boolean", "description": "Remove mistaken part."},
                 "inside": INSIDE,
             },
         },
     },
     {
         "name": "ask",
-        "description": "Puts a choice to the person, who answers it on the page, looking at what each option shows. With wait (the default) it returns the option chosen, or, after a while with no answer, says so: go on with what does not depend on it, the answer reaches you when it comes. Without wait you go ahead with the option you recommend and are told if the person changes it.",
+        "description": "Ask on the page. Wait by default. On timeout continue independent work. Replies arrive via hooks.",
         "inputSchema": {
             "type": "object",
             "required": ["question", "options", "recommend"],
             "properties": {
-                "question": {"type": "string", "description": "The decision, in a line."},
+                "common": {"type": "object", "description": "Shared result fields. Each option.shows overrides top-level keys."},
+                "question": {"type": "string", "description": "Decision in one line."},
                 "options": {
                     "type": "array",
                     "description": "Two to four.",
@@ -166,35 +129,35 @@ TOOLS = [
                         "type": "object",
                         "required": ["label", "why"],
                         "properties": {
-                            "label": {"type": "string", "description": "A few words."},
-                            "why": {"type": "string", "description": "What it gives and costs, in a line."},
+                            "label": {"type": "string", "description": "Unique, max 30."},
+                            "why": {"type": "string", "description": "Benefit and cost in one line."},
                             "shows": {
                                 "type": "object",
-                                "description": "What the person looks at for this option, as a result is given to update: a preview, a case, a number, a chart, a snippet, a table or pictures (not same). Give one to every option, in the same kind where you can and on a case where they differ, so they compare side by side.",
+                                "description": "Result as in update, excluding same.",
                             },
                             "parts": {
                                 "type": "array",
-                                "description": "What this option changes on the map, shown when the person points at it: for a part that is there, its id and a plan (change or remove); for one it adds, a new id, a label and what it leads to.",
+                                "description": "Map changes. Existing id defaults to change. New id needs label.",
                                 "items": {
                                     "type": "object",
                                     "required": ["id"],
                                     "properties": {
                                         "id": {"type": "string"},
-                                        "label": {"type": "string", "description": f"For a part this option adds: at most {LONGEST['label']} characters."},
-                                        "plan": {"type": "string", "enum": PLANS, "description": "For a part that is on the map: change (the default) or remove."},
-                                        "note": {"type": "string", "description": f"How, in one line: at most {LONGEST['note']} characters."},
+                                        "label": {"type": "string", "description": "New part, max 30."},
+                                        "plan": {"type": "string", "enum": PLANS, "description": "Change or remove."},
+                                        "note": {"type": "string", "description": "Max 70."},
                                         "to": {"type": "array", "items": {"type": "string"}, "description": "What it leads to with this option."},
-                                        "shows": {"type": "object", "description": "What this part shows with this option, as a result is given to update (not same): drawn inside its card while the option is selected, e.g. its code or what comes out of it."},
+                                        "shows": {"type": "object", "description": "Part result as in update, excluding same."},
                                     },
                                 },
                             },
-                            "sketch": {"type": "boolean", "description": "True when what this option shows is not run or built: a mock-up, an expected value."},
+                            "sketch": {"type": "boolean", "description": "Unbuilt or unmeasured."},
                         },
                     },
                 },
-                "recommend": {"type": "string", "description": "The label of the option you would take."},
-                "part": {"type": "string", "description": "The id of the part it is about."},
-                "wait": {"type": "boolean", "description": "False when you go ahead with your recommendation meanwhile."},
+                "recommend": {"type": "string", "description": "Exact option label."},
+                "part": {"type": "string", "description": "Relevant part id."},
+                "wait": {"type": "boolean", "description": "False to proceed with recommendation."},
                 "inside": INSIDE,
             },
         },
@@ -269,6 +232,10 @@ def proven(stage: pathlib.Path, inside: str, part: str) -> None:
         raise ValueError(f"no passing test result is recorded since {part} last changed: run its tests first")
 
 
+def short_label(value) -> bool:
+    return isinstance(value, str) and value.strip() != "" and len(value) <= LONGEST["label"]
+
+
 def result(stage: pathlib.Path, given: dict, inside: str = "", part: str = "") -> dict:
     """A result as the page shows it, its files kept; ValueError says what is wrong with it."""
     shown = dict(given)
@@ -285,6 +252,27 @@ def result(stage: pathlib.Path, given: dict, inside: str = "", part: str = "") -
                 shown[side] = str(shown[side])
                 if len(shown[side]) > SHORT:
                     raise ValueError(f'the "{side}" of a case is at most {SHORT} characters: pick a small real case')
+    elif kind == "timeline":
+        tracks = shown.get("tracks")
+        if not isinstance(tracks, dict) or not 1 <= len(tracks) <= 4:
+            raise ValueError("a timeline needs 1 to 4 tracks")
+        for label, edges in tracks.items():
+            if not short_label(label) or not isinstance(edges, list) or not 2 <= len(edges) <= 33:
+                raise ValueError("each named track needs 2 to 33 boundaries")
+            if not all(type(x) in (int, float) and abs(x) <= 2**53 - 1 for x in edges) or any(
+                a >= b or float(a) >= float(b) for a, b in zip(edges, edges[1:])
+            ):
+                raise ValueError("use increasing finite boundaries on one scale")
+        if "focus" in shown and (not isinstance(shown["focus"], str) or shown["focus"] not in tracks):
+            raise ValueError("focus must name a track")
+    elif kind == "trace":
+        steps = shown.get("steps")
+        if not isinstance(steps, list) or not 2 <= len(steps) <= 8:
+            raise ValueError("a trace needs 2 to 8 steps")
+        for step in steps:
+            if not (isinstance(step, list) and len(step) == 3 and short_label(step[0])
+                    and isinstance(step[1], str) and len(step[1]) <= 80 and step[2] in ("ok", "fail", "unknown")):
+                raise ValueError("use [label, short value, ok/fail/unknown] for each step")
     elif kind == "same":
         if not shown.get("caption"):
             raise ValueError('same needs a "caption": what stays as it was')
@@ -390,6 +378,10 @@ def ask(stage: pathlib.Path, given: dict, wait: float) -> tuple[str, bool]:
     labels = [option.get("label") for option in options]
     if not 2 <= len(options) <= 4:
         return "A choice has two to four options.", True
+    if not all(short_label(label) for label in labels) or len(set(labels)) != len(labels):
+        return "Use distinct option labels of 1 to 30 characters.", True
+    if any(not isinstance(o.get("why"), str) or not o["why"].strip() for o in options):
+        return "Give each option a short reason in why.", True
     if given.get("recommend") not in labels:
         return f"Recommend one of the options by its label: {', '.join(map(str, labels))}.", True
     # Every option is shown, or none is: the one recommended must not look better for being the only one drawn.
@@ -402,9 +394,14 @@ def ask(stage: pathlib.Path, given: dict, wait: float) -> tuple[str, bool]:
         again = " If this choice is between words and there is nothing to look at, send it again as it is." if len(bare) == len(options) else ""
         return (
             f"Not asked: {only} something the person can look at. Give every option `shows` (a preview, one real case through it, "
-            "a number, a snippet, a table or pictures, the same kind for each where you can) or `parts` (what it changes on the map), "
+            "a measure, a trace, a timeline or pictures, the same kind for each where you can) or `parts` (what it changes on the map), "
             f"and mark with `sketch` what you have not run or built.{again}"
         ), True
+    if "common" in given:
+        if not isinstance(given["common"], dict) or any(not isinstance(o.get("shows"), dict) for o in options):
+            return "Common fields need an object and shows on every option.", True
+        for option in options:
+            option["shows"] = {**given["common"], **option["shows"]}
     looks = {}
     for option in options:
         if isinstance(option.get("shows"), dict):
@@ -428,7 +425,7 @@ def ask(stage: pathlib.Path, given: dict, wait: float) -> tuple[str, bool]:
                     if not isinstance(shown["shows"], dict):
                         raise ValueError("what an option or one of its parts shows is a result: an object with a type")
                     if shown["shows"].get("type") == "same":
-                        raise ValueError("an option shows a case, a number, a snippet, a table, a chart or pictures, not same")
+                        raise ValueError("an option needs a visible result, not same")
                     shown["shows"] = result(stage, shown["shows"])
     except ValueError as fault:
         return f"Not asked: {fault}.", True
@@ -468,7 +465,7 @@ def choice_reply(replies: list[dict]) -> str:
     chosen = next((reply["choice"] for reply in replies if "choice" in reply), None)
     if chosen is not None:
         return " ".join([*words, f"The person chose: {chosen}."])
-    return " ".join(["The person has not chosen.", *words, "Answer them in your message. The choice stays on the page; their answer reaches you when it comes."])
+    return " ".join(["The person has not chosen.", *words, "Answer them in your message. They can reopen the choice. Ask again if the options change."])
 
 
 DRAWING = threading.Lock()

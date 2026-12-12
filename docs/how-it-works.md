@@ -56,8 +56,9 @@ flowchart LR
    part: a real case through it, a number, a picture. If it moves on from a
    part it changed without showing anything, the hook tells it once.
 5. **It needs a decision.** It calls `ask`, with what each option shows and
-   changes. The choice appears on the page; your click is written to the
-   stage, and the tool returns it to the agent.
+   changes. The page previews options locally. *Choose* writes your
+   selection to the stage. *Send* delivers a message and folds the choice
+   without selecting an option.
    If you take longer than the agent waits, it goes on with what does not
    depend on the answer, and a hook hands it your answer when it comes.
 6. **It is about to end.** The `Stop` hook checks the map: parts it changed

@@ -135,6 +135,8 @@ writes and test results recorded on it so far, and each agent's last
 part, and the agent that asked. The page queues replies in that file, each
 with its request ID and whether it was handed off. The waiting tool takes
 them while it runs. After its wait expires, hooks for the agent that asked
-take them. Words leave the question open. A final answer moves the file to
+take them. A message leaves the question available to reopen. The server
+derives the reply status from the queue and its delivery flags. Only a
+final selection moves the file to
 `receipts/`, where the server can still recognize retries. Older choices use
 their existing file in `answers/`.

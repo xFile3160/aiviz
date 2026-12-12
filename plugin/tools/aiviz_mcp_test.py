@@ -258,6 +258,30 @@ class ServerTest(Stage):
         # Shown on a case where they differ, it is asked.
         self.assertFalse(ask({**keep, "shows": table}, {**drop, "shows": {**table, "rows": [["Café menu", "caf-menu"]]}})[1])
 
+    def test_timeline_and_trace_accept_only_drawable_facts(self):
+        self.call("show", title="t", parts=PARTS)
+        trace = {"type": "trace", "steps": [["Input", "v2", "ok"], ["Tab", "?", "unknown"]]}
+        self.assertEqual(self.call("update", id="a", result=trace), ("Drawn.", False))
+        for edges in ([], [0], [1, 1], [1, 0], [0, True], [0, float("inf")], [0, float("nan")], list(range(34))):
+            self.assertTrue(self.call("update", id="a", result={"type": "timeline", "tracks": {"A": edges}})[1])
+        for steps in ([], ["one", "two"], [trace["steps"][0], ["Tab", "x", "maybe"]]):
+            self.assertTrue(self.call("update", id="a", result={**trace, "steps": steps})[1])
+
+    def test_common_fields_are_expanded_before_comparing_and_checking(self):
+        self.call("show", title="t", parts=PARTS)
+        common = {"type": "timeline", "tracks": {"A": [0, 3], "B": [0, 1, 2]}}
+        def ask(other):
+            return self.call("ask", question="Inspect?", recommend="A", wait=False, common=common,
+                             options=[{"label": name, "why": "Timing", "shows": {"focus": track}}
+                                      for name, track in (("A", "A"), ("B", other))])
+        for options in ([{"label": "A", "why": "one"}]*2, [{"label": "A"}, {"label": "B", "why": "two"}]):
+            self.assertTrue(self.call("ask", question="Which?", options=options, recommend="A", wait=False)[1])
+        self.assertIn("same thing", ask("A")[0])
+        self.assertIn("focus", ask("C")[0])
+        self.assertFalse(ask("B")[1])
+        options = aiviz_choices.listed(self.stage)[0]["options"]
+        self.assertEqual(options[1]["shows"], {**common, "focus": "B"})
+
     def test_the_server_answers_the_protocol(self):
         first = aiviz_mcp.answer({"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}})
         self.assertEqual(first["protocolVersion"], "2025-06-18")

@@ -88,6 +88,8 @@ sentence saying so. Any of them may have a `caption` (80 characters).
 
 | `type` | Fields | For |
 | --- | --- | --- |
+| `timeline` | `tracks` maps 1–4 labels to 2–33 strictly increasing numeric boundaries each. Optional `focus` names a track. | Intervals on one scale. Pick an interval in the focus track to highlight its exact overlap with each other track. |
+| `trace` | `steps` holds 2–8 triples `[label, value, status]`. Each label has 1–30 characters and the text value up to 80. Status is `ok`, `fail` or `unknown`. | Checks in order. The card shows the first failure or gap, otherwise the last check. |
 | `case` | `in`, `out`; `was` when what comes out changed; `refused: true` when the part rightly turns the input down | One real input through the part. Each side is 300 characters at most. |
 | `same` | `caption`: what stays as it was | A part whose shape changed and whose behaviour did not. |
 | `number` | `unit`, `bars`: `[{"label", "value", "tone"}]` with `tone` `before` or `after` | A measurement before and after. |
@@ -102,6 +104,21 @@ run has passed since that change.
 
 Files changed and test results are not results. They are recorded by the
 hooks, and the agent is told not to report them.
+
+To show where two streams overlap, send their boundaries once. Beat 2
+covers time 4–8 and intersects slices 2, 3 and 4. A boundary shared
+only at an endpoint contributes no overlap.
+
+```json
+{"type":"timeline","tracks":{"Beat":[0,4,8,12],"Slice":[0,3,5,7,10,12]},"focus":"Beat"}
+```
+
+Use `unknown` when a step has no evidence. A failed check identifies a
+discrepancy. The page makes no inference about its cause.
+
+```json
+{"type":"trace","steps":[["Payment","Paid","ok"],["Ticket PDF","Missing font","fail"],["Email","No receipt","unknown"]]}
+```
 
 ## `ask`
 
@@ -127,13 +144,16 @@ Puts a choice to you, with every option shown.
 }
 ```
 
-- Two to four `options`, each with a `label` and a `why`: what it gives and
-  costs, in a line.
+- Two to four `options`, each with a distinct `label` of up to 30 characters
+  and a `why` describing the trade-off in one line.
 - `shows` is what you look at for an option. It is a [result](#results) of
-  any type but `same`, checked and kept as a result is. Given in the same
-  type for each option, they compare side by side; where two options' tables
-  differ, the page makes the cell stand out.
-- `parts` is what an option changes on the map, drawn when you point at the
+  any type except `same`. Use a common input and show the consequence of
+  each option. The page highlights differing table cells.
+- `common` supplies shared result fields, such as `{"type":"case","in":"12.345"}`.
+  Each option supplies `shows`, such as `{"out":"12.35"}`. The server replaces
+  top-level fields with the option's values before validating the results
+  and checking that they differ. Nested objects are replaced in full.
+- `parts` is what an option changes on the map, drawn when you preview the
   option. For a part that is on the map: its `id` and a `plan`, `change` or
   `remove` (`change` when left out), with a `note` and its `to` when they
   change. For a part the
@@ -150,7 +170,7 @@ Puts a choice to you, with every option shown.
   it is taken as a choice between words.
 - No option for "something else" or "let me ask first": the page has a box
   for that on every choice. What you write there comes back from the tool
-  at once, as your words, and the choice stays open.
+  as words. The question folds and can be reopened.
 - A plain go-ahead with nothing to compare (commit, continue, yes or no) is
   not a choice for the page: the agent ends its message with it.
 - `recommend` is the label of the option the agent would take.
@@ -183,3 +203,28 @@ them. They are the `INSTRUCTIONS` text in `aiviz_mcp.py`; in short:
   is, and what was not run or built marked as a sketch; a plain go-ahead
   stays in the message;
 - real names, a few words, no prose.
+
+## Rendering and token cost
+
+The agent provides the facts. The page computes geometry, overlap, status
+labels and differences locally. Selecting a preview, replaying the journal,
+polling and editing a draft make zero model calls. A submitted reply
+becomes part of the conversation. Model-authored HTML, tool arguments,
+hook reminders and tool responses all have a token cost.
+
+Run `python3 dev/token_budget.py` with tiktoken installed. With `o200k_base`,
+the server instructions use 177 tokens and the compact UTF-8 tool list
+uses 1,053. The session-start hook also supplies the instructions with a
+short suffix. Hosts decide what to load, repeat or cache. These counts
+exclude host framing and do not predict billed usage.
+
+The review examples measure compact JSON arguments only.
+
+| Example | Map | Choice | Choice with repeated fields |
+| --- | ---: | ---: | ---: |
+| Sampler | 85 | 249 | 300 |
+| Tickets | 65 | 140 | 140 |
+| Bakery | 64 | 138 | 152 |
+
+Use `common` when several options share a substantial input or caption.
+The ticket example supplies complete results because only the type repeats.

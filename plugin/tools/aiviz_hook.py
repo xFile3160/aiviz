@@ -70,10 +70,7 @@ import aiviz_stage
 LIVE = aiviz_stage.LIVE
 ENOUGH = 3  # changed files on no part that make a map too short to go on with
 STALE = 24 * 3600.0  # seconds after which what a session left without ever drawing is removed
-SHOW = (
-    "one real case through it (`in`, `out`, and `was` if what comes out changed), a number or a picture "
-    "before and after, or `same` when only its shape changed and its tests have passed"
-)
+SHOW = "one real case, measure, picture, trace or timeline, or same after passing tests for unchanged behaviour"
 
 
 def says(event: str, message: str = "", **fields) -> None:

@@ -64,6 +64,8 @@ def listed(stage, receipts=False):
         answer = next((reply for reply in replies if "choice" in reply), {})
         shown = {**asked, "waited": asked.get("waited", False) and time.time() < asked.get("wait_until", float("inf")),
                  "said": (asked.get("said") or []) + [reply["says"] for reply in replies if reply.get("says")], "answered": answer.get("choice")}
+        if shown["said"] and not answer:
+            shown["reply"] = "queued" if any(r.get("says") and not r.get("received") for r in replies) else "received"
         if "messages" in asked:
             shown["messages"] = replies
         if answer.get("received"):

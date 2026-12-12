@@ -33,14 +33,14 @@ dialog::backdrop{background:rgb(0 0 0/.45)}
 dialog p{margin:6px 0 16px;color:var(--soft)}
 dialog form{display:flex;gap:8px;justify-content:flex-end}
 dialog .danger{border-color:var(--remove)}
-main{padding:18px 26px 90px;min-width:0}
-h1{font-size:19px;font-weight:600;margin:0 0 4px}
+main{padding:18px 26px 24px;min-width:0}
+h1{font-size:19px;font-weight:600;margin:0 0 14px}
 h1 a{color:var(--soft);cursor:pointer}
 h2{font-size:12px;font-weight:600;color:var(--soft);margin:18px 0 6px;text-transform:none}
-#top{display:flex;gap:8px;align-items:center;margin:8px 0 14px;min-height:32px}
+#top:empty{display:none}#top{display:flex;gap:8px;align-items:center;margin:8px 0 14px;min-height:32px}
 #legend{color:var(--soft);font-size:12px;margin-left:auto}
 #legend b{font-weight:500;margin-left:10px}
-#map{position:relative;overflow:hidden}
+#map{position:relative;overflow:hidden}#map.pan{overflow:auto}
 #fit{position:absolute;left:0;top:0;transform-origin:0 0}
 #fit svg{position:absolute;left:0;top:0;overflow:visible}
 #fit path{fill:none;stroke:var(--soft);stroke-width:1.5;transition:opacity .5s}
@@ -62,29 +62,48 @@ h2{font-size:12px;font-weight:600;color:var(--soft);margin:18px 0 6px;text-trans
 @keyframes focus{0%,100%{box-shadow:0 0 0 1px var(--ink),0 0 0 1px color-mix(in srgb,var(--ink) 40%,transparent)}50%{box-shadow:0 0 0 1px var(--ink),0 0 0 7px color-mix(in srgb,var(--ink) 0%,transparent)}}
 #panel,#off,#asks{max-width:980px}
 #connection:empty{display:none}
-.ask{border:1.5px solid var(--ink);border-radius:10px;padding:12px 14px;margin-bottom:14px}
-.ask .opts{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
-.ask .opt{flex:1 1 260px;min-width:0;display:flex;flex-direction:column;gap:6px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;cursor:default}
-.ask .opt.peek{border-color:var(--ink)}
-.ask .opt small{color:var(--soft)}
-.ask .opt .shown{min-width:0;overflow-x:auto}
-.ask .opt .pick{align-self:flex-start;margin-top:auto}
+.ask{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin:0 0 14px;overflow-wrap:anywhere}
+.ask .question{font-size:18px;letter-spacing:-.02em}
+.ask .lead,.ask .actions,.ask.folded{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ask .lead{justify-content:space-between}.ask .status{font-size:12px;color:var(--change);font-weight:600}
+.ask .reason{margin-top:6px}.ask .reason b{color:var(--new)}.ask .reason small{margin:0 7px 0 12px;text-transform:uppercase;letter-spacing:.08em;font-size:11px;color:var(--soft)}
+.ask .opts{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 10px}
+.ask .opt{flex:1 1 auto;min-width:0;padding:8px;min-height:40px}
+.ask .opt[aria-pressed=true]{box-shadow:inset 0 -3px var(--change);border-color:var(--change);font-weight:600}
+.ask .shown{overflow:auto;background:var(--bg);padding:10px 14px;border-radius:8px}
+.ask .actions{margin-top:10px}.ask .actions span{flex:1 1 180px}
+.ask .pick{background:var(--ink);color:var(--bg);font-weight:600;min-height:38px}
+.ask.folded{padding:8px 12px;font-size:13px}.ask.folded .cap{flex:1}
+.ask button:disabled{opacity:.5;cursor:default}
+.timeline{font-variant-numeric:tabular-nums;overflow:auto}
+.timeline .track{display:grid;align-items:center;grid-template-columns:minmax(54px,14%) 1fr;gap:8px;margin:5px 0}
+.timeline .strip{position:relative;height:38px;background:var(--card);border-radius:6px}
+.timeline .segment{display:grid;place-content:center;position:absolute;height:100%;padding:0;overflow:hidden;border:1px solid var(--bg);border-radius:6px;color:var(--ink);background:var(--line)}
+.timeline .segment::before{content:"";position:absolute;inset:0 var(--end) 0 var(--start);background:var(--new);opacity:.42}
+.timeline .segment b{position:relative;font-size:13px}
+.timeline button.segment:hover{border-color:var(--change)}
+.timeline .segment[aria-pressed=true]{background:var(--change);color:var(--bg)}
+.timeline .readout{margin-top:8px;font-size:13px;text-align:center}
+.trace{display:flex;align-items:stretch;gap:6px;flex-wrap:wrap;margin:6px 0}
+.trace .step{flex:1 1 120px;min-width:0;border-left:3px solid var(--line);padding:5px 10px;overflow-wrap:anywhere}
+.trace .step.ok{border-color:var(--new)}.trace .step.fail{border-color:var(--remove)}
+.trace .step b,.trace .step small{display:block}.trace .step small{color:var(--soft)}
+.trace .step.fail small,.gap.fail{color:var(--remove)}.trace .step.ok small{color:var(--new)}
+.gap{font-size:13px}.part .proof .gap,.part .proof .gap b{white-space:normal;display:block;overflow-wrap:anywhere}
+#build{white-space:nowrap;color:var(--soft)}.voice{font-size:13px;color:var(--soft)}.voice:not(:empty){margin-top:6px}
 .ask .sketch{font-size:11px;color:var(--soft);border:1px dashed var(--soft);border-radius:5px;padding:0 5px;margin-left:4px}
 .ask .differs{font-weight:700;color:var(--change)}
 .ask pre .differs{font-weight:400}
-.ask .opts.code .opt{flex-basis:460px}
 .ask .said{margin-top:8px;padding:6px 10px;border-left:3px solid var(--line);white-space:pre-wrap}
 .ask .delivery{margin-top:8px}
 .ask .unsent{color:var(--remove);font-weight:600}
 .ask:focus{outline:2px solid var(--change);outline-offset:2px}
 .ask .say{display:flex;gap:8px;margin-top:10px}
 .ask .say input{flex:1;min-width:0;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:5px 10px}
-.ask .opts+.cap{margin-top:10px}
-body[data-view="choice"] .ask .opt:not(.peek) .pick{display:none}
 .preview{position:relative;margin:6px 0}
 .preview iframe{display:block;width:100%;height:240px;border:1px solid var(--line);border-radius:8px;background:#fff}
 .preview::after{content:'live';position:absolute;top:6px;right:8px;font-size:11px;line-height:16px;padding:0 6px;border-radius:5px;background:rgba(20,21,27,.7);color:#e8eaee;pointer-events:none}
-.part.dim{opacity:.35}
+.part.dim{opacity:.62}
 /* The canvas: a card is a part being made; its mark is its state; its body is its proof. */
 .part{border-radius:14px;padding:10px 12px;transition:left .6s cubic-bezier(.2,.8,.2,1),top .6s cubic-bezier(.2,.8,.2,1),width .4s,height .4s,opacity .5s,background .4s,border-color .4s}
 .part .glyph{position:absolute;left:12px;top:12px;width:14px;height:14px;border-radius:50%;border:1.5px solid var(--soft);display:grid;place-items:center;font-size:10px;font-weight:800;line-height:1;color:var(--bg)}
@@ -163,9 +182,31 @@ pre .add{color:var(--new)}pre .del{color:var(--remove);text-decoration:line-thro
 .row{display:flex;gap:10px;align-items:baseline;padding:3px 0;font-size:13px}
 .row.file{cursor:pointer}.row .path{font-family:var(--mono)}.row .n{color:var(--soft);font-family:var(--mono);font-size:12px}
 .row .ok{color:var(--new)}.row .no{color:var(--remove)}
-#replay{position:fixed;left:190px;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:10px 26px;display:flex;gap:10px;align-items:center}
-#replay input{flex:1}
-#moment{color:var(--soft);font-size:12px;min-width:150px;text-align:right}
+#session{display:flex;align-items:center;gap:10px;margin:0 0 14px}
+#session h1{margin:0;flex:1;min-width:0;overflow-wrap:anywhere}
+button.icon{display:inline-grid;place-items:center;padding:0;width:38px;height:38px;flex:none;border-radius:10px}
+.icon svg{width:19px;height:19px;pointer-events:none}
+.icon:disabled{opacity:.35;cursor:default}
+.icon[aria-expanded=true],.icon.listen[aria-pressed=true]{color:var(--change);background:var(--card);border-color:currentColor}
+.icon.send,#play{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+#live{color:var(--new)}
+#replay{position:fixed;z-index:8;left:190px;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:12px 26px;box-shadow:0 -6px 28px #0001}
+#replay[hidden],button.icon[hidden]{display:none}
+body:has(#replay:not([hidden])) main{padding-bottom:134px}
+#controls,#eventInfo{display:flex;gap:8px;align-items:center;max-width:1080px;margin:auto}
+#eventInfo{margin-bottom:8px;font-variant-numeric:tabular-nums}
+#eventList{background:var(--card);color:var(--ink);font:inherit;border:0;max-width:75%;text-overflow:ellipsis;min-width:0}
+#moment{color:var(--soft);margin-left:auto;white-space:nowrap;font-size:12px}
+#track{position:relative;flex:1;min-width:0;height:40px;display:flex;align-items:center}
+#scrub{position:relative;width:100%;margin:0;cursor:pointer;accent-color:var(--change)}
+#marks{position:absolute;inset:auto 8px 0;height:5px;display:flex;pointer-events:none}
+#marks i{position:absolute;height:100%;border-left:2px solid var(--soft)}
+#marks .result{border-color:var(--change)}#marks .pass{border-color:var(--new)}#marks .fail{border-color:var(--remove)}
+body[data-view] #session{display:block;margin:0}body[data-view] #history,body[data-view] #build{display:none}
+@media (max-width:700px){
+  #replay{padding:10px;left:0}#controls{gap:5px}#eventList{font-size:13px}
+  #session{gap:6px}#session h1{font-size:17px}
+}
 .empty{color:var(--soft);margin-top:40px}
 #tiles{display:none}
 /* One window's worth (view=map, part or choice), as an app's windows show the page: no list, larger text and targets. */
@@ -173,6 +214,11 @@ body[data-view]{display:block;font-size:16px}
 body[data-view] #rail,body[data-view] #replay{display:none}
 body[data-view] main{padding-bottom:16px}
 body[data-view] button{min-height:48px;min-width:48px}
+body[data-view] .timeline .strip{height:48px}
+body[data-view="choice"] h1#title{padding-right:0}
+.pathway{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.pathway span{border:1px solid var(--line);padding:4px 8px;border-radius:6px;font-family:system-ui}
+.pathway i{color:var(--soft);font-style:normal}
 body[data-view] .cap,body[data-view] small,body[data-view] table,body[data-view] pre,body[data-view] .row,body[data-view] .row .n,body[data-view] figcaption{font-size:14px}
 body[data-view] .part{width:var(--w);height:var(--h)}
 body[data-view] .part .note,body[data-view] .part .head,body[data-view] .part .tag,body[data-view] .who{font-size:14px}
@@ -214,15 +260,21 @@ body[data-view="choice"] #top,body[data-view="choice"] #map,body[data-view="choi
 #panel .close{float:right;margin-left:12px}
 #note:empty{display:none}
 #note{margin:12px 0;padding:10px 14px;border:1px solid var(--remove);border-radius:10px;color:var(--remove)}
-form.say .listen{margin-left:6px}
-@media (max-width:700px){body{grid-template-columns:minmax(0,1fr)}#rail{border-right:0;border-bottom:1px solid var(--line)}#replay{left:0}}
+form.say button{min-height:36px}
+@media(max-width:700px){
+body:not([data-view]) #rail{display:flex;gap:4px;overflow:auto;padding:6px;align-items:center}
+#rail .row{flex:0 0 145px}#rail .row small{display:none}#rail .row button{padding-left:7px}#rail .pending{font-size:11px}
+#rail .row.open{padding-bottom:95px}#rail .row.open .menu{top:30px}
+
+#legend{display:none}main{padding:12px 10px 24px}.ask{padding:10px}.ask .shown{padding:8px}.ask .say{gap:5px}.ask .say button{padding:4px 8px}.ask .question{font-size:16px}.ask .reason{font-size:13px}.ask .reason b{display:block}.ask .reason small{margin-left:0}.ask .opts{margin:10px 0}.ask .opt{flex:1 1 70px;font-size:13px}.ask .actions .pick{flex:auto}.trace .step{flex-basis:115px}.ask .opt .sketch{display:block;margin:0;border:none}}
+@media (max-width:700px){body{grid-template-columns:minmax(0,1fr)}#rail{border-right:0;border-bottom:1px solid var(--line)}}
 </style>
 </head>
 <body>
 <nav id="rail"></nav>
 <main>
 <div id="note"></div>
-<h1 id="title"></h1>
+<header id="session"><h1 id="title"></h1><small id="build"></small><button id="history" class="icon" aria-controls="replay" aria-expanded="false"></button></header>
 <div id="connection" class="cap" role="status"></div>
 <div id="top"></div>
 <div id="asks"></div>
@@ -231,10 +283,38 @@ form.say .listen{margin-left:6px}
 <div id="off"></div>
 </main>
 <nav id="tiles" aria-label="Sessions"></nav>
-<div id="replay"><button id="play">Play</button><input id="scrub" type="range" min="0" max="0" value="0" aria-label="Moment"><button id="live">Live</button><span id="moment"></span></div>
+<section id="replay" aria-label="Session history" hidden>
+  <div id="eventInfo"><select id="eventList" aria-label="Jump to event"></select><span id="moment"></span></div>
+  <div id="controls">
+    <button id="previous" class="icon"></button><button id="play" class="icon"></button><button id="next" class="icon"></button>
+    <div id="track"><div id="marks" aria-hidden="true"></div><input id="scrub" type="range" min="1" max="1" value="1" aria-label="Session event"></div>
+    <button id="live" class="icon"></button>
+  </div>
+</section>
 <dialog id="sure"><b id="sure-what"></b><p id="sure-text"></p><form method="dialog"><button value="no" id="sure-no"></button><button value="yes" id="sure-yes" class="danger"></button></form></dialog>
 <script>
 const $ = id => document.getElementById(id);
+const glyphs = {
+  history: 'M3 11a9 9 0 1 1 2.5 7M3 5v6h6M12 7v5l3 2',
+  previous: 'M6 5v14M18 5l-9 7 9 7z', next: 'M18 5v14M6 5l9 7-9 7z',
+  play: 'M6 4v16l13-8z', pause: 'M8 5v14m8-14v14',
+  live: 'M9 7a6 6 0 0 0 0 10M15 7a6 6 0 0 1 0 10M6 4a10 10 0 0 0 0 16M18 4a10 10 0 0 1 0 16M10.5 12a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0',
+  mic: 'M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5 10v1a7 7 0 0 0 14 0v-1M12 18v4m-3 0h6',
+  stop: 'M6 6h12v12H6z', send: 'M3 3l18 9-18 9 3-9zM6 12h15',
+  close: 'M6 6l12 12M18 6L6 18', reset: 'M4 11a8 8 0 1 1 2 7M4 5v6h6',
+};
+function icon(name) {
+  return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="${glyphs[name]}"/></svg>`;
+}
+function setIcon(button, name, label) {
+  if (button.title === label) return;
+  button.title = label;
+  button.setAttribute('aria-label', label);
+  button.innerHTML = icon(name);
+}
+setIcon($('previous'), 'previous', 'Previous event');
+setIcon($('next'), 'next', 'Next event');
+
 const esc = text => String(text ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 // WARM: how long after a write a part shows an agent at it, in a journal from before focus was recorded.
 // STALE: how long a focus counts with nothing after it, for a session cut off without ending.
@@ -243,9 +323,9 @@ const esc = text => String(text ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '
 const BOX_W = 248, BOX_H = 122, GX = 70, GY = 20, ABOVE = 16, WARM = 90000, STALE = 600000, BURST = 500;
 // locked: the server does not prove itself with this tab's key; opened: it did before, so the key was good and has ended.
 // drafts: what is being written on each choice, by its id.
-// hover, pin: the option of a choice pointed at, or held by a click; peek: the one of them drawn on the map.
+// Pin holds an explicit preview. The suggested outcome opens first on the main page.
 // away: the stages put away; shelf: the list shows them; shelved: the stage open is one of them; menu: the row whose actions are open.
-const S = {stage: null, stages: [], away: [], summaries: new Map(), shelf: false, shelved: false, menu: null, hover: null, pin: null, peek: null, events: [], next: 0, generation: '', phase: 0, cursor: null, mode: 'now', inside: '', sel: null, asks: [], open: new Set(), timer: null, now: null, skew: 0, key: '', view: '', started: !window.AivizApp, lockedAt: 0, drawn: {}};
+const S = {stage: null, stages: [], away: [], summaries: new Map(), shelf: false, shelved: false, menu: null, review: null, pin: null, peek: null, events: [], next: 0, generation: '', phase: 0, cursor: null, mode: 'now', inside: '', sel: null, asks: [], open: new Set(), timer: null, now: null, skew: 0, key: '', view: '', started: !window.AivizApp, lockedAt: 0, drawn: {}};
 // In an app, the app's bridge (see docs/page.md): it hands the page its key and view with aiviz.start,
 // and opens and closes windows on the page's calls. Without it, the page is a browser's.
 const APP = window.AivizApp || null, BRIDGE = 1;
@@ -437,6 +517,11 @@ function proofSmall(h) {
     return `<span class="changed"><span class="what">${esc(h.note || short(e.path))}</span><span class="size">${size}</span></span>`;
   }
   const r = e.result;
+  if (r.type === 'trace') {
+    const [name, value, status] = r.steps.find(s => s[2] !== 'ok') || r.steps.at(-1);
+    return `<span class="gap ${status}"><b>${checks[status]} · ${esc(name)}</b>${esc(value)}</span>`;
+  }
+  if (r.type === 'timeline') return `<span class="gap">${Object.entries(r.tracks).map(([name, edges]) => `${esc(name)} × ${edges.length - 1}`).join(' · ')}</span>`;
   if (r.type === 'case') return `<span class="mcase"><span>${esc(r.in)}</span><i>→</i><b class="${r.refused ? 'bad' : ''}">${esc(r.out)}</b>${r.was != null ? `<s>${esc(r.was)}</s>` : ''}</span>`;
   if (r.type === 'same') return `<span class="msame">✓ behaves as before</span>`;
   if (r.type === 'number') { const bars = r.bars || [], a = bars[0], b = bars.at(-1); return `<span class="mnum"><b>${esc(b?.value)}</b><small>${esc(r.unit || '')}</small>${bars.length > 1 ? `<span class="was">was ${esc(a.value)}</span>` : ''}</span>`; }
@@ -453,7 +538,7 @@ function proofSmall(h) {
 function drawMap(view, F, now) {
   const parts = view.parts, shape = shapeOf(view), fit = $('fit'), lift = mode() ? 24 : 9;
   const by = Object.fromEntries(parts.map(p => [p.id, p])), before = S.mode === 'before' && shape === 'map';
-  const asked = new Set(S.cursor != null ? [] : S.asks.filter(a => !a.answered && (a.inside || '') === S.inside).map(a => a.part));
+  const asked = new Set(S.cursor != null ? [] : S.asks.filter(a => needsReply(a) && (a.inside || '') === S.inside).map(a => a.part));
   // Who works where now: each agent's last focus, while it has not ended or gone quiet.
   const groups = before ? [] : Object.values(F.focus).filter(g => now - Date.parse(g.at(-1).t) < STALE), agents = groups.map(g => g.at(-1));
   const on = {};
@@ -486,11 +571,17 @@ function drawMap(view, F, now) {
     L = best.M;
   }
   const room = $('map').clientWidth;
-  let scale = Math.min(1, room / L.width);
+  if (!mode() && shape === 'map' && L.width > room * 1.25) {
+    const columns = new Set(Object.values(L.at).map(a => a.x)).size;
+    const perRow = Math.max(1, Math.floor(room * 1.25 * columns / L.width));
+    L = wrap(L, Math.ceil(columns / perRow));
+  }
+  let scale = Math.max(.8, Math.min(1, room / L.width));
   if (mode() === 'map') {
     const tall = window.innerHeight - $('map').getBoundingClientRect().top - ($('tiles').offsetHeight || 0) - 12;
     scale = Math.max(0.6, Math.min(1, room / L.width, tall / L.height));
   }
+  $('map').classList.toggle('pan', L.width * scale > room + 1);
   fit.style.transform = `scale(${scale})`;
   fit.style.left = Math.max(0, (room - L.width * scale) / 2) + 'px';
   fit.style.width = L.width + 'px';
@@ -541,10 +632,17 @@ function drawMap(view, F, now) {
     if (!L.at[id]) return;
     const a = L.at[p.id], b = L.at[id], x1 = a.x + a.w, y1 = a.y + a.h / 2, x2 = b.x - 5, y2 = b.y + b.h / 2, bend = Math.max(30, Math.abs(x2 - x1) / 2);
     let d = `M${x1} ${y1} C${x1 + bend} ${y1} ${x2 - bend} ${y2} ${x2} ${y2}`;
-    if (L.band && L.band[id] !== L.band[p.id]) {
+    // A long link would run behind the intervening cards. Use the free margin.
+    if (L.band && Math.abs(L.band[id] - L.band[p.id]) > 1) {
+      const sx = a.x + a.w / 2, ex = b.x + b.w / 2;
+      d = `M${sx} ${a.y+a.h} v16 H2 V${b.y-12} H${ex} V${b.y-5}`;
+    } else if (L.band && L.band[id] !== L.band[p.id]) {
       // Down from under the card, across between the rows, into the top of the card on the next.
       const sx = a.x + a.w / 2, ex = b.x + b.w / 2, ey = b.y - 5, ym = L.tops[L.band[id]] - ROWGAP / 2, dir = Math.sign(ex - sx), r = Math.min(12, Math.abs(ex - sx) / 2);
       d = `M${sx} ${a.y + a.h} V${ym - r} Q${sx} ${ym} ${sx + dir * r} ${ym} H${ex - dir * r} Q${ex} ${ym} ${ex} ${ym + r} V${ey}`;
+    } else if (x2 - x1 > GX * 2) {
+      const y = (L.tops?.[L.band?.[id]] || ABOVE) - 7;
+      d = `M${x1} ${y1} h16 V${y} H${x2-16} V${y2} H${x2}`;
     }
     const was = (p.to_before || p.to || []).includes(id) && p.plan !== 'new' && by[id]?.plan !== 'new', is = (p.to || []).includes(id);
     const cls = (before ? was : is) ? (!before && !was ? 'fresh' : '') : 'hide';
@@ -600,9 +698,52 @@ function diff(a, b) {
   return lines;
 }
 
-function showResult(shown, label, differs = () => false) {
+const checks = {ok: '✓ Verified', fail: '× Failed', unknown: '? Unverified'};
+function trace(steps) {
+  return '<div class="trace">' + steps.map(([name, value, status]) =>
+    `<div class="step ${status}"><small>${checks[status]}</small><b>${esc(name)}</b>${esc(value)}</div>`).join('') + '</div>';
+}
+
+// All rows use one axis. Colour just the intersection, even at a partial boundary.
+function timeline(r, index = 0, inner = false) {
+  const tracks = Object.entries(r.tracks), first = Math.min(...tracks.map(([,e]) => e[0]));
+  const width = Math.max(...tracks.map(([,e]) => e.at(-1))) - first;
+  const edges = r.focus ? r.tracks[r.focus] : null, lo = edges?.[index], hi = edges?.[index+1];
+  const hitSize = mode() ? 48 : 34;
+  const shortest = edges ? Math.min(...edges.slice(1).map((end,i) => end-edges[i])) : width;
+  const minWidth = Math.min(3000, Math.ceil(hitSize * width / shortest));
+  const hits = [];
+  const rows = tracks.map(([name, points]) => {
+    const control = name === r.focus, tag = control ? 'button' : 'span', matches = [];
+    const strip = points.slice(1).map((b, i) => {
+      const a = points[i], start = Math.max(a, lo), end = Math.min(b, hi);
+      let style = `left:${100*(a-first)/width}%;width:${100*(b-a)/width}%`;
+      if (!control && start < end) {
+        style += `;--start:${100*(start-a)/(b-a)}%;--end:${100*(b-end)/(b-a)}%`;
+        matches.push(i+1);
+      }
+      const attrs = control ? `data-interval="${i}" aria-pressed="${i === index}"` : '';
+      const label = `${esc(name)} ${i+1} · ${a}–${b}`;
+      return `<${tag} class="segment" ${attrs} style="${style}" title="${label}" aria-label="${label}"><b>${i+1}</b></${tag}>`;
+    }).join('');
+    if (edges && !control) hits.push(`${esc(name)} ${matches.join(', ') || '—'}`);
+    return `<div class="track"><b>${esc(name)}</b><div class="strip" style="min-width:${minWidth}px">${strip}</div></div>`;
+  }).join('');
+  const readout = edges ? `<div class="readout" aria-live="polite"><b>${esc(r.focus)} ${index+1}</b> (${lo}–${hi})${hits.length ? ' overlaps ' + hits.join(' · ') : ''}</div>` : '';
+  if (inner) return rows + readout;
+  return `<div class="timeline" data-time="${esc(JSON.stringify(r))}">${rows}${readout}</div>`;
+}
+// Only unpack an explicit, short, single-line path. Leave code and free text intact.
+function caseValue(value) {
+  const parts = String(value).split(/ +(?:-+>|→) +/);
+  if (parts.length < 2 || parts.length > 6 || parts.some(s => !s.trim() || s.length > 36 || /[\n\r]/.test(s))) return esc(value);
+  return `<span class="pathway">${parts.map(s => `<span>${esc(s)}</span>`).join('<i>→</i>')}</span>`;
+}
+function showResult(shown, label, differs = () => false, frame = null) {
   const cap = shown.caption ? `<div class="cap">${esc(shown.caption)}</div>` : '';
-  if (shown.type === 'case') return `<div class="case"><span class="chip">${esc(shown.in)}</span><span class="pipe"><i></i></span><span class="box">${esc(label)}</span><span class="pipe two"><i></i></span><span class="chip out${shown.refused ? ' bad' : ''}">${esc(shown.out)}</span>${shown.was != null ? `<span class="was">before: <s>${esc(shown.was)}</s></span>` : ''}</div>${cap}`;
+  if (shown.type === 'timeline') return timeline(shown, frame && shown.focus && frame.axis === JSON.stringify(shown.tracks[shown.focus]) ? frame.index : 0) + cap;
+  if (shown.type === 'trace') return trace(shown.steps) + cap;
+  if (shown.type === 'case') return `<div class="case"><span class="chip">${caseValue(shown.in)}</span><span class="pipe"><i></i></span><span class="box">${esc(label)}</span><span class="pipe two"><i></i></span><span class="chip out${shown.refused ? ' bad' : ''}">${caseValue(shown.out)}</span>${shown.was != null ? `<span class="was">before: <s>${esc(shown.was)}</s></span>` : ''}</div>${cap}`;
   if (shown.type === 'same') return `<div class="row"><span class="ok">behaves as before</span><span>${esc(shown.caption)}</span></div>`;
   if (shown.type === 'number') {
     const most = Math.max(...shown.bars.map(b => +b.value || 0)) || 1;
@@ -682,11 +823,13 @@ function drawPanel(view, F) {
   if (S.drawn.off !== off) $('off').innerHTML = S.drawn.off = off;
 }
 
-// A choice: every option with what it shows, side by side. Pointing at one draws on the map what it changes.
+// The open choice shares a preview with the map. Each question keeps its own draft.
 const sending = new Set(), replyErrors = new Map();
 const replyKey = (stage, id) => JSON.stringify([stage, id]);
 
-function drawAsks(view) {
+const replyStatus = a => a.reply === 'received' ? 'With agent' : 'Reply queued';
+
+function drawAsks(view, current, selected) {
   const open = [], closed = [];
   for (const a of S.cursor == null ? S.asks : []) {
     const draft = stored('draft', S.stage, a.id), id = replyKey(S.stage, a.id), busy = sending.has(id);
@@ -699,7 +842,13 @@ function drawAsks(view) {
       (delivery?.received && !draft.retry && !draft.text ? closed : open).push(receipt);
       continue;
     }
-    const about = view.parts.find(p => p.id === a.part)?.label, here = (a.inside || '') === S.inside;
+    if (a !== current) {
+      const status = a.reply ? replyStatus(a) : 'Decision pending';
+      open.push(`<div class="ask folded" id="ask-${esc(a.id)}"><b>${esc(a.question)}</b><span class="cap">${status}${draft.text ? ' · Draft' : ''}</span><button data-review="${esc(a.id)}">${a.reply ? 'Reopen' : 'Review'}</button>${pending}</div>`);
+      continue;
+    }
+    const here = (a.inside || '') === S.inside;
+    const about = here && view.parts.find(p => p.id === a.part)?.label;
     // Where the options' tables say different things, the cell stands out; so does a line of
     // code that not every option has.
     const tables = a.options.map(o => o.shows?.type === 'table' ? o.shows.rows : null);
@@ -707,33 +856,35 @@ function drawAsks(view) {
     const codes = a.options.filter(o => o.shows?.type === 'snippet' && !o.shows.before).map(o => new Set((o.shows.after || '').split('\n').map(line => line.trim())));
     const odd = (i, line) => codes.length > 1 && line.trim() !== '' && !codes.every(code => code.has(line.trim()));
     const marks = o => o.shows.type === 'table' ? differs(o.shows.rows) : o.shows.type === 'snippet' ? odd : undefined;
-    open.push(start + `<div class="opts${codes.length ? ' code' : ''}">` + a.options.map(o => {
-      return `<div class="opt" data-peek="${esc(a.id)}" data-option="${esc(o.label)}">`
-        + `<div><b>${esc(o.label)}</b>${o.label === a.recommend ? ' <small>recommended</small>' : ''}${o.sketch ? '<span class="sketch" title="The agent has not run or built this">sketch</span>' : ''}</div>`
-        + `<small>${esc(o.why)}</small>`
-        + (o.shows ? `<div class="shown">${showResult(o.shows, about || o.label, marks(o))}</div>` : '')
-        + `<button class="pick" data-ask="${esc(a.id)}" data-choice="${esc(o.label)}"${draft.retry ? ' disabled' : ''}>Choose ${esc(o.label)}</button></div>`;
-    }).join('') + '</div>'
-      + (codes.length > 1 ? '<div class="cap">Coloured lines are the ones not every option has.</div>' : '')
-      + (here && a.options.some(o => o.parts?.length) ? '<div class="cap">Point at an option to see on the map what it changes.</div>' : '')
-      + (a.leaning ? `<div class="cap">The agent goes ahead with ${esc(a.recommend)} meanwhile.</div>` : '')
+    const recommended = a.options.find(o => o.label === a.recommend) || selected;
+    const allSketch = a.options.every(o => o.sketch);
+    const status = a.reply ? replyStatus(a) : a.leaning ? `Agent’s leaning · Proceeding with ${esc(a.recommend)}` : a.waited ? 'Waiting for you here' : 'Open · Agent can continue';
+    const impact = here && selected.parts?.length && S.peek ? selected.parts.map(p => view.parts.find(v => v.id === p.id)?.label || p.label || p.id) : [];
+    const ready = mode() !== 'choice' || S.pin?.ask === a.id;
+    const reason = selected === recommended ? '' : esc(selected.why);
+    const summary = impact.length ? `<div class="cap">Map preview · ${impact.map(esc).join(' · ')}</div>` : '';
+    open.unshift(`<div class="ask" id="ask-${esc(a.id)}" tabindex="-1"><div class="lead"><b class="question">${esc(a.question)}${allSketch ? '<span class="sketch">sketch</span>' : ''}</b><span class="status">${status}</span>${a.reply ? `<button data-fold="1" class="icon" title="Close" aria-label="Close">${icon('close')}</button>` : ''}</div>`
+      + `<div class="reason"><b>Recommended · ${esc(a.recommend)}</b><small>Why</small>${esc(recommended.why)}</div>`
+      + '<div class="opts" role="group" aria-label="Preview an option">' + a.options.map(o =>
+        `<button class="opt" aria-pressed="${o === selected}" data-peek="${esc(a.id)}" data-option="${esc(o.label)}">${esc(o.label)}${o.sketch && !allSketch ? '<span class="sketch">sketch</span>' : ''}</button>`).join('') + '</div>'
+      + (selected.shows ? `<div class="shown">${showResult(selected.shows, about || selected.label, marks(selected), S.frame?.ask === a.id ? S.frame : null)}</div>` : '')
+      + `<div class="actions"><span>${reason}${summary}</span><button class="pick"${ready ? '' : ' hidden'} data-ask="${esc(a.id)}" data-choice="${esc(selected.label)}"${draft.retry ? ' disabled' : ''}>Choose ${esc(selected.label)}</button></div>`
       + (a.said || []).map((said, i) => {
         const messages = a.messages?.filter(m => m.says) || [], message = messages[i - (a.said.length - messages.length)];
         return `<div class="said">You wrote: ${esc(said)}${message ? `<div class="cap">${message.received ? 'Handed to the agent.' : 'Waiting for the agent to receive it.'}</div>` : ''}</div>`;
       }).join('')
-      + (a.waited ? '<div class="cap">The session waits for this and does not read the chat meanwhile. To ask something first, write it here.</div>' : '')
-      + (!a.waited && !a.leaning ? '<div class="cap">The agent can continue while this choice is open.</div>' : '')
-      + `<form class="say" data-say="${esc(a.id)}"><input name="says" maxlength="2000" autocomplete="off" aria-label="Ask or say something else" placeholder="Ask or say something else" value="${esc(draft.text || '')}"><button${draft.retry ? ' disabled' : ''}>Send</button>${typeof APP?.listen === 'function' ? `<button type="button" class="listen" data-listen="${esc(a.id)}" aria-label="Speak">Speak</button>` : ''}</form>${pending}</div>`);
+      + `<form class="say" data-say="${esc(a.id)}"><input name="says" maxlength="2000" autocomplete="off" aria-label="Ask or say something else" placeholder="Ask or reply without choosing" value="${esc(draft.text || '')}">${voiceButton(a)}<button class="icon send" title="Send reply" aria-label="Send reply"${draft.retry ? ' disabled' : ''}>${icon('send')}</button></form><div class="voice" role="status"></div>${pending}</div>`);
   }
   const html = open.join('') + (closed.length ? `<details${$('asks').querySelector('details.reply-history')?.open ? ' open' : ''} class="reply-history"><summary>Recent answers</summary>${closed.join('')}</details>` : '');
   if (S.drawn.asks !== html) {
     const active = document.activeElement, at = active?.matches?.('input[name="says"]') && active.closest('form.say');
     $('asks').innerHTML = S.drawn.asks = html;
     const field = at && $('asks').querySelector(`form.say[data-say="${CSS.escape(at.dataset.say)}"] input`);
+    if (active?.matches?.('.opt')) $('asks').querySelector('.opt[aria-pressed=true]')?.focus({preventScroll: true});
+    if (active?.matches?.('[data-interval]')) $('asks').querySelector('[data-interval][aria-pressed=true]')?.focus({preventScroll:true});
     if (field) { field.focus({preventScroll: true}); field.setSelectionRange(active.selectionStart, active.selectionEnd); }
   }
-  const pointed = mode() === 'choice' ? S.pin : S.peek;
-  $('asks').querySelectorAll('.opt[data-peek]').forEach(o => o.classList.toggle('peek', pointed?.ask === o.dataset.peek && pointed.choice === o.dataset.option));
+  syncVoice(current);
   if (S.jumpAsk && $(`ask-${S.jumpAsk}`)) {
     const ask = $(`ask-${S.jumpAsk}`);
     S.jumpAsk = null;
@@ -770,9 +921,11 @@ function drawTiles() {
       + (S.menu === 'ended' ? '<div class="tmenu"><button data-act="archive-ended">Archive all</button></div>' : '') + '</div>' : '');
   if (S.drawn.tiles !== html) $('tiles').innerHTML = S.drawn.tiles = html;
 }
-const asking = t => t.choices.some(c => c.answered == null);
-const waitingChoices = stage => (stage?.choices || []).filter(a => a.answered == null);
-
+const needsReply = a => !a.answered && !a.reply;
+// The reply POST can finish before the next session summary arrives.
+const waitingChoices = stage => (stage?.choices || []).filter(a => needsReply(a)
+  && (stage.name !== S.stage || !S.asks.some(local => local.id === a.id && !needsReply(local))));
+const asking = t => waitingChoices(t).length > 0;
 function list() {
   const row = stage => {
     const cut = stage.name.lastIndexOf('~'), name = folder(S.shelf ? stage.name.slice(0, cut) : stage.name), open = S.menu === stage.name;
@@ -823,7 +976,7 @@ async function act(kind, stage, name) {
 
 function render() {
   const n = S.cursor ?? S.events.length;
-  const F = S.cursor == null ? fold(S.events, n, S.fold, S.folded) : fold(S.events, n);
+  const F = S.cursor == null ? fold(S.events, n, S.fold, S.folded) : historyAt(n);
   if (S.cursor == null) { S.fold = F; S.folded = n; }
   const main = F.maps[''];
   if (mode()) document.body.dataset.view = mode(); else delete document.body.dataset.view;
@@ -836,14 +989,11 @@ function render() {
   if (S.rail !== rail) $('rail').innerHTML = S.rail = rail;
   if (S.inside && !F.maps[S.inside] && mode() !== 'part') S.inside = '';
   const view = F.maps[S.inside];
-  $('scrub').max = S.events.length;
-  $('scrub').value = n;
-  $('live').className = S.cursor == null ? 'on' : '';
-  $('play').textContent = S.timer ? 'Stop' : 'Play';
-  $('moment').textContent = n ? `${new Date(F.now).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})} · ${n} of ${S.events.length}` : '';
+  drawHistory(n);
   if (!view || S.locked) {
     $('title').textContent = S.stage ? folder(S.shelved ? S.stage.slice(0, S.stage.lastIndexOf('~')) : S.stage) : 'aiviz';
     $('top').innerHTML = $('fit').innerHTML = $('panel').innerHTML = $('asks').innerHTML = '';
+    syncVoice(null);
     $('map').style.height = '0';
     S.drawn = {};
     $('off').innerHTML = `<div class="empty">${APP ? esc(waiting()) : S.locked && S.opened ? 'The page was started again, and the key of this tab ended with that. A new tab should have opened with the new key. If none did, open the address a session gives when it starts, or run aiviz_page.py to print it.' : S.locked ? 'This address has no key, or one from before the page was last started, or another program answers on this port. Open the address the session gave when it started, or run aiviz_page.py to print it.' : S.stage ? 'No map yet. It appears when the agent draws one.' : 'No session has drawn a map yet.'}</div>`;
@@ -854,15 +1004,17 @@ function render() {
   const planned = view.parts.some(p => p.plan || p.to_before);
   const back = S.inside ? '<button data-out="1" class="back">‹ Back to the map</button>' : '';
   const top = back + (planned && !S.inside ? `<button data-mode="before" class="${S.mode === 'before' ? 'on' : ''}">Before</button><button data-mode="now" class="${S.mode === 'now' ? 'on' : ''}">Now</button>` : '')
-    + '<span id="legend"><b style="color:var(--new)">new</b><b style="color:var(--change)">changed</b><b style="color:var(--remove)">removed</b><b>dashed: planned</b></span>';
+    + (planned ? '<span id="legend"><b style="color:var(--new)">new</b><b style="color:var(--change)">changed</b><b style="color:var(--remove)">removed</b><b>dashed: planned</b></span>' : '');
   if (S.drawn.top !== top) $('top').innerHTML = S.drawn.top = top;
   if (!planned) S.mode = 'now';
-  // The option pointed at, or held by a click where there is no pointer, when it changes this map.
-  const at = S.cursor == null && S.mode === 'now' ? (mode() === 'choice' ? S.pin : S.hover || S.pin) : null;
-  const option = at && S.asks.find(a => a.id === at.ask && !a.answered && (a.inside || '') === S.inside)?.options.find(o => o.label === at.choice);
-  S.peek = option?.parts?.length ? at : null;
-  drawAsks(view);
-  drawMap(S.peek ? under(view, option) : view, F, S.cursor == null ? clock() : F.now);
+  const active = S.cursor == null ? S.asks.filter(a => !a.answered) : [];
+  if (S.cursor == null && S.review && !active.some(a => a.id === S.review)) clearPreview();
+  const current = active.find(a => a.id === (S.jumpAsk || S.review)) || active.find(needsReply);
+  const selected = current?.options.find(o => o.label === (S.pin?.ask === current.id ? S.pin.choice : current.recommend)) || current?.options[0];
+  const preview = S.mode === 'now' && current && (current.inside || '') === S.inside && (!mode() || S.pin?.ask === current.id);
+  S.peek = !!(preview && selected?.parts?.length);
+  drawAsks(view, current, selected);
+  drawMap(S.peek ? under(view, selected) : view, F, S.cursor == null ? clock() : F.now);
   drawPanel(view, F);
   drawPictures();
 }
@@ -881,7 +1033,10 @@ async function proven(key = secret()) {
   try {
     const answer = await fetch('/api/proof?nonce=' + nonce, {headers: APP ? {'X-Aiviz-Client': 'app'} : {}, signal: AbortSignal.timeout?.(5000)});
     if (answer.status >= 500) return null;
-    return answer.ok && (await answer.json()).proof === due;
+    const info = await answer.json();
+    if (!answer.ok || info.proof !== due) return false;
+    $('build').textContent = info.version ? 'Server v' + info.version : '';
+    return true;
   } catch (fault) { return null; }
 }
 async function get(path, signal = AbortSignal.timeout?.(6000), key = secret()) {
@@ -929,10 +1084,11 @@ function place() {
 }
 function choose(stage, shelved = false) {
   if (stage === S.stage && shelved === S.shelved) return;
+  endVoice();
   S.pull?.abort();
-  stop();
+  hideHistory();
   Object.assign(S, {stage, shelved, events: [], next: 0, fold: null, folded: 0, generation: '', phase: S.phase + 1, cursor: null, mode: 'now', inside: '', sel: null,
-                    asks: [], hover: null, pin: null, jumpAsk: null, drawn: {}});
+                    asks: [], review: null, pin: null, jumpAsk: null, drawn: {}});
   S.open.clear();
   if (!APP && (named('stage') !== (stage || '') || !!named('archived') !== shelved)) history.replaceState(null, '', '#' + new URLSearchParams({key: named('key'), ...(named('view') ? {view: named('view')} : {}), ...(stage ? {stage} : {}), ...(stage && shelved ? {archived: 1} : {})}));
   render();
@@ -974,6 +1130,7 @@ async function tick() {
       // A stage put away is only looked at: nothing waits for an answer there. Its journal is followed apart.
       const asks = shelved ? [] : await get(`/api/${where()}/asks?receipts=1`, undefined, key);
       if (phase === S.phase && key === secret()) {
+        if (S.review && asks.find(a => a.id === S.review)?.said?.length > (S.asks.find(a => a.id === S.review)?.said?.length || 0)) clearPreview();
         S.asks = asks;
         for (const ask of asks) {
           const request = stored('draft', stage, ask.id).retry?.request;
@@ -1000,8 +1157,8 @@ function took(read, next = S.next, generation = S.generation) {
   S.generation = identity;
   if (Number.isFinite(read.now)) S.skew = read.now - Date.now();
   if (restarted) {
-    stop();
-    Object.assign(S, {events: [], next: 0, fold: null, folded: 0, cursor: null, inside: '', sel: null, asks: [], hover: null, pin: null});
+    hideHistory();
+    Object.assign(S, {events: [], next: 0, fold: null, folded: 0, cursor: null, inside: '', sel: null, asks: [], review: null, pin: null});
     S.open.clear();
     place();
   } else {
@@ -1053,12 +1210,112 @@ async function follow() {
 function confirmReply(stage, id, request) {
   const draft = stored('draft', stage, id);
   if (draft.retry?.request !== request) return;
+  if (stage === S.stage && S.review === id) clearPreview();
   const text = draft.text?.trim() === draft.retry.says ? '' : draft.text;
   keep('draft', stage, id, text ? {text} : {});
   replyErrors.delete(replyKey(stage, id));
 }
 
+// Browser dictation is opt-in and on-device only. A native host owns its microphone.
+const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+const localVoice = !APP && window.top === window && window.isSecureContext && Recognition?.available
+  && 'processLocally' in Recognition.prototype && navigator.mediaDevices?.getUserMedia;
+const language = {langs: [navigator.language || 'en-US'], processLocally: true};
+let voice = null;
+function voiceButton(a) {
+  return typeof APP?.listen === 'function' || localVoice
+    ? `<button type="button" class="listen icon" data-listen="${esc(a.id)}" title="Speak" aria-label="Speak">${icon('mic')}</button>` : '';
+}
+function syncVoice(current) {
+  if (!voice) return;
+  const form = $('asks').querySelector('form.say');
+  if (!form || current?.id !== voice.id || S.stage !== voice.stage) return endVoice();
+  form.querySelector('input').readOnly = true;
+  setIcon(form.querySelector('.listen'), 'stop', 'Stop dictation');
+  form.querySelector('.listen').setAttribute('aria-pressed', 'true');
+  form.querySelector('button:last-child').disabled = true;
+  $('asks').querySelector('.voice').textContent = voice.status;
+}
+function endVoice(message = '') {
+  const old = voice;
+  voice = null;
+  if (!old) return;
+  clearTimeout(old.timer);
+  old.stream?.getTracks().forEach(t => t.stop());
+  old.rec?.abort();
+  const form = $('asks').querySelector('form.say');
+  if (S.stage !== old.stage || form?.dataset.say !== old.id) return;
+  form.querySelector('input').readOnly = false;
+  setIcon(form.querySelector('.listen'), 'mic', 'Speak');
+  form.querySelector('.listen').removeAttribute('aria-pressed');
+  form.querySelector('button:last-child').disabled = !!stored('draft', old.stage, old.id).retry;
+  $('asks').querySelector('.voice').textContent = message;
+}
+async function speak(id, install = false) {
+  if (APP) return tell('listen', id);
+  if (!localVoice || $('asks').querySelector('form.say')?.dataset.say !== id) return;
+  if (voice) {
+    if (!voice.rec || voice.timer) return endVoice('Stopped.');
+    voice.timer = setTimeout(() => endVoice('Stopped.'), 3000);
+    voice.rec.stop();
+    return;
+  }
+  const attempt = voice = {stage: S.stage, id, status: install ? 'Downloading speech pack…' : 'Checking local speech…'};
+  syncVoice(attempt);
+  const unavailable = 'Local speech unavailable. You can still type.';
+  try {
+    if (install) {
+      const ok = await Recognition.install(language);
+      if (voice === attempt) endVoice(ok ? 'Ready. Tap Speak to dictate.' : unavailable);
+      return;
+    }
+    const state = await Recognition.available(language);
+    if (voice !== attempt) return;
+    if (state !== 'available') {
+      endVoice(unavailable);
+      if (state === 'downloadable' && Recognition.install) {
+        $('asks').querySelector('.voice').innerHTML = `<button data-pack="${esc(id)}">Download ${esc(language.langs[0])} speech pack</button> for on-device dictation`;
+      }
+      return;
+    }
+    const stream = await navigator.mediaDevices.getUserMedia({audio:true});
+    if (voice !== attempt) return stream.getTracks().forEach(t => t.stop());
+    attempt.stream = stream;
+    const rec = attempt.rec = new Recognition();
+    rec.lang = language.langs[0];
+    rec.processLocally = true;
+    rec.interimResults = true;
+    const draft = $('asks').querySelector('form.say input').value;
+    let heard = false;
+    rec.onresult = event => {
+      if (voice !== attempt) return;
+      const words = Array.from(event.results, r => r[0].transcript.trim()).join(' ').trim();
+      const input = $('asks').querySelector('form.say input');
+      if (!words) return;
+      const combined = [draft.trimEnd(), words].filter(Boolean).join(' ');
+      if (combined.length > input.maxLength) return endVoice('Too long. Shorten the draft first.');
+      input.value = combined;
+      input.dispatchEvent(new Event('input', {bubbles:true}));
+      input.scrollLeft = input.scrollWidth;
+      heard = true;
+    };
+    rec.onerror = () => { if (voice === attempt) endVoice(unavailable); };
+    rec.onend = () => {
+      if (voice !== attempt) return;
+      endVoice(heard ? 'Check your draft before sending.' : 'No speech detected.');
+      $('asks').querySelector('form.say input')?.focus();
+    };
+    attempt.status = 'Listening on this device…';
+    syncVoice(attempt);
+    rec.start(stream.getAudioTracks()[0]);
+  } catch (e) {
+    if (voice === attempt) endVoice(e.name === 'NotAllowedError' ? 'Microphone permission denied. You can still type.' : unavailable);
+  }
+}
+window.addEventListener('pagehide', () => endVoice());
+document.addEventListener('visibilitychange', () => { if (document.hidden) endVoice(); });
 async function sendReply(stage, id, content) {
+  endVoice();
   const tag = replyKey(stage, id), draft = stored('draft', stage, id), key = secret();
   if (sending.has(tag) || (content && draft.retry)) return;
   const reply = draft.retry || (content && {id, request: crypto.randomUUID(), ...content});
@@ -1076,7 +1333,17 @@ async function sendReply(stage, id, content) {
       method: 'POST', headers: headed({'Content-Type': 'application/json'}, key), body: JSON.stringify(reply),
       signal: AbortSignal.timeout?.(8000),
     });
-    if (sent.ok) confirmReply(stage, id, reply.request);
+    if (sent.ok) {
+      confirmReply(stage, id, reply.request);
+      const current = stage === S.stage && S.asks.find(a => a.id === id);
+      if (current && !current.answered && !current.messages?.some(m => m.request === reply.request)) {
+        if (reply.choice) current.answered = reply.choice;
+        else {
+          current.reply = 'queued';
+          current.said = [...(current.said || []), reply.says];
+        }
+      }
+    }
     else if (sent.status === 400 || sent.status === 409) replyErrors.set(tag, {refused: true, text: 'Not sent: the server refused the reply. The choice may have closed.'});
     else if (sent.status === 403) replyErrors.set(tag, {text: 'Not sent: the session no longer takes replies here.'});
     else throw new Error('reply unavailable');
@@ -1094,13 +1361,30 @@ document.addEventListener('click', async event => {
   let at;
   const menu = S.menu;
   S.menu = null;
+  if (at = hit('interval')) {
+    const box = at.closest('.timeline'), i = Number(at.dataset.interval);
+    const r = JSON.parse(box.dataset.time), form = box.closest('.ask')?.querySelector('.say');
+    if (form) S.frame = {ask:form.dataset.say, index:i, axis:JSON.stringify(r.tracks[r.focus])};
+    box.innerHTML = timeline(r, i, true);
+    box.querySelector('[aria-pressed=true]').focus({preventScroll:true});
+    return;
+  }
   if (at = hit('menu')) S.menu = menu === at.dataset.menu ? null : at.dataset.menu;
   else if (at = hit('act')) { render(); return act(at.dataset.act, at.dataset.on, at.dataset.named); }
   else if (at = hit('shelf')) { S.shelf = !!at.dataset.shelf; choose((S.shelf ? S.away : S.stages)[0]?.name || null, S.shelf); }
   else if (at = hit('stage')) choose(at.dataset.stage, S.shelf);
   else if ((at = hit('tile')) && at.dataset.tile) { S.picked = true; choose(at.dataset.tile); tell('focus', at.dataset.tile); if (APP) pull(); }
   else if (at = hit('close')) { if (APP) return tell('closePart'); history.replaceState(null, '', '#' + new URLSearchParams({key: named('key'), stage: S.stage})); return render(); }
-  else if (at = hit('listen')) return tell('listen', at.dataset.listen);
+  else if (at = hit('pack')) return speak(at.dataset.pack, true);
+  else if (at = hit('listen')) return speak(at.dataset.listen);
+  else if (at = hit('review')) {
+    clearPreview();
+    S.review = at.dataset.review;
+    S.inside = S.asks.find(a => a.id === S.review)?.inside || '';
+    S.jumpAsk = S.review;
+    S.mode = 'now';
+  }
+  else if (at = hit('fold')) clearPreview();
   else if (APP && mode() === 'map' && (at = hit('id'))) {
     // In the app a part opens in a window of its own beside the map, and a second pinch closes it.
     if (S.sel === at.dataset.id) { S.sel = null; tell('closePart'); }
@@ -1108,8 +1392,9 @@ document.addEventListener('click', async event => {
   }
   else if (at = hit('jump-ask')) {
     if (at.dataset.need) choose(at.dataset.need);
-    stop();
-    Object.assign(S, {cursor: null, mode: 'now', jumpAsk: at.dataset.jumpAsk});
+    hideHistory();
+    clearPreview();
+    Object.assign(S, {cursor: null, mode: 'now', jumpAsk: at.dataset.jumpAsk, review:at.dataset.jumpAsk});
   }
   else if (at = hit('mode')) S.mode = at.dataset.mode;
   else if (at = hit('into')) Object.assign(S, {inside: at.dataset.into, sel: null});
@@ -1125,10 +1410,18 @@ document.addEventListener('click', async event => {
     keep('draft', S.stage, id, text ? {text} : {});
     replyErrors.delete(replyKey(S.stage, id));
   } else if (at = hit('peek')) {
-    S.pin = S.pin?.ask === at.dataset.peek && S.pin.choice === at.dataset.option ? null : {ask: at.dataset.peek, choice: at.dataset.option};
-    // The map window draws what the selected option changes.
-    const option = S.pin && S.asks.find(a => a.id === S.pin.ask)?.options.find(o => o.label === S.pin.choice);
-    tell('preview', S.stage, at.dataset.peek, S.pin ? S.pin.choice : null, JSON.stringify(option?.parts || []));
+    endVoice();
+    if (mode() === 'choice' && S.pin?.ask === at.dataset.peek && S.pin.choice === at.dataset.option) {
+      clearPreview();
+      return render();
+    }
+    S.review = at.dataset.peek;
+    S.pin = {ask: S.review, choice: at.dataset.option};
+    S.mode = 'now';
+    const a = S.asks.find(a => a.id === S.review);
+    S.inside = a.inside || '';
+    const option = a.options.find(o => o.label === S.pin.choice);
+    tell('preview', S.stage, S.review, S.pin.choice, JSON.stringify(option.parts || []));
   }
   else if (!menu) return;
   render();
@@ -1143,27 +1436,119 @@ document.addEventListener('submit', async event => {
   if (!form) return;
   event.preventDefault();
   const says = form.querySelector('input[name="says"]').value.trim();
-  if (says) return sendReply(S.stage, form.dataset.say, {says});
+  if (says && !voice) return sendReply(S.stage, form.dataset.say, {says});
 });
-// The option under the pointer, or the one whose button has the focus.
-for (const kind of ['mouseover', 'focusin']) document.addEventListener(kind, event => {
-  // A pinch on a device fires both: there an option is selected by the pinch alone.
-  if (APP || mode() === 'choice') return;
-  // The box a person writes in gets the focus back each time the choices are drawn: that is no pointing.
-  if (kind === 'focusin' && event.target.closest?.('form.say')) return;
-  const at = event.target.closest?.('[data-peek]'), hover = at ? {ask: at.dataset.peek, choice: at.dataset.option} : null;
-  if (JSON.stringify(hover) !== JSON.stringify(S.hover ?? null)) { S.hover = hover; render(); }
+function clearPreview() {
+  if (S.pin) tell('preview', S.stage, S.pin.ask, null, '[]');
+  S.pin = S.review = null;
+}
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape') return;
+  if (voice) endVoice('Stopped.');
+  else if (S.menu) { S.menu = null; render(); }
+  else if (!$('replay').hidden) closeHistory();
 });
-document.addEventListener('keydown', event => { if (event.key === 'Escape' && S.menu) { S.menu = null; render(); } });
 function stop() { clearInterval(S.timer); S.timer = null; }
-$('scrub').addEventListener('input', event => { stop(); S.cursor = +event.target.value >= S.events.length ? null : +event.target.value; render(); });
-$('live').addEventListener('click', () => { stop(); S.cursor = null; render(); });
-$('play').addEventListener('click', () => {
-  if (S.timer) { stop(); return render(); }
-  S.cursor = 0;
-  S.timer = setInterval(() => { if (++S.cursor >= S.events.length) { S.cursor = null; stop(); } render(); }, 700);
+// Scrubbing backwards starts a fresh fold. Repeated refreshes and forward
+// steps reuse a separate snapshot so replay never mutates the live map.
+function historyAt(n) {
+  const past = S.past;
+  if (!past || n < past.n) S.past = {n, frame:fold(S.events, n)};
+  else if (n > past.n) {
+    fold(S.events, n, past.frame, past.n);
+    past.n = n;
+  }
+  return S.past.frame;
+}
+function eventLabel(e) {
+  const clock = new Date(e.t).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+  const detail = {
+    picture: () => `Map · ${e.view.title}`,
+    focus: () => e.what || e.tool || 'Activity',
+    idle: () => 'Agent idle',
+    write: () => `Edit · ${short(e.path)}`,
+    result: () => `${e.part} · ${e.result.caption || e.result.type}`,
+    proof: () => `${e.ok ? 'Passed' : 'Failed'} · ${e.line || e.what || 'Check'}`,
+    placed: () => `Linked · ${short(e.path)}`,
+  };
+  return clock + '   ' + (Object.hasOwn(detail, e.kind) ? detail[e.kind]() : e.kind);
+}
+function drawHistory(n) {
+  const total = S.events.length, open = !$('replay').hidden;
+  $('history').disabled = !total || S.locked;
+  setIcon($('history'), open ? 'close' : 'history', open ? 'Close history' : 'Session history');
+  if (!open) return;
+  if (!total || S.locked) return hideHistory();
+  const position = Math.max(1, n);
+  const label = eventLabel(S.events[position - 1]);
+  $('moment').textContent = `${position} / ${total}`;
+  $('scrub').max = total;
+  $('scrub').value = position;
+  $('scrub').setAttribute('aria-valuetext', label);
+  $('previous').disabled = position <= 1;
+  $('next').disabled = position >= total;
+  $('play').disabled = total < 2;
+  setIcon($('play'), S.timer ? 'pause' : 'play', S.timer ? 'Pause replay' : position === total ? 'Replay from start' : 'Play');
+  setIcon($('live'), S.shelved ? 'close' : 'live', S.shelved ? 'Close history' : 'Return to live');
+  // Bound the menu and timeline even when a session has thousands of events.
+  const list = $('eventList');
+  if (S.drawn.history !== total || !list.querySelector(`option[value="${position}"]`)) {
+    const start = Math.max(1, Math.min(total - 99, position - 50));
+    const options = [];
+    for (let i = start; i <= Math.min(start + 99, total); i++) {
+      options.push(new Option(eventLabel(S.events[i - 1]), i));
+    }
+    list.replaceChildren(...options);
+  }
+  list.value = position;
+  if (S.drawn.history !== total) {
+    const marks = new Map();
+    S.events.forEach((e, i) => {
+      const kind = e.kind === 'proof' ? (e.ok ? 'pass' : 'fail') : e.kind;
+      if (!['pass','fail','result','write','picture'].includes(kind)) return;
+      const pos = Math.round(200 * i / Math.max(1,total-1));
+      if (marks.get(pos) !== 'fail') marks.set(pos, kind);
+    });
+    $('marks').innerHTML = [...marks].map(([pos,kind]) => `<i class="${kind}" style="left:${pos/2}%"></i>`).join('');
+    S.drawn.history = total;
+  }
+}
+function hideHistory() {
+  stop();
+  S.cursor = S.past = null;
+  $('replay').hidden = true;
+  $('history').setAttribute('aria-expanded','false');
+}
+function closeHistory() {
+  hideHistory();
   render();
-});
+  $('history').focus({preventScroll:true});
+}
+function seek(n) {
+  stop();
+  S.cursor = Math.max(1, Math.min(n, S.events.length));
+  render();
+}
+$('history').onclick = () => {
+  if (!$('replay').hidden) return closeHistory();
+  $('replay').hidden = false;
+  $('history').setAttribute('aria-expanded','true');
+  seek(S.events.length);
+};
+$('previous').onclick = () => seek(S.cursor - 1);
+$('next').onclick = () => seek(S.cursor + 1);
+$('scrub').oninput = event => seek(+event.target.value);
+$('eventList').onchange = event => seek(+event.target.value);
+$('live').onclick = closeHistory;
+$('play').onclick = () => {
+  if (S.timer) { stop(); return render(); }
+  if (S.cursor >= S.events.length) S.cursor = 1;
+  S.timer = setInterval(() => {
+    if (++S.cursor >= S.events.length) stop();
+    render();
+  }, 700);
+  render();
+};
 window.addEventListener('hashchange', () => { if (named('stage')) { S.shelf = !!named('archived'); choose(named('stage'), S.shelf); place(); } tick(); });
 window.addEventListener('storage', event => {
   if (event.key?.startsWith('aiviz:')) { memory.delete(event.key); render(); }
@@ -1186,6 +1571,7 @@ window.aiviz = {
     if (stage !== S.stage) return;
     S.inside = S.asks.find(a => a.id === ask)?.inside || '';
     S.mode = 'now';
+    S.review = option == null ? null : ask;
     S.pin = option == null ? null : {ask, choice: option};
     render();
   },

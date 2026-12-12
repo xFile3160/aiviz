@@ -4,7 +4,7 @@ The page is one file, `plugin/page/index.html`: plain HTML, CSS and
 JavaScript, with no dependency and nothing loaded from the network. It
 follows the light or dark setting of your system.
 
-![A part opened, with its changed code](images/code.png)
+![The sampler with history open](images/history.png)
 
 ## What it shows
 
@@ -27,7 +27,6 @@ follows the light or dark setting of your system.
     *Restore*, which brings it back to the list unless a newer picture has
     its name, and *Delete*.
 
-  ![The actions of a row](images/menu.png)
 - **The map.** Parts are laid out in columns by what feeds what, and scaled
   to fit the width.
   - A part with a plan and no change yet is dashed, in the colour of its
@@ -67,28 +66,25 @@ follows the light or dark setting of your system.
   test, build, or lint outcomes that changed. Select an entry to open its
   part or choice. *Mark reviewed* saves that point in this browser. A new
   journal for the same session starts a new review.
-- **A choice**, above the map: the question and its options side by side,
-  the recommended one marked. Each option shows what the agent gave for it:
-  a case, a number, a table, a snippet or a picture, with *sketch* beside
-  its name when the agent has not run or built it. Where the tables of two
-  options differ, the cell stands out. Pointing at an option, or clicking
-  it where there is no pointer, draws on the map what it changes: the parts
-  it adds, changes or removes as plans, the rest dimmed. Its *Choose* button
-  answers.
-
-  Options that show code are drawn wider, and the lines that not every
-  option has are coloured. Under the options is a box to ask or say
-  something else: what you write goes to the agent at once, and the choice
-  stays open with your words under it. While the session waits for the
-  answer it does not read the chat, and the choice says so.
-  Replies show when they are queued and when the tool or hook hands them
-  to the agent. The browser keeps a draft through a reload. If the page
-  loses its connection before confirming a send, *Retry reply* resends
-  the original request so a reply already saved is recognized.
-
-  ![A choice between three records, with a question being written](images/words.png)
-
-  ![An option pointed at, with what it changes on the map](images/option.png)
+- **Decisions** appear above the map, one expanded at a time. The page
+  starts with the recommendation and its reason. *Agent’s leaning* means
+  the agent proceeds with that option. *Waiting for you here* means the
+  tool is waiting. After its timeout the agent can work on other things.
+  A *sketch* marks an example the agent has not built or run.
+  - Pick a label to preview the outcome. Its proposed map changes appear
+    dashed and the surrounding parts stay visible. The map wraps on narrow
+    screens. Tables highlight cells that differ, and snippets highlight
+    lines unique to some options. *Choose* submits the displayed option.
+  - *Send* queues words and folds the question. *With agent* means the
+    tool or hook picked up those words. *Reopen* brings back the options
+    and your messages. Only a selection closes the choice.
+  - When supported, *Speak* uses the app’s voice bridge or the browser’s
+    on-device recognition for its current language. A browser may offer a
+    speech pack download before requesting microphone access. Review or
+    edit the draft and press *Send*. The page has no cloud speech fallback.
+    Typing is always available.
+  - The browser keeps drafts through a reload. *Retry reply* resends the
+    same request ID so the server can recognize a previously saved reply.
 - **A part's panel**, below the map, after a click on the part, holds the
   reasons behind its card: its note, what it showed over time, its checks,
   every change in full, and the parts it is fed by and feeds (a click goes
@@ -112,9 +108,18 @@ follows the light or dark setting of your system.
   does not cover yet.
 - **Test results, on no part of the map**: results the agent got before it
   drew a map, or after the part it was at was taken off.
-- **The bar at the bottom.** *Play* replays the session from its start, the
-  slider moves to any moment of it, *Live* comes back to now. Choices are
-  shown only when live.
+- **History** opens with the clock icon beside the title. The bottom bar
+  appears only while inspecting the journal. Use the event menu to jump
+  to a nearby event, or drag the slider across the entire journal.
+  Green and red ticks mark passing and failing checks. Purple marks a
+  result. Step one event at a time with the previous and next buttons.
+  Play starts from the beginning at the last event and resumes from any
+  other position. Pause holds your place while new work arrives.
+  The broadcast icon, close icon and Escape dismiss history. The latest
+  view restores open choices and their drafts. Closing history in an
+  archived session shows its last state.
+- **Server version** beside the title identifies the responding server.
+  A tab and an already running agent can have older code.
 
 The page follows the journal: it asks for what is new, and the server
 holds the request until a line is written (or 20 seconds pass), so a call an
@@ -134,7 +139,7 @@ or bar at the bottom.
   failing*, *working* or *quiet*. A tile brings its session into focus.
   Sessions that had ended when the page opened share one tile; one that ends
   while it is open is dimmed where it is, so no tile moves under your hand; one
-  with an open choice never folds away. A map wider than the window keeps its
+  needing your answer never folds away. A map wider than the window keeps its
   size and pans.
 - `view=part&stage=<name>&part=<id>`, with `&inside=<id>` for a part of a map
   inside a part: that part's panel, with *Close*.
@@ -209,6 +214,11 @@ address.
 A request that also carries `X-Aiviz-Client: app` comes from an app that
 shows the page: it does not count as a page open on this machine, so the page still
 opens here by itself as before.
+
+The choices in `/api/now` report `reply` as `queued` or `received` for
+a written reply with no selection. Both clear *needs you* for that
+question. `answered` remains null until *Choose*. Message text stays out
+of this summary.
 
 An answer chooses one of the open choice's options or queues words to hand
 to the agent. A final selection closes the choice to new replies.

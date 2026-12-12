@@ -89,7 +89,7 @@ def journal(stage: pathlib.Path, cache: dict) -> dict:
 
 
 def choices(stage: pathlib.Path) -> list[dict]:
-    return [{key: ask.get(key) for key in ("id", "question", "leaning", "waited", "answered")} for ask in aiviz_choices.listed(stage)]
+    return [{key: ask.get(key) for key in ("id", "question", "leaning", "waited", "answered", "reply")} for ask in aiviz_choices.listed(stage)]
 
 
 def changed(path: pathlib.Path) -> int:
@@ -100,11 +100,11 @@ def changed(path: pathlib.Path) -> int:
 
 
 def state(stage: dict, now: int) -> str:
-    if any(choice["answered"] is None for choice in stage["choices"]):
+    if any(choice["answered"] is None and not choice.get("reply") for choice in stage["choices"]):
         return "needs you"
     if any(not result["ok"] for result in stage["results"].values()):
         return "tests failing"
-    waiting = any(choice["waited"] and now - int(choice["id"]) // 1_000_000 < WAIT * 1000 for choice in stage["choices"] if str(choice["id"]).isdigit())
+    waiting = any(choice["waited"] and not choice.get("reply") and now - int(choice["id"]) // 1_000_000 < WAIT * 1000 for choice in stage["choices"] if str(choice["id"]).isdigit())
     if stage["open"] is None:
         busy = now - stage["active"] < WORKING * 1000
     else:  # an agent is at work from its focus until it ends: through a long command, and not after its turn

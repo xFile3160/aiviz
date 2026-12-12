@@ -152,8 +152,7 @@ it recommended.
 
 What you write on a choice in place of choosing is handed over the same two
 ways, at once while the agent waits and by the hooks afterwards, and the
-choice stays open. This is how you reach a session that is waiting: while a
-tool call runs, the app holds what is typed in the chat until the call
+page folds the question until you reopen it. While a tool call runs, the app holds what is typed in the chat until the call
 returns, and its `UserPromptSubmit` hook runs only then.
 
 ## What the hooks remember

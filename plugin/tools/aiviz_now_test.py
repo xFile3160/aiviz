@@ -82,6 +82,23 @@ class SummaryTest(unittest.TestCase):
         self.assertNotEqual(after["token"], before["token"])
         self.assertEqual(self.only(after)["choices"][0]["answered"], "Split")
 
+    def test_words_hand_the_turn_back_without_making_a_choice(self):
+        stage = self.stage("s")
+        name = self.ask("s")
+        before = self.summary()
+        aiviz_choices.submit(stage, {"id": name, "says": "Explain first"})
+        sent = self.summary()
+        choice, = self.only(sent)["choices"]
+        self.assertEqual((choice["reply"], choice["answered"]), ("queued", None))
+        self.assertNotEqual(self.only(sent)["state"], "needs you")
+        self.assertNotIn("Explain first", json.dumps(sent))
+        aiviz_choices.hand(stage, stage / "asks" / f"{name}.json", waiting=False)
+        received = self.summary()
+        self.assertEqual(self.only(received)["choices"][0]["reply"], "received")
+        self.assertEqual(len({x["token"] for x in (before, sent, received)}), 3)
+        aiviz_choices.submit(stage, {"id": name, "choice": "Split"})
+        self.assertEqual(self.only(self.summary())["choices"][0]["answered"], "Split")
+
     def test_states_in_order(self):
         stage = self.stage("s")
         self.ask("s")
