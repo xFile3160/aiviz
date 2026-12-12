@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>aiviz</title>
 <style>
-:root{--bg:#131316;--card:#1c1c21;--ink:#ececf1;--soft:#9a9aa6;--line:#3a3a44;--new:#3fbf9a;--change:#9d8cf0;--remove:#e0705f;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-@media (prefers-color-scheme: light){:root{--bg:#f6f6f3;--card:#fff;--ink:#1b1b1f;--soft:#6b6b76;--line:#d3d3cb;--new:#0f7a5c;--change:#5b47c4;--remove:#b5402f}}
+:root{--chip-ink:#111;--bg:#131316;--card:#1c1c21;--ink:#ececf1;--soft:#9a9aa6;--line:#3a3a44;--new:#3fbf9a;--change:#9d8cf0;--remove:#e0705f;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+@media (prefers-color-scheme: light){:root{--chip-ink:#fff;--bg:#f6f6f3;--card:#fff;--ink:#1b1b1f;--soft:#6b6b76;--line:#d3d3cb;--new:#0f7a5c;--change:#5b47c4;--remove:#b5402f}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,sans-serif;display:grid;grid-template-columns:190px minmax(0,1fr);min-height:100vh}
 button{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:8px;padding:5px 12px;cursor:pointer}
@@ -46,20 +46,20 @@ h2{font-size:12px;font-weight:600;color:var(--soft);margin:18px 0 6px;text-trans
 #fit path{fill:none;stroke:var(--soft);stroke-width:1.5;transition:opacity .5s}
 #fit path.fresh{stroke:var(--new)}
 .hide{opacity:0!important;pointer-events:none}
-.part{--c:var(--line);position:absolute;width:240px;height:92px;text-align:left;background:var(--card);border:1.5px solid var(--c);border-radius:10px;padding:8px 10px;overflow:hidden;transition:opacity .5s,background .4s,border-color .4s}
+.part{--c:var(--line);--a:var(--ink);position:absolute;width:240px;height:92px;text-align:left;background:var(--card);border:1.5px solid var(--c);border-radius:10px;padding:8px 10px;overflow:hidden;transition:opacity .5s,background .4s,border-color .4s}
 .part.touched{--c:var(--change);background:color-mix(in srgb,var(--c) 13%,var(--card))}
 .part.p-new{--c:var(--new)}.part.p-change{--c:var(--change)}.part.p-remove{--c:var(--remove)}
 .part.planned{border-style:dashed}
 .part.gone .label{text-decoration:line-through}
 .part.sel{outline:2px solid var(--ink);outline-offset:2px}
-.part.active{animation:focus 1.6s ease-in-out infinite;border-color:color-mix(in srgb,var(--ink) 70%,var(--c))}
-.part.active .tag{color:var(--ink);font-weight:600}
+.part.active{animation:focus 1.6s ease-in-out infinite;border-color:color-mix(in srgb,var(--a) 70%,var(--c))}
+.part.active .tag{color:var(--a);font-weight:600}
 .part span,.part b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .part .tag{position:absolute;right:9px;top:8px;font-size:11px;color:var(--c)}
 .part .label{font-weight:600}
 .part .note{font-size:12px;color:var(--soft)}
 .part .head{font-family:var(--mono);font-size:12px;margin-top:5px}
-@keyframes focus{0%,100%{box-shadow:0 0 0 1px var(--ink),0 0 0 1px color-mix(in srgb,var(--ink) 40%,transparent)}50%{box-shadow:0 0 0 1px var(--ink),0 0 0 7px color-mix(in srgb,var(--ink) 0%,transparent)}}
+@keyframes focus{0%,100%{box-shadow:0 0 0 1px var(--a),0 0 0 1px color-mix(in srgb,var(--a) 40%,transparent)}50%{box-shadow:0 0 0 1px var(--a),0 0 0 7px color-mix(in srgb,var(--a) 0%,transparent)}}
 #panel,#off,#asks{max-width:980px}
 #connection:empty{display:none}
 .ask{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin:0 0 14px;overflow-wrap:anywhere}
@@ -153,8 +153,30 @@ html[data-app],html[data-app] body{overscroll-behavior:none;touch-action:pan-x p
 html[data-app] ::-webkit-scrollbar{display:none}
 html[data-app] :focus-visible{outline:2px solid var(--change);outline-offset:2px}
 .into{position:absolute;z-index:1;font-size:11px;line-height:18px;padding:0 8px;border-radius:9px;background:var(--card)}
-.who{position:absolute;left:0;top:0;z-index:2;font-size:11px;font-weight:600;line-height:18px;padding:0 8px;border-radius:9px;background:var(--card);color:var(--ink);border:1px solid var(--ink);white-space:nowrap;transition:transform .45s cubic-bezier(.3,.7,.2,1),opacity .3s;will-change:transform}
-.who.main{background:var(--ink);color:var(--bg)}
+.who{--a:var(--change);position:absolute;left:0;top:0;z-index:2;font-size:11px;font-weight:600;line-height:18px;padding:0 8px;border-radius:9px;background:var(--a);color:var(--chip-ink);border:1px solid var(--a);white-space:nowrap;transition:transform .45s cubic-bezier(.3,.7,.2,1),opacity .3s;will-change:transform}
+.who.done{background:var(--card);color:var(--a);animation:done var(--life) linear forwards}
+@keyframes done{0%,60%{opacity:1}100%{opacity:0}}
+#tabs{display:flex;gap:4px;margin:0 0 10px;overflow-x:auto;scrollbar-width:thin;align-items:center}
+#tabs:empty{display:none}
+#tabs button{flex:none;max-width:230px;padding:4px 10px;border-radius:8px;color:var(--soft);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-color:transparent}
+#tabs button[aria-selected=true]{color:var(--ink);background:var(--card);border-color:var(--line);font-weight:600}
+#tabs .live{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--remove);margin-left:6px;vertical-align:1px}
+#tabs .then{flex:none;margin-left:6px;font-size:12px;color:var(--soft)}#tabs .then button{color:var(--change);border-color:var(--line)}
+#mapwrap{position:relative}
+#map{touch-action:pan-y}#map.zoomed{overflow:hidden;cursor:grab}#map.dragging{cursor:grabbing}#map.dragging .part{pointer-events:none}
+#fit.glide{transition:transform .35s cubic-bezier(.3,.7,.2,1)}
+#nav{position:absolute;right:6px;bottom:6px;z-index:4;display:flex;align-items:flex-end;gap:6px;pointer-events:none}
+#nav[hidden]{display:none}#nav>*{pointer-events:auto}
+#zoombar{display:flex;gap:2px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:2px}
+#zoombar button{border:0;padding:2px 7px;font-size:12px;min-width:26px;border-radius:6px}
+#zoombar button.on{background:var(--line)}
+#mini{position:relative;background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden;cursor:pointer;touch-action:none}
+#mini[hidden]{display:none}
+#mini i{position:absolute;background:var(--line);border-radius:2px}
+#mini b{position:absolute;width:8px;height:8px;margin:-4px;border-radius:50%;border:1px solid var(--card)}
+#mini u{position:absolute;border:1.5px solid var(--change);border-radius:3px;background:color-mix(in srgb,var(--change) 10%,transparent)}
+body[data-view] #tabs,body[data-view] #nav{display:none}
+@media (prefers-reduced-motion: reduce){#fit.glide{transition:none}.who.done{animation:none}}
 .who.away{opacity:0;pointer-events:none}
 .case{display:flex;align-items:center;margin:10px 0;flex-wrap:wrap;row-gap:6px}
 .chip{font-family:var(--mono);font-size:13px;border:1px solid var(--line);border-radius:16px;padding:6px 12px;max-width:40%;overflow-wrap:anywhere;background:var(--card);white-space:pre-wrap}
@@ -278,7 +300,10 @@ body:not([data-view]) #rail{display:flex;gap:4px;overflow:auto;padding:6px;align
 <div id="connection" class="cap" role="status"></div>
 <div id="top"></div>
 <div id="asks"></div>
-<div id="map"><div id="fit"></div></div>
+<div id="tabs" role="tablist" aria-label="Maps of this session"></div>
+<div id="mapwrap"><div id="map"><div id="fit"></div></div>
+<div id="nav" hidden><div id="mini" hidden role="img" aria-label="Overview of the map"></div>
+<div id="zoombar"><button data-zoom="out" title="Zoom out (−)" aria-label="Zoom out">−</button><button data-zoom="fit" id="zoomlevel" title="Fit the map (0)">100%</button><button data-zoom="in" title="Zoom in (+)" aria-label="Zoom in">+</button><button data-zoom="follow" id="followbtn" title="Follow the agent (F)" aria-label="Follow the agent">◎</button></div></div></div>
 <div id="panel"></div>
 <div id="off"></div>
 </main>
@@ -321,11 +346,15 @@ const esc = text => String(text ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '
 // BURST: calls an agent makes together (their focus within this of each other) are all lit, not the last alone.
 // ABOVE: the room over the top row of parts, for the chips of the agents at work on them.
 const BOX_W = 248, BOX_H = 122, GX = 70, GY = 20, ABOVE = 16, WARM = 90000, STALE = 600000, BURST = 500;
+// Zoom: least, most; past DIVE a part with a map of its own opens it, below RISE an inner map goes back out.
+// DONE: how long an agent that finished keeps its ✓ on the part it was at. HUES: an agent's colour, the session's is --change.
+const ZMIN = 0.3, ZMAX = 3, DIVE = 2.2, RISE = 0.5, DONE = 8000;
+const HUES = ['#e07b2a', '#2f86d6', '#d0447c', '#14968f', '#b8920f', '#459a45', '#a4643c', '#6a7fd0'];
 // locked: the server does not prove itself with this tab's key; opened: it did before, so the key was good and has ended.
 // drafts: what is being written on each choice, by its id.
 // Pin holds an explicit preview. The suggested outcome opens first on the main page.
 // away: the stages put away; shelf: the list shows them; shelved: the stage open is one of them; menu: the row whose actions are open.
-const S = {stage: null, stages: [], away: [], summaries: new Map(), shelf: false, shelved: false, menu: null, review: null, pin: null, peek: null, events: [], next: 0, generation: '', phase: 0, cursor: null, mode: 'now', inside: '', sel: null, asks: [], open: new Set(), timer: null, now: null, skew: 0, key: '', view: '', started: !window.AivizApp, lockedAt: 0, drawn: {}};
+const S = {stage: null, stages: [], away: [], summaries: new Map(), shelf: false, shelved: false, menu: null, review: null, pin: null, peek: null, events: [], next: 0, generation: '', phase: 0, cursor: null, mode: 'now', inside: '', sel: null, asks: [], open: new Set(), timer: null, now: null, skew: 0, key: '', view: '', started: !window.AivizApp, lockedAt: 0, drawn: {}, views: {}, follow: true, followed: '', maps: [], mapsAt: -1, wantInside: null};
 // In an app, the app's bridge (see docs/page.md): it hands the page its key and view with aiviz.start,
 // and opens and closes windows on the page's calls. Without it, the page is a browser's.
 const APP = window.AivizApp || null, BRIDGE = 1;
@@ -369,18 +398,23 @@ function keep(kind, stage, id, value) {
 function fold(events, n, F, from = 0) {
   // focus: what each agent works on now, by who: its calls made together; focused: the journal records focus at all.
   // kinds: the agents the session started, by their kind, in the order they first did something.
-  F ??= {maps: {}, on: {}, off: [], loose: [], now: 0, focus: {}, focused: false, kinds: {}};
+  // order: the agents other than the session, as they first did something; done: those that finished, at their last focus.
+  F ??= {maps: {}, on: {}, off: [], loose: [], now: 0, focus: {}, focused: false, kinds: {}, order: [], done: {}};
   const slot = where => F.on[where] ??= {result: [], write: [], proof: []};
   for (let i = from; i < n; i++) {
     const entry = events[i], e = ['write', 'proof', 'result'].includes(entry.kind) ? {...entry, index: i} : entry;
     F.now = Date.parse(e.t) || F.now;
-    if (e.who && e.who !== 'main') { const kind = F.kinds[e.as || 'agent'] ??= []; kind.includes(e.who) || kind.push(e.who); }
+    if (e.who && e.who !== 'main') { const kind = F.kinds[e.as || 'agent'] ??= []; kind.includes(e.who) || kind.push(e.who); F.order.includes(e.who) || F.order.push(e.who); }
     if (e.kind === 'focus') {
+      delete F.done[e.who];
       const was = F.focus[e.who];
       F.focus[e.who] = was && Date.parse(e.t) - Date.parse(was.at(-1).t) <= BURST ? [...was, e] : [e];
       F.focused = true;
     }
-    else if (e.kind === 'idle') delete F.focus[e.who];
+    else if (e.kind === 'idle') {
+      if (F.focus[e.who]) F.done[e.who] = {...F.focus[e.who].at(-1), doneAt: e.t};
+      delete F.focus[e.who];
+    }
     else if (e.kind === 'picture') F.maps[e.inside || ''] = e.view;
     else if (e.kind === 'placed') {
       [e.part, ...(e.also || [])].forEach(part => slot(key(e.inside, part)).write.push(...F.off.filter(w => w.path === e.path)));
@@ -422,6 +456,8 @@ const called = (F, e) => {
   const kind = e.as || 'agent', all = F.kinds[kind] || [];
   return all.length > 1 ? `${kind} ${all.indexOf(e.who) + 1}` : kind;
 };
+// An agent's colour: the session's own, else one per agent in the order they started.
+const tint = (F, who) => !who || who === 'main' ? 'var(--change)' : HUES[Math.max(0, F.order.indexOf(who)) % HUES.length];
 // A name cut in its middle to a length, its number kept.
 const cut = (name, most) => {
   const number = name.match(/ \d+$/)?.[0] || '';
@@ -581,11 +617,11 @@ function drawMap(view, F, now) {
     const tall = window.innerHeight - $('map').getBoundingClientRect().top - ($('tiles').offsetHeight || 0) - 12;
     scale = Math.max(0.6, Math.min(1, room / L.width, tall / L.height));
   }
-  $('map').classList.toggle('pan', L.width * scale > room + 1);
-  fit.style.transform = `scale(${scale})`;
-  fit.style.left = Math.max(0, (room - L.width * scale) / 2) + 'px';
+  // The map as drawn to fit: your zoom and pan go on top of it (applyView).
+  S.geo = {scale, left: Math.max(0, (room - L.width * scale) / 2), width: L.width, height: L.height, at: L.at};
+  fit.style.left = S.geo.left + 'px';
   fit.style.width = L.width + 'px';
-  $('map').style.height = Math.ceil(L.height * scale) + 4 + 'px';
+  applyView();
   if (S.drawn.fit !== S.stage + S.inside) {
     fit.innerHTML = '<svg class="links"></svg>';
     S.drawn.fit = S.stage + S.inside;
@@ -616,6 +652,7 @@ function drawMap(view, F, now) {
     const who = !st.active ? '' : st.last.kind === 'focus' && st.last.what ? (st.last.what.length > 24 ? st.last.what.slice(0, 23) + '…' : st.last.what) : called(F, st.last) + ' on it';
     const tag = before ? '' : p.peek ? TAGS[p.plan][0] : asked.has(p.id) ? 'your choice' : who || (!st.proof && p.plan ? TAGS[p.plan][+st.touched] : '');
     card.querySelector('.tag').textContent = tag;
+    if (st.active && st.last.who) card.style.setProperty('--a', tint(F, st.last.who)); else card.style.removeProperty('--a');
     card.querySelector('.label').textContent = p.label;
     card.querySelector('.label').style.paddingRight = tag.length * 6 + 10 + 'px';
     const html = st.proof ? proofSmall(st.proof) : `<span class="intent">${esc(p.note || '')}</span>`;
@@ -655,7 +692,18 @@ function drawMap(view, F, now) {
   fit.querySelectorAll('.colname, .rail').forEach(el => el.remove());
   (L.columns || []).forEach(([name, x]) => fit.insertAdjacentHTML('beforeend', `<div class="colname" style="left:${x + 2}px;top:${ABOVE}px">${name}</div>`));
   if (L.rail) fit.insertAdjacentHTML('beforeend', `<div class="rail" style="top:${ABOVE + 8}px;height:${L.rail - ABOVE - 16}px"></div>`);
-  drawAgents(agents, L, F);
+  // Agents that finished keep a ✓ where they were, a few seconds.
+  const finished = before ? [] : Object.entries(F.done).filter(([who, e]) => !F.focus[who] && now - Date.parse(e.doneAt) < DONE).map(([who, e]) => ({...e, who, done: now - Date.parse(e.doneAt)}));
+  drawAgents([...agents, ...finished], L, F);
+  S.geo.dots = [...agents, ...finished].filter(e => (e.inside || '') === S.inside && L.at[e.part]).map(e => ({part: e.part, colour: tint(F, e.who)}));
+  drawMini();
+  // Follow: when the agent moves to a part, the view goes to it. Your own pan or zoom pauses this.
+  const newest = agents.filter(e => (e.inside || '') === S.inside && L.at[e.part]).sort((a, b) => Date.parse(b.t) - Date.parse(a.t))[0];
+  const target = newest ? S.inside + '\u0000' + newest.who + '\u0000' + newest.part : '';
+  if (target !== S.followed) {
+    S.followed = target;
+    if (S.follow && newest && S.cursor == null && !mode()) reveal(L.at[newest.part]);
+  }
 }
 
 // A chip for each agent at work, on the part it works on; it glides when the agent moves on,
@@ -670,8 +718,11 @@ function drawAgents(agents, L, F) {
     kept.add(e.who);
     // Chips on one part share its width, and a little of the gap beside it.
     const name = cut(called(F, e), spot ? Math.floor(((spot.w + GX / 2) / here[e.part].length - 18) / 6.4) : 99);
-    chip.className = 'who' + (e.who === 'main' ? ' main' : '') + (spot ? '' : ' away');
-    if (chip.textContent !== name) chip.textContent = name;
+    chip.className = 'who' + (e.who === 'main' ? ' main' : '') + (spot ? '' : ' away') + (e.done != null ? ' done' : '');
+    chip.style.setProperty('--a', tint(F, e.who));
+    if (e.done != null) { chip.style.setProperty('--life', DONE + 'ms'); chip.style.animationDelay = `-${e.done}ms`; }
+    const shown = e.done != null ? '✓ ' + name : name;
+    if (chip.textContent !== shown) chip.textContent = shown;
     chip.title = [called(F, e), e.what].filter(Boolean).join(': ');
     if (spot) {
       // Above the part's corner, clear of what the corner says; beside the chips already on the part.
@@ -681,6 +732,156 @@ function drawAgents(agents, L, F) {
     if (fresh) requestAnimationFrame(() => { chip.style.transition = ''; });
   });
   fit.querySelectorAll('.who').forEach(chip => kept.has(chip.dataset.who) || chip.remove());
+}
+
+// Your zoom and pan of the map open, on top of the map as drawn to fit: {z, x, y}, x and y in pixels of the window.
+const view = () => S.views[S.stage + '\u0000' + S.inside] ??= {z: 1, x: 0, y: 0};
+const zoomed = v => v.z !== 1 || v.x !== 0 || v.y !== 0;
+// how: 'glide' moves smoothly (the agent's part brought into view), 'snap' at once (your hand); else as it was.
+function applyView(how) {
+  const g = S.geo, map = $('map'), fit = $('fit');
+  if (!g) return;
+  const v = view(), z = zoomed(v) && !mode();
+  if (how) fit.classList.toggle('glide', how === 'glide');
+  map.classList.toggle('zoomed', z);
+  map.classList.toggle('pan', !z && g.width * g.scale > map.clientWidth + 1);
+  fit.style.transform = z ? `translate(${v.x}px,${v.y}px) scale(${g.scale * v.z})` : `scale(${g.scale})`;
+  const whole = Math.ceil(g.height * g.scale) + 4;
+  map.style.height = (z ? Math.max(whole, Math.min(Math.round(window.innerHeight * .7), Math.ceil(g.height * g.scale * v.z) + 4)) : whole) + 'px';
+  $('zoomlevel').textContent = Math.round((z ? v.z : 1) * 100) + '%';
+  $('followbtn').classList.toggle('on', S.follow);
+  $('followbtn').setAttribute('aria-pressed', S.follow);
+  drawMini();
+}
+$('fit').addEventListener('transitionend', () => $('fit').classList.remove('glide'));
+// A map drawn as a scroll box goes over to zoom and pan where it was scrolled to.
+function takeOver() {
+  const map = $('map'), v = view();
+  if (!zoomed(v) && map.scrollLeft) { v.x = -map.scrollLeft; map.scrollLeft = 0; }
+  return v;
+}
+// Zoom to z about a point of the map's box, which stays where it is.
+function zoomAt(px, py, z) {
+  const g = S.geo;
+  if (!g) return;
+  const v = takeOver(), k = g.scale * v.z;
+  z = Math.min(ZMAX, Math.max(ZMIN, z));
+  const wx = (px - g.left - v.x) / k, wy = (py - v.y) / k;
+  Object.assign(v, {z, x: px - g.left - g.scale * z * wx, y: py - g.scale * z * wy});
+  if (Math.abs(z - 1) < 0.03 && Math.abs(v.x) < 8 && Math.abs(v.y) < 8) Object.assign(v, {z: 1, x: 0, y: 0});
+  applyView('snap');
+}
+// Bring a part into view, unless it is in view already: the view glides to put it in the middle.
+function reveal(a) {
+  const g = S.geo, map = $('map');
+  if (!g || !a) return;
+  const v = view(), W = map.clientWidth, H = map.clientHeight;
+  if (!zoomed(v)) {
+    // Drawn to fit, it is in view; in a scroll box, scroll to it.
+    if (!map.classList.contains('pan')) return;
+    const left = g.left + a.x * g.scale, right = left + a.w * g.scale;
+    if (left >= map.scrollLeft && right <= map.scrollLeft + W) return;
+    S.scrolling = Date.now() + 900;
+    return map.scrollTo({left: Math.max(0, left - (W - a.w * g.scale) / 2), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+  }
+  const k = g.scale * v.z, x = g.left + v.x + a.x * k, y = v.y + a.y * k;
+  if (x >= 0 && y >= 0 && x + a.w * k <= W && y + a.h * k <= H) return;
+  Object.assign(v, {x: W / 2 - g.left - (a.x + a.w / 2) * k, y: H / 2 - (a.y + a.h / 2) * k});
+  applyView('glide');
+}
+function pauseFollow() {
+  if (!S.follow) return;
+  S.follow = false;
+  applyView();
+}
+// The overview, while the map is larger than its box: the parts, where each agent is, and the box you see.
+function drawMini() {
+  const g = S.geo, mini = $('mini'), map = $('map');
+  if (!g || mode()) { mini.hidden = true; return; }
+  const v = view(), z = zoomed(v), k = g.scale * (z ? v.z : 1), ox = g.left + (z ? v.x : -map.scrollLeft), oy = z ? v.y : 0;
+  const box = {x: -ox / k, y: -oy / k, w: map.clientWidth / k, h: map.clientHeight / k};
+  const larger = box.x > 1 || box.y > 1 || box.x + box.w < g.width - 1 || box.y + box.h < g.height - 1;
+  mini.hidden = !larger;
+  if (!larger) return;
+  const m = Math.min(150 / g.width, 96 / g.height);
+  const html = Object.values(g.at).map(a => `<i style="left:${a.x * m}px;top:${a.y * m}px;width:${Math.max(2, a.w * m)}px;height:${Math.max(2, a.h * m)}px"></i>`).join('')
+    + (g.dots || []).map((d, i) => { const a = g.at[d.part]; return `<b style="left:${(a.x + 18 + i * 6) * m}px;top:${a.y * m}px;background:${d.colour}"></b>`; }).join('') + '<u></u>';
+  if (mini.dataset.drawn !== html) { mini.innerHTML = mini.dataset.drawn = html; Object.assign(mini.style, {width: g.width * m + 'px', height: g.height * m + 'px'}); }
+  const u = mini.querySelector('u'), cx = Math.max(0, box.x), cy = Math.max(0, box.y);
+  Object.assign(u.style, {left: cx * m + 'px', top: cy * m + 'px', width: Math.max(4, (Math.min(g.width, box.x + box.w) - cx) * m) + 'px', height: Math.max(4, (Math.min(g.height, box.y + box.h) - cy) * m) + 'px'});
+  S.mini = m;
+}
+// Where the minimap is pressed goes to the middle of the map's box.
+function lookAt(event) {
+  const g = S.geo, r = $('mini').getBoundingClientRect(), map = $('map');
+  if (!g || !S.mini) return;
+  const v = takeOver(), k = g.scale * v.z, wx = (event.clientX - r.left) / S.mini, wy = (event.clientY - r.top) / S.mini;
+  Object.assign(v, {x: map.clientWidth / 2 - g.left - wx * k, y: map.clientHeight / 2 - wy * k});
+  pauseFollow();
+  applyView('snap');
+}
+// The map open: the session's own ('') or one inside a part. In a browser the address says it, so Back goes out.
+function setInside(id, how = 'replace') {
+  S.inside = id || '';
+  S.sel = null;
+  if (APP || mode()) return;
+  const hash = new URLSearchParams(location.hash.slice(1));
+  if (id) hash.set('inside', id); else hash.delete('inside');
+  const to = '#' + hash;
+  if (to === location.hash) return;
+  if (how === 'push') history.pushState({inside: id}, '', to); else history.replaceState(history.state, '', to);
+}
+// Into a part's own map: the view zooms into the part first, then its map opens.
+function enter(id) {
+  if (S.inside || !S.F?.maps[id]) return;
+  const card = $('fit').querySelector(`.part[data-id="${CSS.escape(id)}"]`), r = card?.getBoundingClientRect(), box = $('map').getBoundingClientRect();
+  const open = () => {
+    S.views[S.stage + '\u0000'] = {z: 1, x: 0, y: 0};
+    S.views[S.stage + '\u0000' + id] = {z: 1, x: 0, y: 0};
+    setInside(id, 'push');
+    render();
+    $('map').animate?.([{opacity: 0, transform: 'scale(.96)'}, {opacity: 1, transform: 'none'}], {duration: 220, easing: 'ease-out'});
+  };
+  if (!r || matchMedia('(prefers-reduced-motion: reduce)').matches) return open();
+  zoomAt(r.left + r.width / 2 - box.left, r.top + r.height / 2 - box.top, Math.max(DIVE, view().z * 1.6));
+  $('fit').classList.add('glide');
+  setTimeout(open, 240);
+}
+// Out of a part's map, by Back when it was opened here.
+function goOut() {
+  if (!S.inside) return;
+  S.views[S.stage + '\u0000'] = {z: 1, x: 0, y: 0};
+  if (!APP && !mode() && history.state?.inside === S.inside) return history.back();
+  setInside('');
+  render();
+}
+// The maps the session drew, in order: one begins where the session's own map takes a new title.
+function mapsOf(events) {
+  const maps = [];
+  events.forEach((e, i) => {
+    if (e.kind !== 'picture' || e.inside) return;
+    const title = e.view?.title || '';
+    if (maps.at(-1)?.title === title) return;
+    if (maps.length) maps.at(-1).end = i;
+    maps.push({title, start: i, end: events.length, t: e.t});
+  });
+  if (maps.length) maps.at(-1).end = events.length;
+  return maps;
+}
+// A tab for each map, once there are two; a map before the last is shown as it was when the next began.
+function drawTabs(n) {
+  if (S.mapsAt !== S.events.length) { S.maps = mapsOf(S.events); S.mapsAt = S.events.length; }
+  const maps = S.maps, at = maps.findLastIndex(m => m.start < n), when = t => new Date(t).toLocaleString([], {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
+  const then = S.cursor != null && $('replay').hidden && at < maps.length - 1;
+  const html = maps.length < 2 || mode() ? '' : maps.map((m, i) => {
+    const last = i === maps.length - 1;
+    return `<button role="tab" data-tab="${i}" aria-selected="${i === at}" title="${esc(m.title)} · ${esc(when(m.t))}${last ? ' · live' : ''}">${esc(cut(m.title, 30))}${last ? '<span class="live" aria-label="live"></span>' : ''}</button>`;
+  }).join('') + (then ? `<span class="then">as it was at ${esc(when(S.events[maps[at].end - 1].t))} <button data-tab="${maps.length - 1}">Back to live</button></span>` : '');
+  if (S.drawn.tabs !== html) {
+    $('tabs').innerHTML = S.drawn.tabs = html;
+    const on = $('tabs').querySelector('[aria-selected=true]');
+    if (on) $('tabs').scrollLeft = on.offsetLeft - 60;
+  }
 }
 
 // The lines of two texts, as kept, taken out or put in.
@@ -978,6 +1179,7 @@ function render() {
   const n = S.cursor ?? S.events.length;
   const F = S.cursor == null ? fold(S.events, n, S.fold, S.folded) : historyAt(n);
   if (S.cursor == null) { S.fold = F; S.folded = n; }
+  S.F = F;
   const main = F.maps[''];
   if (mode()) document.body.dataset.view = mode(); else delete document.body.dataset.view;
   const lacking = missing(), note = lacking.length ? `This view needs a newer app (it lacks ${lacking.join(', ')}): update the app.` : '';
@@ -987,10 +1189,15 @@ function render() {
   // A tab whose key ended lists nothing: the server would refuse whatever is asked from it.
   const rail = S.locked ? '' : list();
   if (S.rail !== rail) $('rail').innerHTML = S.rail = rail;
+  // The map the address names (Back, a link) opens once it is in the journal.
+  if (S.wantInside != null && mode() !== 'part' && (!S.wantInside || F.maps[S.wantInside])) { S.inside = S.wantInside; S.sel = null; S.wantInside = null; }
   if (S.inside && !F.maps[S.inside] && mode() !== 'part') S.inside = '';
   const view = F.maps[S.inside];
   drawHistory(n);
+  drawTabs(n);
+  $('nav').hidden = !view || S.locked || !!mode();
   if (!view || S.locked) {
+    S.geo = null;
     $('title').textContent = S.stage ? folder(S.shelved ? S.stage.slice(0, S.stage.lastIndexOf('~')) : S.stage) : 'aiviz';
     $('top').innerHTML = $('fit').innerHTML = $('panel').innerHTML = $('asks').innerHTML = '';
     syncVoice(null);
@@ -1088,7 +1295,7 @@ function choose(stage, shelved = false) {
   S.pull?.abort();
   hideHistory();
   Object.assign(S, {stage, shelved, events: [], next: 0, fold: null, folded: 0, generation: '', phase: S.phase + 1, cursor: null, mode: 'now', inside: '', sel: null,
-                    asks: [], review: null, pin: null, jumpAsk: null, drawn: {}});
+                    asks: [], review: null, pin: null, jumpAsk: null, drawn: {}, views: {}, maps: [], mapsAt: -1, followed: '', geo: null});
   S.open.clear();
   if (!APP && (named('stage') !== (stage || '') || !!named('archived') !== shelved)) history.replaceState(null, '', '#' + new URLSearchParams({key: named('key'), ...(named('view') ? {view: named('view')} : {}), ...(stage ? {stage} : {}), ...(stage && shelved ? {archived: 1} : {})}));
   render();
@@ -1397,8 +1604,22 @@ document.addEventListener('click', async event => {
     Object.assign(S, {cursor: null, mode: 'now', jumpAsk: at.dataset.jumpAsk, review:at.dataset.jumpAsk});
   }
   else if (at = hit('mode')) S.mode = at.dataset.mode;
-  else if (at = hit('into')) Object.assign(S, {inside: at.dataset.into, sel: null});
-  else if (at = hit('out')) Object.assign(S, {inside: '', sel: null});
+  else if (at = hit('into')) return enter(at.dataset.into);
+  else if (at = hit('out')) return goOut();
+  else if (at = hit('tab')) {
+    // A map before the last: the session as it was when the next map began. The last: live again.
+    const i = +at.dataset.tab, last = i === S.maps.length - 1;
+    stop();
+    if (last && $('replay').hidden) hideHistory();
+    else S.cursor = last ? S.events.length : S.maps[i].end;
+    setInside('');
+  }
+  else if (at = hit('zoom')) {
+    const what = at.dataset.zoom, map = $('map');
+    if (what === 'follow') { S.follow = !S.follow; if (S.follow) S.followed = ''; }
+    else if (what === 'fit') { S.views[S.stage + '\u0000' + S.inside] = {z: 1, x: 0, y: 0}; map.scrollLeft = 0; return applyView('glide'); }
+    else { pauseFollow(); return zoomAt(map.clientWidth / 2, map.clientHeight / 2, view().z * (what === 'in' ? 1.25 : 0.8)); }
+  }
   else if (at = hit('id')) S.sel = S.sel === at.dataset.id ? null : at.dataset.id;
   else if (at = hit('earlier') || hit('file')) { const what = at.dataset.earlier || at.dataset.file; S.open.has(what) ? S.open.delete(what) : S.open.add(what); S.still = true; }
   else if (at = hit('ask')) {
@@ -1447,7 +1668,89 @@ document.addEventListener('keydown', event => {
   if (voice) endVoice('Stopped.');
   else if (S.menu) { S.menu = null; render(); }
   else if (!$('replay').hidden) closeHistory();
+  else if (S.cursor != null) { hideHistory(); render(); }
 });
+// Zoom and pan: ctrl or ⌘ with the wheel, or a pinch, zooms about the pointer; a drag pans. + − 0 and F from the keyboard.
+document.addEventListener('keydown', event => {
+  if (mode() || event.ctrlKey || event.metaKey || event.altKey || event.target.closest?.('input, textarea, select, [contenteditable]') || !S.geo) return;
+  const map = $('map'), k = event.key;
+  if (k === '+' || k === '=') { pauseFollow(); zoomAt(map.clientWidth / 2, map.clientHeight / 2, view().z * 1.25); }
+  else if (k === '-' || k === '_') { pauseFollow(); zoomAt(map.clientWidth / 2, map.clientHeight / 2, view().z * 0.8); }
+  else if (k === '0') { S.views[S.stage + '\u0000' + S.inside] = {z: 1, x: 0, y: 0}; applyView('glide'); }
+  else if (k === 'f' || k === 'F') { S.follow = !S.follow; if (S.follow) S.followed = ''; render(); }
+  else return;
+  event.preventDefault();
+});
+$('map').addEventListener('wheel', event => {
+  if (mode() || !S.geo) return;
+  const v = view(), r = $('map').getBoundingClientRect();
+  if (event.ctrlKey || event.metaKey) {
+    event.preventDefault();
+    pauseFollow();
+    const z = v.z * Math.exp(-Math.max(-60, Math.min(60, event.deltaY)) * 0.006), deeper = z > v.z;
+    zoomAt(event.clientX - r.left, event.clientY - r.top, z);
+    // Far enough in on a part with a map of its own opens it; far enough out of an inner map goes back.
+    const card = document.elementFromPoint(event.clientX, event.clientY)?.closest?.('.part');
+    if (deeper && view().z >= DIVE && card && !S.inside && S.F?.maps[card.dataset.id]) enter(card.dataset.id);
+    else if (!deeper && S.inside && v.z <= RISE) goOut();
+  } else if (zoomed(v) && Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
+    event.preventDefault();
+    pauseFollow();
+    v.x -= event.deltaX;
+    applyView('snap');
+  }
+}, {passive: false});
+const pointers = new Map();
+let pressed = null, dragged = false;
+$('map').addEventListener('pointerdown', event => {
+  if (mode() || !S.geo || event.button > 0 || event.target.closest('.into, input, textarea, select')) return;
+  pointers.set(event.pointerId, {x: event.clientX, y: event.clientY});
+  const v = takeOver();
+  pressed = {x: event.clientX, y: event.clientY, vx: v.x, vy: v.y, z: v.z, id: event.pointerId, span: 0};
+  if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pressed.span = Math.hypot(a.x - b.x, a.y - b.y); }
+  dragged = false;
+});
+$('map').addEventListener('pointermove', event => {
+  if (!pressed || !pointers.has(event.pointerId)) return;
+  pointers.set(event.pointerId, {x: event.clientX, y: event.clientY});
+  const v = view(), r = $('map').getBoundingClientRect();
+  if (pointers.size === 2 && pressed.span) {
+    const [a, b] = [...pointers.values()];
+    dragged = true;
+    pauseFollow();
+    return zoomAt((a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top, pressed.z * Math.hypot(a.x - b.x, a.y - b.y) / pressed.span);
+  }
+  const dx = event.clientX - pressed.x, dy = event.clientY - pressed.y;
+  if (!dragged && Math.hypot(dx, dy) < 5) return;
+  if (!dragged) {
+    dragged = true;
+    try { $('map').setPointerCapture(event.pointerId); } catch (fault) { /* a pointer the browser no longer tracks */ }
+    $('map').classList.add('dragging');
+    pauseFollow();
+  }
+  Object.assign(v, {x: pressed.vx + dx, y: pressed.vy + dy});
+  applyView('snap');
+});
+const release = event => {
+  pointers.delete(event.pointerId);
+  if (pointers.size) return;
+  $('map').classList.remove('dragging');
+  pressed = null;
+  // The click that ends a drag comes right after; one that does not come must not eat the next.
+  if (dragged) setTimeout(() => { dragged = false; }, 0);
+};
+$('map').addEventListener('pointerup', release);
+$('map').addEventListener('pointercancel', release);
+// A drag is not a click on the part it began on.
+document.addEventListener('click', event => { if (dragged) { dragged = false; event.stopPropagation(); event.preventDefault(); } }, true);
+$('map').addEventListener('dblclick', event => {
+  const card = event.target.closest('.part');
+  if (card && !mode() && !S.inside && S.F?.maps[card.dataset.id]) enter(card.dataset.id);
+});
+// Scrolling the map yourself pauses follow; the scroll follow makes does not.
+$('map').addEventListener('scroll', () => { if (Date.now() > (S.scrolling || 0)) pauseFollow(); drawMini(); });
+$('mini').addEventListener('pointerdown', event => { try { $('mini').setPointerCapture(event.pointerId); } catch (fault) { /* as above */ } lookAt(event); });
+$('mini').addEventListener('pointermove', event => { if (event.buttons) lookAt(event); });
 function stop() { clearInterval(S.timer); S.timer = null; }
 // Scrubbing backwards starts a fresh fold. Repeated refreshes and forward
 // steps reuse a separate snapshot so replay never mutates the live map.
@@ -1549,7 +1852,12 @@ $('play').onclick = () => {
   }, 700);
   render();
 };
-window.addEventListener('hashchange', () => { if (named('stage')) { S.shelf = !!named('archived'); choose(named('stage'), S.shelf); place(); } tick(); });
+window.addEventListener('hashchange', () => {
+  if (named('stage')) { S.shelf = !!named('archived'); choose(named('stage'), S.shelf); place(); }
+  if (!APP && !mode()) { S.wantInside = named('inside'); render(); }
+  tick();
+});
+if (!APP && !mode() && named('inside')) S.wantInside = named('inside');
 window.addEventListener('storage', event => {
   if (event.key?.startsWith('aiviz:')) { memory.delete(event.key); render(); }
 });

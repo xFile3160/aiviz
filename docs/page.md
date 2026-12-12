@@ -35,15 +35,18 @@ follows the light or dark setting of your system.
     *gone*.
   - While an agent works on it, it is outlined and pulses, its corner says
     what the agent does (`Edit tax.py`, `Bash tests`), and a
-    chip with the agent's name sits above its corner: dark for the session,
-    light for an agent it started. An agent is called by its kind, with a
+    chip with the agent's name sits above its corner, in the agent's colour:
+    purple for the session, one colour of eight for each agent it started,
+    in the order they started; the part's outline pulses in the same
+    colour. An agent is called by its kind, with a
     number once the session has started a second of that kind
     (`Explore 1`, `Explore 2`), in the order they first did something; a
     file's row in the panel names it the same way. Chips on one part share
     its width, their names cut in the middle with the number kept. Calls an
     agent makes together light all their parts. The chip glides to the next
     part the agent works on, fades while the agent works on nothing the map
-    has, and goes when the agent ends. A session's journal from before 0.8.6 has no focus: there
+    has. When the agent ends, its chip stays on the last part it was at
+    with a ✓, outlined in its colour, and fades over eight seconds. A session's journal from before 0.8.6 has no focus: there
     a part pulses for a minute and a half after a change instead.
   - Each part is a card that shows one proof, the one that says most at a
     glance: a test that fails, else the result the agent showed (what comes
@@ -59,6 +62,25 @@ follows the light or dark setting of your system.
     it, a map when parts link and a board when they do not. Cards glide to
     their new place as the work moves on.
   - A part that a choice is about says *your choice*.
+- **Tabs of maps.** A session that draws a new map (a new title) for new
+  work keeps the earlier ones: a tab for each sits above the map once there
+  are two, the live one marked with a red dot. A tab before the last shows
+  that map as it was when the next began, with its results, and says so
+  (*as it was at …*, *Back to live*); Escape goes back to live too.
+- **Zoom and pan.** Ctrl or ⌘ with the wheel, or a pinch, zooms about the
+  pointer (30% to 300%); a drag pans, a sideways swipe pans a zoomed map.
+  The buttons at the map's lower right, or `+`, `-` and `0`, zoom in, out
+  and back to fit. Zoomed in on a part that has a map of its own, past
+  220%, that map opens; zoomed out of an inner map, under 50%, it closes.
+  A double-click on such a part opens it too. The trail in the title (*map ›
+  part*) and the browser's Back go back out: the address says which map is
+  open (`&inside=<part>`), so a link opens it.
+- **Follow.** While the map is larger than its box, the view glides to the
+  part an agent has just moved to (◎ in the corner, or `F`, turns it on and
+  off). Your own pan, zoom or scroll pauses it until you turn it on again.
+  An overview in the corner, shown while the map is larger than its box,
+  holds the parts, a dot in each agent's colour where it works, and the box
+  you see; a click or a drag there goes to that place.
 - **Before and Now.** Shown when the map has plans. *Before* draws the thing
   as it was: without the new parts, with the links of `to_before`. *Now*
   draws it as it is becoming.

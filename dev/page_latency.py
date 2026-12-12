@@ -139,7 +139,7 @@ def measure(name, tools, port, cdp, kind, rounds=20):
         record(live, {"kind": "focus", "inside": "", "part": "tests", "also": [], "who": "main", "as": "", "tool": "Bash", "what": "python3 -m pytest tests -q"})
     time.sleep(1.5)
     shot = ws.call("Page.captureScreenshot", format="png")
-    (OUT / f"{name}.png").write_bytes(base64.b64decode(shot["data"]))
+    (OUT / f"{name.replace('/', '-')}.png").write_bytes(base64.b64decode(shot["data"]))
     server.terminate()
     got = [l for l in lags if l is not None]
     return {"page": name, "rounds": rounds, "lit": len(got), "p50_ms": round(statistics.median(got)) if got else None, "p95_ms": round(sorted(got)[int(0.95 * (len(got) - 1))]) if got else None, "max_ms": round(max(got)) if got else None, "long_tasks": long, **({"together_lit": burst} if burst is not None else {})}
