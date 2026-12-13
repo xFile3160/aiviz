@@ -62,11 +62,14 @@ follows the light or dark setting of your system.
     it, a map when parts link and a board when they do not. Cards glide to
     their new place as the work moves on.
   - A part that a choice is about says *your choice*.
-- **Tabs of maps.** A session that draws a new map (a new title) for new
-  work keeps the earlier ones: a tab for each sits above the map once there
-  are two, the live one marked with a red dot. A tab before the last shows
-  that map as it was when the next began, with its results, and says so
-  (*as it was at …*, *Back to live*); Escape goes back to live too.
+- **Maps in the session list.** A session that draws a new map (a new
+  title) for new work keeps the earlier ones: once there are two, they are
+  listed under the open session in the list on the left, the live one marked
+  with a red dot. An earlier map shows as it was when the next began, with
+  its results, and a bar above the map says so (*Earlier map: … as it was
+  at …*) with a *Back to live* button; Escape goes back to live too. The same
+  bar shows while the history is open. On a narrow screen the list is a row
+  and the maps are left out of it.
 - **Zoom and pan.** Ctrl or ⌘ with the wheel, or a pinch, zooms about the
   pointer (30% to 300%); a drag pans, a sideways swipe pans a zoomed map.
   The buttons at the map's lower right, or `+`, `-` and `0`, zoom in, out
@@ -76,8 +79,8 @@ follows the light or dark setting of your system.
   part*) and the browser's Back go back out: the address says which map is
   open (`&inside=<part>`), so a link opens it.
 - **Follow.** While the map is larger than its box, the view glides to the
-  part an agent has just moved to (◎ in the corner, or `F`, turns it on and
-  off). Your own pan, zoom or scroll pauses it until you turn it on again.
+  part an agent has just moved to (*Follow* in the corner, or `F`, turns it on
+  and off). Your own pan, zoom or scroll pauses it until you turn it on again.
   An overview in the corner, shown while the map is larger than its box,
   holds the parts, a dot in each agent's colour where it works, and the box
   you see; a click or a drag there goes to that place.
