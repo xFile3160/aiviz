@@ -228,7 +228,14 @@ before every call costs.
 
 ```bash
 python3 dev/page_latency.py --base main   # in headless Chrome: line written -> part lit, old page vs new
+python3 dev/page_nav.py --base main       # maps list, zoom, Back, follow, agent ✓ and colours, old page vs new
 ```
+
+`page_nav.py` exits 1 when the new page misses one of its targets: one
+click to an earlier map and one visible click back to live, a zoom step under 8 ms, Back out of a part's map,
+the agent's part in view at least 90% of the time while zoomed in (and in
+view within 500 ms of a move), an agent's ✓ within 1 s of it ending, four
+agents in four colours, and no script errors.
 
 `aiviz_model_test.py` checks the hooks against a model of the page over 400
 random sequences of an agent's work; a failing one is printed with its seed
