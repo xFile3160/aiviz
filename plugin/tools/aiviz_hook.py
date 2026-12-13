@@ -7,6 +7,8 @@ Claude Code's, and Codex's, which have the same form.
                           own instructions), and the person gets the page's
                           address with its key, or is told that another
                           program holds the page's port
+  aiviz_hook.py prompt    on a human turn (UserPromptSubmit): quiet one
+                          unambiguous choice and deliver pending replies
   aiviz_hook.py agent     when the session starts another agent
                           (SubagentStart): that agent is told the parts of
                           the map and how to show its own
@@ -63,6 +65,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import aiviz_changes
 import aiviz_choices
 import aiviz_stage
+import aiviz_usage
 
 # The server's and the page's modules are loaded only when a session starts: this hook
 # runs before every tool, and their imports (the HTTP server among them) would double its cost.
@@ -70,21 +73,46 @@ import aiviz_stage
 LIVE = aiviz_stage.LIVE
 ENOUGH = 3  # changed files on no part that make a map too short to go on with
 STALE = 24 * 3600.0  # seconds after which what a session left without ever drawing is removed
-SHOW = "one real case, measure, picture, trace or timeline, or same after passing tests for unchanged behaviour"
+START = "Keep aiviz current without being asked. Call show before multi-step work and before you propose such a change. Add only missing outcomes."
+SHOW = "one outcome, or same for verified unchanged behaviour"
 
 
-def says(event: str, message: str = "", **fields) -> None:
+def says(stage, event: str, message: str = "", **fields) -> None:
+    words = fields.get("additionalContext") or fields.get("permissionDecisionReason")
+    if words:
+        aiviz_usage.record(stage, event, words)
     print(json.dumps({"hookSpecificOutput": {"hookEventName": event, **fields}, **({"systemMessage": message} if message else {})}))
 
 
-def answers(stage: pathlib.Path, who, inside) -> list[str]:
+def missing_files(paths):
+    """One short reminder even when a patch added hundreds of files."""
+    count = len(paths)
+    prefix = "A file you changed is" if count == 1 else f"{count} files you changed are"
+    sample = ", ".join(path if len(path) <= 96 else "…" + path[-95:] for path in paths[-ENOUGH:])
+    more = f" (+{count - ENOUGH} more)" if count > ENOUGH else ""
+    return f"{prefix} on no part of the map: {sample}{more}. Use aiviz update to map the files or folder."
+
+
+def part_list(parts):
+    """Keep every ID. File lists are optional hints for a new agent."""
+    labels = []
+    for part in parts:
+        names = (part.get("files") or []) + (part.get("names") or [])
+        labels.append(f"{part['id']} ({part['label']}: {', '.join(names) or 'no files named'})")
+    listed = "; ".join(labels)
+    if len(listed) <= 640:
+        return listed
+    return "; ".join(f"{part['id']} ({part['label']})" for part in parts)
+
+
+def answers(stage: pathlib.Path, who, inside, scope="") -> list[str]:
     """The person's replies for this agent, told once."""
     told = []
     for file in sorted((stage / "asks").glob("*.json")):
-        ask, replies = aiviz_choices.hand(stage, file, waiting=False, who=who, inside=inside)
+        ask, replies = aiviz_choices.hand(stage, file, waiting=False, who=who, inside=inside, scope=scope)
         for given in replies:
             if given.get("says"):
-                told.append(f"The person wrote about \"{ask['question']}\": \"{given['says']}\". Answer them in your message.")
+                told.append(f"Question {ask['id']}. The person wrote about \"{ask['question']}\": \"{given['says']}\". Reply in chat.")
             else:
                 kept = "" if given["choice"] != ask.get("recommend") else ", as you recommended"
                 told.append(f"The person answered \"{ask['question']}\": {given['choice']}{kept}.")
@@ -246,14 +274,45 @@ def aimed(stage: pathlib.Path, tool: str, given: dict, agent: dict, roots: tuple
     return "", [], tool if command else plain
 
 
+def command_of(given):
+    command = given.get("command") or given.get("cmd")
+    return command.strip() if isinstance(command, str) else ""
+
+
+def signature(root, given):
+    """Only equality matters. The command and its environment never enter the journal."""
+    command = command_of(given)
+    if not command:
+        return ""
+    return aiviz_stage.file_id(json.dumps([root, command, given.get("env")], sort_keys=True))[:24]
+
+
+def reads_output(command):
+    """Reading a test log, diff or example must not verify the current work."""
+    parts = words(command)
+    if not parts:
+        return False
+    name = os.path.basename(parts[0])
+    return name in {"cat", "head", "tail", "less", "more", "rg", "grep", "echo", "printf", "sed", "awk", "bat", "zcat"} or (
+        name == "git" and parts[1:2] in (["show"], ["log"], ["diff"], ["grep"])
+    )
+
+
 def did(tool: str, given: dict, response, root: str) -> list[dict]:
     """What a tool call did, as the journal keeps it. Claude Code writes
     files with Edit and Write; Codex with apply_patch, whose patch is its
     command."""
     answered = response if isinstance(response, dict) else {}
     if tool == "Bash":
+        if reads_output(command_of(given)):
+            return []
         output = response if isinstance(response, str) else "\n".join(str(answered.get(key, "")) for key in ("stdout", "stderr", "output"))
-        return aiviz_changes.proofs(output)
+        proofs = aiviz_changes.proofs(output)
+        code = answered.get("exit_code", answered.get("exitCode"))
+        if isinstance(code, int) and code:
+            # A passing summary in a failed pipeline cannot attest to this run.
+            return [proof for proof in proofs if not proof["ok"]]
+        return proofs + aiviz_changes.observations(output, command_of(given))
     if tool == "Edit":
         return [aiviz_changes.change(given.get("file_path"), given.get("old_string", ""), given.get("new_string", ""), False)]
     if tool == "Write":
@@ -267,7 +326,28 @@ def did(tool: str, given: dict, response, root: str) -> list[dict]:
 def bare(stage: pathlib.Path, who: str) -> list[tuple[str, str]]:
     """The parts this agent changed that show nothing yet and that the page still has, as (inside, part)."""
     events = aiviz_stage.journal(stage)
-    results = {(event.get("inside") or "", event["part"]) for event in events if event["kind"] == "result"}
+    results = set()
+    # Avoid asking for a second illustration when the page can already show the outcome.
+    seen, edits, failures = set(), {}, {}
+    for event in events:
+        at = event.get("inside") or "", event.get("part")
+        if event["kind"] == "write":
+            edits[at] = event["t"]
+            if event.get("sections"):
+                results.add(at)
+        if event["kind"] == "proof" and event.get("check"):
+            run = at, event["what"], event["check"]
+            if not event["ok"]:
+                failures[run] = event["t"]
+            elif run in failures and failures[run] < edits.get(at, "") <= event.get("started", ""):
+                results.add(at)
+        if event["kind"] == "metric" and event.get("check") and (not event.get("started") or event["started"] >= edits.get(at, "")):
+            series = at, event["check"], event["label"], event["unit"]
+            if series in seen:
+                results.add(at)
+            seen.add(series)
+        if event["kind"] == "result":
+            results.add(at)
     return [
         where for where, writes in aiviz_stage.written(events).items()
         if where[1] and where not in results and shown(stage, *where) and any(by == who and first for _, by, first in writes)
@@ -276,6 +356,12 @@ def bare(stage: pathlib.Path, who: str) -> list[tuple[str, str]]:
 
 def sweep(live: pathlib.Path) -> None:
     """Removes what the sessions that never drew a map left: their hooks' notes, once a day old."""
+    for pending in (live / ".sessions").glob("*.usage"):
+        try:
+            if time.time() - pending.stat().st_mtime > STALE:
+                pending.unlink(missing_ok=True)
+        except OSError:
+            pass
     for stage in live.glob("*~*"):
         if not re.fullmatch(r".+~[0-9A-Za-z]{8}", stage.name) or stage.is_symlink() or not stage.is_dir() or (stage / "view.json").exists():
             continue
@@ -308,30 +394,47 @@ def main(argv: list[str]) -> int:
     stage = LIVE / aiviz_stage.name(project) if (own / "unsent").exists() else own
     name = stage.name
     who = given.get("agent_id") or "main"
+    scope = aiviz_stage.file_id(session) if session else ""
+    if argv[0] == "prompt":
+        # A user turn is a signal only. Never persist or forward the words.
+        prompt = given.get("prompt")
+        if (scope and who == "main" and isinstance(prompt, str) and prompt.strip()
+                and not prompt.lstrip().startswith("/") and not given.get("isMeta")):
+            turn = aiviz_stage.file_id(str(given["turn_id"])) if given.get("turn_id") else ""
+            notice = aiviz_choices.continued(stage, scope, turn)
+            # A choice may outlive the turn that asked it. Deliver before new work begins.
+            replies = answers(stage, who, "", scope)
+            if notice or replies:
+                says(stage, "UserPromptSubmit", additionalContext=" ".join(filter(None, [notice, *replies])))
+        return 0
     file = stage / "agents" / f"{who}.json"
     # The session draws the map; an agent it started draws one only inside a part, if it does.
     agent = {"held": False, "off": [], "at": None, "at_inside": "", "nudged": [], "writing": {}, "inside": "" if who == "main" else None, **(aiviz_stage.read(file) or {})}
     mapped = (stage / "view.json").exists()
     call = given.get("tool_use_id")
     run = stage / ".runs" / (aiviz_stage.file_id(f"{who}\0{call}") + ".json") if tool == "Bash" and call else None
-    short = "{} you changed {} on no part of the map: {}. Add the part with the aiviz update tool (a new id, a label, its files), or give the file to the part it belongs to."
     if argv[0] in ("before", "drawing"):
         if mapped:
             # What the agent is about to work on, recorded before it starts: the page lights it now.
             inside, parts, what = aimed(stage, tool, args, agent, roots)
-            aiviz_stage.record(stage, {"kind": "focus", "inside": inside, "part": parts[0] if parts else None, "also": parts[1:], "who": who, "as": given.get("agent_type") or "", "tool": tool, "what": what})
+            when = aiviz_stage.timestamp()
+            tracked = {"run": run.stem[:24]} if run else {}
+            aiviz_stage.record(stage, {"kind": "focus", "inside": inside, "part": parts[0] if parts else None,
+                                       "also": parts[1:], "who": who, "as": given.get("agent_type") or "",
+                                       "tool": tool, "what": what, "t": when, **tracked})
             if run:
-                aiviz_stage.write(run, {"started": aiviz_stage.timestamp(), "ran": what})
+                aiviz_stage.write(run, {"started": when, "ran": what, "inside": inside,
+                                        "part": parts[0] if parts else None, "check": signature(root, args), **tracked})
         if "aiviz" in tool:
             # Clients without Codex's MCP metadata get their session from the hook. Claude Code tells its
             # server the session itself: there the call is left as it is (auto mode refuses a call a hook
             # changed), unless a subagent asks, as only the hook knows which agent that is.
-            asks = tool.endswith("__ask") and who != "main"
+            asks = tool.endswith(("__ask", "__resolve")) and who != "main"
             if session and (asks or os.environ.get("CLAUDE_CODE_SESSION_ID") != session):
                 routed = {**args, "session": session}
-                if tool.endswith("__ask"):
+                if tool.endswith(("__ask", "__resolve")):
                     routed["agent"] = who
-                says("PreToolUse", updatedInput=routed)
+                says(stage, "PreToolUse", updatedInput=routed)
             return 0
         if tool and tool not in WRITERS:
             return 0  # only a write is held
@@ -340,7 +443,6 @@ def main(argv: list[str]) -> int:
             agent["writing"].update(dict.fromkeys(written_by(tool, args, root), time.time()))
             aiviz_stage.write(file, agent)
     if argv[0] == "started":
-        import aiviz_mcp
         import aiviz_page
 
         aiviz_stage.private(LIVE)
@@ -348,22 +450,21 @@ def main(argv: list[str]) -> int:
         # The address is given with the key of the server that serves the page, and only when one of ours does.
         held = aiviz_page.settled(LIVE)
         says(
-            "SessionStart",
+            stage, "SessionStart",
             message={
                 "ours": f"aiviz: this session's picture is at {aiviz_page.address(LIVE, name)}",
                 "other": f"aiviz: port {aiviz_page.PORT} is held by another program, so this session has no page. Start it with AIVIZ_PORT set to a free port.",
                 "free": f"aiviz: the page is not up yet. Once it is, this prints its address: python3 {pathlib.Path(aiviz_page.__file__).resolve()}",
             }[held],
-            additionalContext=f"{aiviz_mcp.INSTRUCTIONS}\nThe map is drawn with the aiviz tools: show, update, ask.",
+            additionalContext=START,
         )
         return 0
     if argv[0] == "agent":
         parts = (aiviz_stage.read(stage / "view.json") or {}).get("parts") or []
         if parts:
-            listed = "; ".join(f"{part['id']} ({part['label']}: {', '.join((part.get('files') or []) + (part.get('names') or [])) or 'no files named'})" for part in parts)
             says(
-                "SubagentStart",
-                additionalContext=f"The person follows this work on a page, by looking. The session that started you drew a map of the thing being worked on, with these parts: {listed}. The files you change land on it by themselves, and so do test results: do not report them. When the part you work on works, call the aiviz update tool with its id and a `result`: {SHOW}. A file you change that is on no part: add the part with update (a new id, a label, its files). A label is a few words, a note one line.",
+                stage, "SubagentStart",
+                additionalContext=f"aiviz parts: {part_list(parts)}. Edits and tests appear automatically. Use update on your part for missing files or {SHOW}.",
             )
         return 0
     if argv[0] in ("before", "drawing"):
@@ -372,12 +473,12 @@ def main(argv: list[str]) -> int:
         agent["held"] = True
         aiviz_stage.write(file, agent)
         says(
-            "PreToolUse",
+            stage, "PreToolUse",
             permissionDecision="deny",
             permissionDecisionReason=(
-                short.format(f"{len(agent['off'])} files", "are", ", ".join(agent["off"])) + " Then write the file again."
+                missing_files(agent["off"]) + " Retry the write."
                 if mapped
-                else "The person watches this work on a page and there is no map yet. First call the aiviz show tool with the parts of the thing you are about to change and their neighbours: for each its files, what it feeds, and what you plan for it; then write the file again."
+                else "aiviz: there is no map yet. Call show with parts, files, links and plans, then retry the write."
             ),
         )
         return 0
@@ -393,12 +494,19 @@ def main(argv: list[str]) -> int:
             if run:
                 run.unlink(missing_ok=True)
             if mapped and tool == "Bash":
-                events += commanded(stage, agent, roots)
+                writes = commanded(stage, agent, roots)
+                if len(writes) > 1:
+                    batch = evidence.get("run") or str(time.time_ns())
+                    for write in writes:
+                        write["batch"] = batch
+                events += writes
             elif mapped and tool in WRITERS:
                 # As its tool left it: the next command finds it as the journal has it.
                 for path in written_by(tool, args, root):
                     followed(stage, lambda seen: aiviz_changes.saw(seen, named(stage, agent, roots), path))
                     agent["writing"].pop(path, None)
+            off_count = len(agent["off"])
+            left_parts = {}
             for event in events:
                 if event["kind"] == "write":
                     path = os.path.normpath(os.path.join(root, event["path"] or ""))
@@ -411,38 +519,54 @@ def main(argv: list[str]) -> int:
                     if part is None:
                         if path not in agent["off"]:
                             agent["off"].append(path)
-                            if mapped and len(agent["off"]) % ENOUGH == 1:
-                                told.append(short.format("A file", "is", path))
                     elif left != (inside, part):
                         # It moved on: the part it left should show that it works.
-                        if left[1] and left[1] not in agent["nudged"] and left in bare(stage, who):
-                            agent["nudged"].append(left[1])
-                            told.append(f"You moved on from {left[1]}, which shows nothing the person can look at yet. With your next action, send the aiviz update for it with a result: {SHOW}.")
+                        if left[1] and left[1] not in agent["nudged"]:
+                            left_parts[left] = left[1]
                         agent["at_inside"], agent["at"] = inside, part
                 else:
-                    inside, part, also = agent["at_inside"], agent["at"], []
-                    event.update({"ran": evidence.get("ran") or aimed(stage, tool, args, agent, roots)[2],
-                                  **({"started": evidence["started"]} if "started" in evidence else {})})
+                    inside, part, also = evidence.get("inside", agent["at_inside"]), evidence.get("part", agent["at"]), []
+                    if not evidence:
+                        target, parts, description = aimed(stage, tool, args, agent, roots)
+                        if parts:
+                            inside, part = target, parts[0]
+                    event["ran"] = evidence["ran"] if evidence else description
+                    check = evidence.get("check") or signature(root, args)
+                    if check:
+                        event["check"] = check
+                    if evidence:
+                        event.update(started=evidence["started"], run=evidence["run"])
                     # The agent may be at a part since drawn away: a result is on no part, not on one the page lacks.
                     if part is not None and not shown(stage, inside, part):
                         inside, part = "", None
                 aiviz_stage.record(stage, {**event, "inside": inside, "part": part, "also": also, "who": who, "as": given.get("agent_type") or ""})
+            if mapped and any(i % ENOUGH == 0 for i in range(off_count, len(agent["off"]))):
+                told.append(missing_files(agent["off"]))
+            if left_parts:
+                unshown = set(bare(stage, who))
+                parts = [part for key, part in left_parts.items() if key in unshown]
+                if parts:
+                    agent["nudged"].extend(parts)
+                    told.append(f"You moved on from {', '.join(parts)}. Next action, aiviz update with {SHOW}.")
+            if evidence.get("run"):
+                aiviz_stage.record(stage, {"kind": "finish", "run": evidence["run"], "who": who})
         aiviz_stage.write(file, agent)
-        told += answers(stage, who, agent["inside"])
+        told += answers(stage, who, agent["inside"], scope)
         if told:
-            says("PostToolUse", additionalContext=" ".join(told))
+            says(stage, "PostToolUse", additionalContext=" ".join(told))
         return 0
-    told = answers(stage, who, agent["inside"])
+    told = answers(stage, who, agent["inside"], scope)
     if not told and not given.get("stop_hook_active"):
         if not mapped and agent["off"]:
-            told.append("The person watches this work on a page and you have drawn nothing: call the aiviz show tool with the parts of the thing you changed, their files and what each feeds, then show each part you changed with update and a result, then finish.")
+            told.append("aiviz: you have drawn nothing. Call show with parts, files and links. Update missing outcomes, then finish.")
         elif mapped:
             parts = [part for _, part in bare(stage, who)]
             if parts:
-                told.append(f"These parts you changed show nothing the person can look at: {', '.join(parts)}. For each, send the aiviz update with a result: {SHOW}. Then finish.")
+                told.append(f"These parts show nothing the person can look at: {', '.join(parts)}. Use aiviz update with {SHOW}.")
             if agent["off"]:
-                told.append(short.format(f"{len(agent['off'])} files" if len(agent["off"]) > 1 else "A file", "are" if len(agent["off"]) > 1 else "is", ", ".join(agent["off"])))
+                told.append(missing_files(agent["off"]))
     if told:
+        aiviz_usage.record(stage, "Stop", " ".join(told))
         print(json.dumps({"decision": "block", "reason": " ".join(told)}))
     elif mapped:
         # It ends: the page stops showing it at work.

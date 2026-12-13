@@ -1,5 +1,8 @@
 """Generate an offline review of the plugin, using only the examples below."""
 import argparse
+import base64
+import datetime
+import math
 import json
 import sys
 import tempfile
@@ -8,7 +11,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugin" / "tools"))
 import aiviz_choices
-from aiviz_fixture import call, line
+from aiviz_fixture import call, line, png
+import aiviz_changes
+import aiviz_usage
 import aiviz_mcp
 import aiviz_now
 import aiviz_page
@@ -72,6 +77,130 @@ def examples():
     }
 
 
+def waveform(limited):
+    """Two views of a synthetic drum waveform, using the same time and amplitude scales."""
+    def pixel(x, y):
+        amp = abs(100-y)
+        phase = (x-16) % 175
+        if x < 16 or x >= 716:
+            return (25, 28, 36)
+        if phase < 2 or y == 100:
+            return (77, 82, 101)
+        if amp in (61,62):
+            return (100, 93, 126)
+        if 6 < phase < 167 and x % 4 != 0:
+            envelope = 99*math.exp(-(phase-6)/62)
+            value = envelope * (0.81 + 0.19*math.sin((x//4)*1.45))
+            if amp < (56*math.tanh(value/56) if limited else value):
+                if amp > 61:
+                    return (248, 131, 105)
+                return (77, 212, 174) if limited else (174, 153, 246)
+        return (36, 39, 48) if phase < 88 else (28, 31, 40)
+
+    return png(732, 200, pixel)
+
+
+def waveforms(folder):
+    files = {}
+    for side in ("before", "after"):
+        path = Path(folder) / f"{side}.png"
+        path.write_bytes(waveform(side == "after"))
+        files[side] = str(path)
+    return files
+
+
+def demonstrations(live):
+    def show(name, title, labels, shape="map"):
+        parts = [dict(id=part, label=label, note=note,
+                      to=[labels[i+1][0]] if shape == "map" and i+1 < len(labels) else [])
+                 for i, (part, label, note) in enumerate(labels)]
+        call(live, name, "show", title=title, shape=shape, parts=parts)
+
+    show("Timing", "Audio · Render one buffer", [
+        ("in", "48 kHz stereo", "512 samples per channel"),
+        ("fx", "Room reverb", "Apply the same room preset"),
+        ("out", "Output meter", "One buffer every 10.67 ms"),
+    ])
+    for duration in (12.5, 11, 11.5, 8.1, 7.5):
+        metric, = aiviz_changes.observations(f"latency: {duration} ms", "bench audio")
+        line(live, "Timing", part="fx", who="main", check="room-48k", **metric)
+    line(live, "Timing", kind="idle", who="main")
+
+    show("Recovery", "Store · Rounding at checkout", [
+        ("cart", "Basket", "One item at $1.00"),
+        ("tax", "Tax", "Round 7.5 cents to a whole cent"),
+        ("bill", "Receipt", "Expected total $1.08"),
+    ])
+    line(live, "Recovery", kind="proof", who="main", part="tax", what="tests",
+         ok=False, line="1 failed · Half-cent tax", check="tax")
+    line(live, "Recovery", who="main", part="tax",
+         **aiviz_changes.change("cart/tax.py", "round(tax, 2)", "round_half_up(tax, 2)", False))
+    line(live, "Recovery", kind="proof", who="main", part="tax", what="tests",
+         ok=True, line="12 passed", check="tax", started=aiviz_stage.timestamp())
+    line(live, "Recovery", kind="idle", who="main")
+
+    show("Limiter", "Audio · Protect the output", [
+        ("drums", "Drum bus", "Four hits at different levels"),
+        ("gain", "Peak limiter", "Soften the loudest transients"),
+        ("mix", "Master", "Leave room below the ceiling"),
+    ])
+    with tempfile.TemporaryDirectory() as folder:
+        call(live, "Limiter", "update", id="gain", result=dict(type="pictures", **waveforms(folder),
+             caption="Drag to compare the same loop. Coral peaks cross the two guide lines."))
+
+    show("Guide", "Manual · Exporting a track", [
+        ("write", "Editing guide", "Describe the export settings"),
+        ("publish", "Documentation site", "Update the table of contents"),
+    ], shape="story")
+    line(live, "Guide", who="main", part="write",
+         **aiviz_changes.change("docs/export.md", "## Format\nStereo\n## Legacy player\nOpen file",
+                                "## Format\nStereo or mono\n## Normalize\nChoose peak level", False))
+
+    show("Routing", "Audio · Dry path", [
+        ("in", "Input", "Stereo drum loop"),
+        ("out", "Mix", "Original signal at full level"),
+    ])
+    call(live, "Routing", "show", title="Audio · Add a parallel effects bus", parts=[
+        dict(id="in", label="Input", note="Stereo drum loop", to_before=["out"], to=["send"], plan="change"),
+        dict(id="send", label="Effects send", note="Split into two paths", to=["dry","wet"], plan="new"),
+        dict(id="dry", label="Dry signal", note="Original audio", to=["out"], plan="new"),
+        dict(id="wet", label="Hall reverb", note="2.4 s tail", to=["out"], plan="new"),
+        dict(id="out", label="Mix", note="80% dry · 20% reverb", plan="change"),
+    ])
+
+    call(live, "Routing", "show", inside="wet", title="Hall reverb", parts=[
+        dict(id="delay", label="Pre-delay", note="Keep the first 20 ms clear", to=["tail"]),
+        dict(id="tail", label="Room decay", note="2.4 s tail", to=["send"]),
+        dict(id="send", label="Return", note="Send the reverb to the mix"),
+    ])
+
+    show("Workers", "Release · Prepare a build", [
+        ("sign", "Sign the bundle", "After all three jobs finish"),
+        ("app", "Player", "Bundle the playback controls"),
+        ("web", "Browser tests", "Verify playback and seeking"),
+        ("guide", "Guide", "Render the quick start"),
+        ("lock", "Dependencies", "Check the pinned versions"),
+    ], shape="board")
+    line(live, "Workers", kind="proof", part="lock", who="main", what="build",
+         ok=True, line="All versions verified")
+    for age, part, who, task, description in [(18,"app","main","Build","Build player"),
+                                                (12,"web","x","Tester","Run browser tests"),
+                                                (5,"guide","y","Writer","Render guide")]:
+        when = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(seconds=age)
+        line(live, "Workers", kind="focus", part=part, who=who, run=part,
+             what=description, tool="Bash", t=when.isoformat(), **{"as":task})
+
+    show("Import", "Library · Index the samples", [
+        ("open", "Read folder", "600 drum samples"),
+        ("scan", "Index", "Measure each sample"),
+        ("play", "Audition", "Listen to a sample in the library"),
+    ])
+    progress, = aiviz_changes.observations("aiviz progress 420/600 samples", "import")
+    line(live, "Import", who="main", part="scan", **progress)
+    for name in ("Timing","Recovery","Limiter","Guide","Routing","Workers","Import"):
+        (live / name / "alive").touch()
+
+
 def populate(live):
     for name, title, parts, choice in examples():
         call(live, name, "show", title=title, parts=parts)
@@ -88,6 +217,80 @@ def populate(live):
             call(live, name, "update", id=part, note=parts[1]["note"], plan="change")
         call(live, name, "ask", **choice)
         (live / name / "alive").touch()
+    demonstrations(live)
+
+
+def views(live):
+    """One selectable map per evidence rule or tool format, with real journal boundaries."""
+    def scene(stage, title, part, label, *, planned=False):
+        source, output = f"{part}_in", f"{part}_out"
+        before = dict(plan="change", to_before=[output]) if planned else {}
+        call(live, stage, "show", title=title, parts=[
+            dict(id=source, label="Loop", note="Four drum hits", to=[part], **before),
+            dict(id=part, label=label, to=[output], **({"plan": "new"} if planned else {})),
+            dict(id=output, label="Master", note="Stereo output"),
+        ])
+
+    def auto(title, part, label, *events):
+        scene("Automatic", title, part, label)
+        for event in events:
+            if event.get("ok") and event.get("check"):
+                event = dict(event, started=aiviz_stage.timestamp())
+            line(live, "Automatic", **{"who": "main", "part": part, **event})
+
+    edit = aiviz_changes.change("audio/hits.py", "return peak > 0.5", "return peak >= 0.5", False)
+    failed = dict(kind="proof", what="tests", check="hits", ok=False, line="1 failed · Hit at exactly 0.5")
+    passed = dict(failed, ok=True, line="12 passed")
+    auto("Passing check", "check", "Output tests", passed)
+    auto("Failing check", "failure", "Hit detector", failed)
+    auto("Code edit", "edit", "Hit detector", edit)
+    auto("Document headings", "sections", "Drum guide",
+         aiviz_changes.change("guide.md", "## Slicing\nManual", "## Slicing\nBy beat\n## Pads\nFour", False))
+    auto("File batch", "batch", "Sample bank", *[
+        dict(kind="write", path=f"samples/pad_{i}.wav", by="command", batch="export", new=True)
+        for i in range(8)])
+    readings = [dict(kind="metric", check="render", label="latency", unit="ms", value=ms)
+                for ms in (12.5, 11, 11.5, 8.1, 7.5)]
+    auto("One reading", "metric", "Room reverb", readings[0])
+    auto("Repeated readings", "comparison", "Room reverb", *readings)
+    auto("Reported progress", "progress", "Sample index", dict(kind="progress", done=42, total=60))
+    scene("Automatic", "Planned links", "links", "Peak limiter", planned=True)
+    run = dict(kind="focus", tool="Bash", run="mix", what="Render the loop")
+    auto("One command", "running", "Mixdown", run,
+         dict(kind="proof", part="running_in", what="tests", ok=True, line="Input checked"))
+    auto("Parallel commands", "parallel", "Mixdown", dict(kind="idle"), run,
+         {**run, "who": "meter", "part": "parallel_out", "as": "Meter", "run": "peak", "what": "Check peaks"},
+         dict(kind="proof", part="parallel_in", what="tests", ok=True, line="Input checked"))
+    auto("Fail → edit → pass", "retest", "Hit detector",
+         dict(kind="idle"), dict(kind="idle", who="meter"), failed, edit, passed)
+
+    def result(title, kind, label, **payload):
+        scene("Agent", title, kind, label)
+        if kind == "same":
+            refactor = aiviz_changes.change("audio/hits.py", "return peak >= 0.5", "return peak >= THRESHOLD", False)
+            line(live, "Agent", part=kind, who="main", **refactor)
+            line(live, "Agent", part=kind, who="main", started=aiviz_stage.timestamp(), **passed)
+        call(live, "Agent", "update", id=kind, result=dict(type=kind, **payload))
+
+    result("Input and output", "case", "Hit detector", **{"in":"Peak 0.5", "was":"Miss", "out":"Hit"})
+    result("Unchanged behavior", "same", "Hit detector", caption="All 12 reference loops still trigger the same pads.")
+    result("Measurements", "number", "Room reverb", unit="ms",
+           bars=[dict(label="Before", value=12.5, tone="before"), dict(label="After", value=7.5, tone="after")])
+    result("Table", "table", "Mixer", columns=["Channel", "Gain", "Pan"],
+           rows=[["Kick", "0 dB", "Center"], ["Snare", {"before":"0 dB", "after":"−3 dB"}, "Left"]])
+    result("Code comparison", "snippet", "Hit detector", before=edit["before"], after=edit["after"])
+    result("Chart", "chart", "Room reverb", unit="ms", mark=2,
+           series=[dict(label="Latency", values=[r["value"] for r in readings])])
+    result("Working preview", "preview", "Transport", height=88,
+           html='<style>button{background:#392d87;color:white;border:0;border-radius:12px;padding:16px 24px}</style>'
+                '<button onclick="this.textContent=this.textContent===\'Mute\'?\'Unmute\':\'Mute\'">Mute</button>',
+           caption="Toggle the mute button in this silent mock-up.")
+    result("Trace", "trace", "Audio export", steps=[
+        ["Mix", "Rendered", "ok"], ["Encode", "Missing codec", "fail"], ["Save", "No output", "unknown"]])
+    with tempfile.TemporaryDirectory() as folder:
+        result("Image comparison", "pictures", "Peak limiter", caption="Drag to compare the peaks.", **waveforms(folder))
+    result("Timeline", "timeline", "Slicer", tracks={"Beat":[0,4,8,12], "Slice":[0,3,5,7,10,12]},
+           focus="Beat", caption="Select beat 2 to see which slices overlap.")
 
 
 # The renderer and controls are those of the product. Replace the transport only.
@@ -97,47 +300,78 @@ S.stages = Object.values(cases).map(c => c.summary);
 S.summaries = new Map(S.stages.map(stage => [stage.name, stage]));
 S.opened = S.online = true;
 $('build').textContent = 'Demo vVERSION';
-$('rail').insertAdjacentHTML('beforebegin', '<style>#rail .dots{display:none}#demo{display:flex;gap:12px;align-items:center;justify-content:space-between;max-width:980px;margin:0 0 14px;font-size:12px;color:var(--soft)}</style>');
-$('session').insertAdjacentHTML('beforebegin', '<div id="demo"><span>Offline examples · Replies are simulated</span><button id="reset" class="icon"></button></div>');
+$('rail').insertAdjacentHTML('beforebegin', '<style>#rail .dots{display:none}#demo{display:flex;gap:10px;align-items:center;max-width:980px;margin:0 0 14px;font-size:12px;color:var(--soft)}#demo span{flex:1}body:has(#replay:not([hidden])) #chat{display:none}#demo button{padding:4px 8px}#demo .icon{width:30px;height:30px}#demo .icon svg{width:16px}</style>');
+$('session').insertAdjacentHTML('beforebegin', '<div id="demo"><span>Offline examples · Simulated replies</span><button id="chat">Reply in chat</button><button id="reset" class="icon"></button></div>');
 setIcon($('reset'), 'reset', 'Reset examples');
 $('reset').onclick = () => location.reload();
 stored = (kind, stage, id) => memory.get(JSON.stringify([kind,stage,id])) || {};
 keep = (kind, stage, id, value) => memory.set(JSON.stringify([kind,stage,id]),value);
+loadUsage = async () => cases[S.stage].usage;
+drawPictures = () => {
+  for (const img of document.querySelectorAll('img[data-kept]:not([src])')) {
+    const src = cases[S.stage]?.images[img.dataset.kept.split('/').pop()];
+    if (src) img.src = 'data:image/png;base64,'+src;
+  }
+};
 tick = () => {
   const c = cases[S.stage];
   if (!c) return;
   S.events = c.events;
+  S.generation = c.summary.review.generation;
+  S.skew = Date.parse('2000-01-01T12:00:30Z')-Date.now();
   S.asks = c.asks;
+  $('chat').hidden = !S.asks.some(needsReply);
   render();
 };
 sendReply = (stage, id, reply) => {
   endVoice();
   const c = cases[stage], a = c.asks.find(item => item.id === id);
   if (!a || a.answered) return;
+  a.status = {dismiss:'dismissed',chat:'chat'}[reply.action];
   if (reply.says) { a.said.push(reply.says); a.reply = 'received'; }
-  if (reply.choice) a.answered = reply.choice;
-  a.messages.push({...reply, received:true});
-  Object.assign(c.summary.choices.find(item => item.id === id), {answered:a.answered, reply:a.reply});
-  keep('draft',stage,id,{});
+  if (reply.choice) { a.answered = reply.choice; a.status = 'selected'; }
+  if (!reply.action) {
+    a.messages.push({...reply, received:true});
+    keep('draft',stage,id,{});
+  }
+  if (reply.action === 'reopen') a.reply = null;
+  a.needsReply = !a.answered && !a.reply && !a.status;
+  Object.assign(c.summary.choices.find(item => item.id === id), {answered:a.answered, reply:a.reply, status:a.status, needsReply:a.needsReply});
   clearPreview();
+  if (reply.action === 'reopen') Object.assign(S,{review:id,lens:'follow',subject:null,mode:'now'});
   tick();
 };
-choose(Object.hasOwn(cases, named('stage')) ? named('stage') : 'Sampler');
+$('chat').onclick = () => {
+  const a = S.asks.find(needsReply);
+  if (a && S.cursor == null) sendReply(S.stage,a.id,{action:'chat'});
+};
+choose(Object.hasOwn(cases, named('stage')) ? named('stage') : (cases.Sampler ? 'Sampler' : 'Automatic'));
 """
 
 
-def export():
+def export(*, gallery=False):
     with tempfile.TemporaryDirectory() as folder:
         live = Path(folder)
-        populate(live)
-        stages = aiviz_now.summary(live, int(time.time()*1000), {})["stages"]
+        (views if gallery else populate)(live)
+        stages = aiviz_now.summary(live, int(time.time()*1000), {}, updates=True)["stages"]
         data = {}
         for stage in stages:
             name = stage["name"]
             events = [json.loads(line) for line in (live / name / "journal.jsonl").read_text().splitlines()]
+            # Fixed times keep the examples independent of the reader's timezone and clock.
             for index, event in enumerate(events):
-                event["t"] = f"2000-01-01T12:00:{index * 4:02d}Z"
-            data[name] = {"summary": stage, "events": events, "asks": aiviz_choices.listed(live / name)}
+                seconds = (0, 4, 12, 18, 25)[index] if name == "Workers" else index * 4
+                if gallery:
+                    seconds = 24 - 4 * (len(events) - 1 - index)
+                stamp = datetime.datetime(2000, 1, 1, 12, tzinfo=datetime.timezone.utc) + datetime.timedelta(seconds=seconds)
+                event["t"] = stamp.isoformat().replace("+00:00", "Z")
+                if event.get("started"):
+                    event["started"] = (stamp - datetime.timedelta(seconds=1)).isoformat().replace("+00:00", "Z")
+            images = {file.name: base64.b64encode(file.read_bytes()).decode() for file in (live/name/"kept").glob("*.png")}
+            # Stable sample identifiers keep the export independent of host files.
+            stage["review"]["generation"] = name
+            data[name] = {"summary": stage, "events": events, "asks": aiviz_choices.listed(live / name),
+                          "usage": aiviz_usage.summary(live/name), "images": images}
     boot = OFFLINE.replace("VERSION", aiviz_stage.VERSION).replace("EXAMPLES", json.dumps(data).replace("<", "\\u003c"))
     page, marker, rest = aiviz_page.PAGE.read_text().partition("setInterval(() => APP || tick(),")
     if not marker or "</script>" not in rest:
@@ -145,7 +379,7 @@ def export():
     return page + boot + "</script></body></html>\n"
 
 
-def illustrate(file, destination):
+def illustrate(file, destination, icon=None):
     """Capture the documentation illustrations in an isolated browser."""
     from playwright.sync_api import sync_playwright
 
@@ -159,23 +393,38 @@ def illustrate(file, destination):
         page.locator('[data-interval="1"]').click()
         page.screenshot(path=destination / "sampler.png", animations="disabled", full_page=True)
         page.locator("#history").click()
-        page.locator("#eventList").select_option("7")
+        page.locator("#eventList").select_option("6")
         page.locator('[data-id="hits"]').first.click()
         page.locator("[data-file]").first.click()
         page.screenshot(path=destination / "history.png", animations="disabled", full_page=True)
         page.locator("#live").click()
+        for stage in ("Timing", "Limiter", "Recovery"):
+            page.locator(f'[data-stage="{stage}"]').click()
+            page.locator("#spot .evidence").wait_for()
+            if stage == "Limiter":
+                page.locator(".pics.matched").wait_for()
+            page.screenshot(path=destination / (stage.lower() + ".png"), animations="disabled", full_page=True)
         page.locator('[data-stage="Tickets"]').click()
         page.emulate_media(color_scheme="light")
         page.set_viewport_size({"width": 1160, "height": 700})
         page.screenshot(path=destination / "tickets.png", animations="disabled", full_page=True)
+        if icon:
+            page.set_viewport_size({"width": 512, "height": 512})
+            page.goto(page.locator('link[rel="icon"]').evaluate("link => link.href"))
+            page.screenshot(path=icon, omit_background=True)
         browser.close()
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--images", type=Path, help="Also illustrate the examples in this directory")
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument("--images", type=Path, help="Also illustrate the examples in this directory")
+    output.add_argument("--views", action="store_true", help="Review every automatic view and agent result by map")
+    parser.add_argument("--icon", type=Path, help="With --images, render the tab icon for a plugin listing")
     args = parser.parse_args()
-    args.output.write_text(export())
+    if args.icon and not args.images:
+        parser.error("--icon requires --images")
+    args.output.write_text(export(gallery=args.views))
     if args.images:
-        illustrate(args.output, args.images)
+        illustrate(args.output, args.images, args.icon)

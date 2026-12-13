@@ -5,6 +5,7 @@
            feeds, where each lives, and what is planned for each
   update   one part: added, changed, or shown working with a result
   ask      a choice put to the person, answered on the page
+  resolve  record a chat decision, restore an open question or withdraw it
 
 What it draws goes to the session's stage (aiviz_stage.py). While it runs it
 also serves the page the person watches (aiviz_page.py).
@@ -25,9 +26,19 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import aiviz_choices
 import aiviz_page
 import aiviz_stage
+import aiviz_usage
 
 LIVE = aiviz_stage.LIVE
-WAIT = float(os.environ.get("AIVIZ_WAIT", 600))  # seconds an ask waits for its answer
+# A short synchronous window. The choice itself remains live until settled.
+def wait_seconds(value):
+    try:
+        delay = float(value)
+    except (ValueError, TypeError):
+        return 25
+    return delay if math.isfinite(delay) and delay >= 0 else 25
+
+
+WAIT = wait_seconds(os.environ.get("AIVIZ_WAIT"))
 PLANS = ["new", "change", "remove"]
 MOST_PARTS = 14
 MOST_FILES = 8
@@ -46,9 +57,9 @@ PICTURES = [(b"\x89PNG\r\n\x1a\n", ".png"), (b"\xff\xd8\xff", ".jpg"), (b"GIF87a
 
 INSTRUCTIONS = """\
 Keep the person's page current without being asked.
-Before multi-step work and before you propose such a change, show the affected parts and neighbours. Use real names, files including tests, links and planned changes. Map the thing, not your steps. Give each subagent its part. Add missing files via update. Edits and tests appear automatically.
-When a part works, update it alongside your next action. Show one real outcome as it looks. Prefer compact facts. Never draw ASCII diagrams. Use trace for a path with checks, timeline for overlap, case for behaviour, preview or pictures for a screen. Use same only after tests pass.
-For a decision call ask instead of writing the question. Compare every option on the same revealing example. Show its outcome and map changes. Mark unbuilt examples sketch. The person can reply freely without approving. Simple go-aheads belong in chat.
+Before multi-step work and before you propose such a change, show affected parts and neighbours. Map real names, files, links and plans, not tasks. Give each agent a part. Edits, tests and benchmarks appear automatically.
+Update missing facts alongside your next action. Show one outcome as it looks. Use preview or pictures for screens. No ASCII. Use same only after passing tests.
+Ask decisions on the page with one shared example. Show differences and trade-offs. Mark sketches. Simple go-aheads stay in chat. Never treat discussion as approval.
 """
 
 PART = {
@@ -58,7 +69,7 @@ PART = {
         "id": {"type": "string", "description": "Short stable id."},
         "label": {"type": "string", "description": "Real name, max 30."},
         "files": {"type": "array", "items": {"type": "string"}, "description": "Files or folders, max 8."},
-        "names": {"type": "array", "items": {"type": "string"}, "description": "Functions or classes within files, max 8."},
+        "names": {"type": "array", "items": {"type": "string"}, "description": "Symbols, max 8."},
         "plan": {"type": "string", "enum": PLANS, "description": "Omit if untouched."},
         "note": {"type": "string", "description": "Change, max 70."},
         "to": {"type": "array", "items": {"type": "string"}, "description": "Ids fed by this part."},
@@ -92,7 +103,7 @@ TOOLS = [
                 "shape": {
                     "type": "string",
                     "enum": SHAPES,
-                    "description": "Auto by links, or story for ordered findings (remove rules one out).",
+                    "description": "Story for ordered findings.",
                 },
                 "inside": INSIDE,
             },
@@ -100,14 +111,15 @@ TOOLS = [
     },
     {
         "name": "update",
-        "description": "Update a part or add one with a label.",
+        "description": "Change or add a part.",
         "inputSchema": {
             "type": "object",
             "required": ["id"],
             "properties": {
                 "id": {"type": "string"},
                 "result": RESULT,
-                **{key: PART["properties"][key] for key in ("label", "files", "names", "plan", "note", "to", "to_before")},
+                **{key: {field: value for field, value in schema.items() if field != "description"}
+                   for key, schema in PART["properties"].items() if key != "id"},
                 "gone": {"type": "boolean", "description": "Remove mistaken part."},
                 "inside": INSIDE,
             },
@@ -115,7 +127,7 @@ TOOLS = [
     },
     {
         "name": "ask",
-        "description": "Ask on the page. Wait by default. On timeout continue independent work. Replies arrive via hooks.",
+        "description": "Ask. After timeout do independent work. Hooks deliver replies.",
         "inputSchema": {
             "type": "object",
             "required": ["question", "options", "recommend"],
@@ -133,21 +145,21 @@ TOOLS = [
                             "why": {"type": "string", "description": "Benefit and cost in one line."},
                             "shows": {
                                 "type": "object",
-                                "description": "Result as in update, excluding same.",
+                                "description": "Result except same.",
                             },
                             "parts": {
                                 "type": "array",
-                                "description": "Map changes. Existing id defaults to change. New id needs label.",
+                                "description": "Map changes by id. Label new parts.",
                                 "items": {
                                     "type": "object",
                                     "required": ["id"],
                                     "properties": {
                                         "id": {"type": "string"},
-                                        "label": {"type": "string", "description": "New part, max 30."},
-                                        "plan": {"type": "string", "enum": PLANS, "description": "Change or remove."},
-                                        "note": {"type": "string", "description": "Max 70."},
-                                        "to": {"type": "array", "items": {"type": "string"}, "description": "What it leads to with this option."},
-                                        "shows": {"type": "object", "description": "Part result as in update, excluding same."},
+                                        "label": {"type": "string"},
+                                        "plan": {"type": "string", "enum": PLANS},
+                                        "note": {"type": "string"},
+                                        "to": {"type": "array", "items": {"type": "string"}},
+                                        "shows": {"type": "object", "description": "Result except same."},
                                     },
                                 },
                             },
@@ -158,8 +170,17 @@ TOOLS = [
                 "recommend": {"type": "string", "description": "Exact option label."},
                 "part": {"type": "string", "description": "Relevant part id."},
                 "wait": {"type": "boolean", "description": "False to proceed with recommendation."},
+                "replaces": {"type": "string", "description": "Superseded question id."},
                 "inside": INSIDE,
             },
+        },
+    },
+    {
+        "name": "resolve",
+        "description": "After discussion. Pending reopens. Never selects.",
+        "inputSchema": {
+            "type": "object", "required": ["id", "state"],
+            "properties": {"id": {"type": "string"}, "state": {"type": "string", "enum": ["handled", "pending", "withdrawn"]}},
         },
     },
 ]
@@ -228,7 +249,12 @@ def proven(stage: pathlib.Path, inside: str, part: str) -> None:
     writes = aiviz_stage.written(events).get((inside, part))
     if not writes:
         raise ValueError(f"nothing has changed on {part}, so there is nothing to call the same")
-    if not any(event["kind"] == "proof" and event.get("ok") for event in events[writes[-1][0] :]):
+    observed = {}
+    for event in events:
+        aiviz_stage.observed(observed, event)
+    _, current = observed.get((inside, part), ("", {}))
+    tests = [event.get("ok") for (what, _), event in current.items() if what == "tests"]
+    if not tests or not all(tests):
         raise ValueError(f"no passing test result is recorded since {part} last changed: run its tests first")
 
 
@@ -373,7 +399,7 @@ def changes(view, option: dict) -> list[dict]:
     return found
 
 
-def ask(stage: pathlib.Path, given: dict, wait: float) -> tuple[str, bool]:
+def ask(stage: pathlib.Path, given: dict, wait: float, scope: str = "", cancel=None) -> tuple[str, bool]:
     options = [dict(option) for option in given.get("options") or []]
     labels = [option.get("label") for option in options]
     if not 2 <= len(options) <= 4:
@@ -442,30 +468,38 @@ def ask(stage: pathlib.Path, given: dict, wait: float) -> tuple[str, bool]:
         "waited": waits,
         "wait_until": time.time() + wait if waits else 0,
         "messages": [],
+        "_scope": scope,
     }
     file = stage / "asks" / f"{asked['id']}.json"
-    aiviz_stage.write(file, asked)
+    if not aiviz_choices.publish(stage, asked, given.get("replaces")):
+        return "Cannot replace that question. Check its id, owner and queued replies.", True
+    label = f"Question {asked['id']}."
     if not waits:
-        return f"Shown. Go ahead with {asked['recommend']}; you are told if the person changes it.", False
+        return f"{label} Go ahead with {asked['recommend']}. Hooks deliver replies.", False
+    cancel = cancel or threading.Event()
     until = time.monotonic() + wait
-    while time.monotonic() < until:
-        _, replies = aiviz_choices.hand(stage, file, waiting=True)
+    while True:
+        elapsed = time.monotonic() >= until
+        current, replies = aiviz_choices.hand(stage, file, waiting=True, release=elapsed, cancel=cancel)
         if replies:
-            return choice_reply(replies), False
-        time.sleep(0.2)
-    # From here the hooks carry the answer to the agent when it comes.
-    _, replies = aiviz_choices.hand(stage, file, waiting=True, release=True)
-    if replies:
-        return choice_reply(replies), False
-    return "No answer yet. Go on with what does not depend on it; the answer reaches you when it comes.", False
+            return choice_reply(replies, label), False
+        if cancel.is_set():
+            if current and not elapsed:
+                continue  # Re-enter under the choice lock to relinquish the wait.
+            return "", False
+        if not current:
+            return f"{label} No longer waiting. No option selected here.", False
+        if elapsed:
+            return f"{label} No answer yet. Continue independent work.", False
+        cancel.wait(min(.2, max(0, until - time.monotonic())))
 
 
-def choice_reply(replies: list[dict]) -> str:
+def choice_reply(replies: list[dict], label: str) -> str:
     words = [f'They wrote on the page: "{reply["says"]}".' for reply in replies if reply.get("says")]
     chosen = next((reply["choice"] for reply in replies if "choice" in reply), None)
     if chosen is not None:
         return " ".join([*words, f"The person chose: {chosen}."])
-    return " ".join(["The person has not chosen.", *words, "Answer them in your message. They can reopen the choice. Ask again if the options change."])
+    return " ".join([label, "The person has not chosen.", *words, "Reply in chat. If options change, use replaces."])
 
 
 DRAWING = threading.Lock()
@@ -490,13 +524,23 @@ def heartbeat(live: pathlib.Path, names, every: float, stop: threading.Event) ->
         alive(live, names)
 
 
-def call(tool: str, given: dict, live: pathlib.Path, name: str, wait: float = WAIT) -> tuple[str, bool]:
+def call(tool: str, given: dict, live: pathlib.Path, name: str, wait: float = WAIT, *, scope: str = "", cancel=None) -> tuple[str, bool]:
     """Does what a tool call asks; the text for the agent, and whether it was refused."""
     stage = live / name
+    text, error = respond(tool, given, stage, wait, scope, cancel)
+    aiviz_usage.record(stage, tool, text, given)
+    return text, error
+
+
+def respond(tool, given, stage, wait, scope, cancel):
+    if tool == "resolve":
+        if aiviz_choices.resolve(stage, given.get("id"), given.get("state"), given.get("agent") or "main", scope):
+            return "Updated.", False
+        return "Cannot change that question. Check owner, replies and state.", True
     # One map is changed at a time; a choice waits outside.
     with DRAWING:
         text, refused = draw(tool, given, stage)
-    return ask(stage, given, wait) if tool == "ask" and not refused else (text, refused)
+    return ask(stage, given, wait, scope, cancel) if tool == "ask" and not refused else (text, refused)
 
 
 def draw(tool: str, given: dict, stage: pathlib.Path) -> tuple[str, bool]:
@@ -519,10 +563,10 @@ def draw(tool: str, given: dict, stage: pathlib.Path) -> tuple[str, bool]:
         return keep(stage, inside, view, None, given)
     view = aiviz_stage.read(file)
     named = given.get("id") if tool == "update" else given.get("part")
-    if tool == "ask" and not named:
-        return "", False
     if view is None:
         return "There is no map yet: call show first.", True
+    if tool == "ask" and not named:
+        return "", False
     listed = ", ".join(part["id"] for part in view["parts"])
     part = next((part for part in view["parts"] if part["id"] == named), None)
     if tool == "ask":
@@ -554,14 +598,16 @@ def keep(stage: pathlib.Path, inside: str, view: dict, shows, given: dict) -> tu
             shown = result(stage, shows, inside, given["id"])
         except ValueError as fault:
             return f"Not drawn: {fault}.", True
-    aiviz_stage.write(aiviz_stage.picture(stage, inside), view)
-    aiviz_stage.record(stage, {"kind": "picture", "inside": inside, "view": view})
+    picture = aiviz_stage.picture(stage, inside)
+    if view != aiviz_stage.read(picture):
+        aiviz_stage.write(picture, view)
+        aiviz_stage.record(stage, {"kind": "picture", "inside": inside, "view": view})
     if shown:
         aiviz_stage.record(stage, {"kind": "result", "inside": inside, "part": given["id"], "result": shown})
     return "Drawn.", False
 
 
-def answer(message: dict):
+def answer(message: dict, cancel=None):
     method = message.get("method")
     if method == "initialize":
         return {
@@ -586,7 +632,7 @@ def answer(message: dict):
         if not root:
             return {"content": [{"type": "text", "text": "Trust the aiviz hooks with /hooks so aiviz can find your project."}], "isError": True}
         name = aiviz_stage.name(root, session)
-        text, refused = call(params.get("name"), given, LIVE, name)
+        text, refused = call(params.get("name"), given, LIVE, name, scope=aiviz_stage.file_id(session) if session else "", cancel=cancel)
         STAGES.add(name)
         alive(LIVE, [name])
         if params.get("name") == "show" and not refused and not given.get("inside") and not SHOWN.is_set():
@@ -603,29 +649,67 @@ def main() -> int:
     threading.Thread(target=aiviz_page.keep, args=(LIVE,), daemon=True).start()
     threading.Thread(target=heartbeat, args=(LIVE, STAGES, ALIVE_EVERY, threading.Event()), daemon=True).start()
 
-    def reply(message: dict) -> None:
-        found = answer(message)
-        sent = {"jsonrpc": "2.0", "id": message["id"]}
-        if found is None:
-            sent["error"] = {"code": -32601, "message": f"No method {message.get('method')}"}
-        else:
-            sent["result"] = found
+    pending = {}
+    guard = threading.Lock()
+
+    def reply(message: dict, cancel=None) -> None:
+        request = message["id"]
+        sent = {"jsonrpc": "2.0", "id": request}
+        try:
+            found = answer(message, cancel)
+            if cancel and cancel.is_set() and not (found or {}).get("content", [{}])[0].get("text"):
+                return
+            if found is None:
+                sent["error"] = {"code": -32601, "message": "Unknown method"}
+            else:
+                sent["result"] = found
+        except (TypeError, AttributeError, KeyError, ValueError, IndexError):
+            sent["error"] = {"code": -32602, "message": "Invalid aiviz arguments"}
+        except OSError:
+            sent["error"] = {"code": -32603, "message": "Could not access the aiviz session"}
+        finally:
+            if cancel:
+                with guard:
+                    pending.pop(request, None)
         with out:
-            sys.stdout.write(json.dumps(sent) + "\n")
-            sys.stdout.flush()
+            try:
+                sys.stdout.write(json.dumps(sent) + "\n")
+                sys.stdout.flush()
+            except BrokenPipeError:
+                pass
 
     for line in sys.stdin:
         try:
             message = json.loads(line)
         except json.JSONDecodeError:
             continue
-        if "id" not in message:
-            continue  # a notification
+        if not isinstance(message, dict):
+            continue
+        if message.get("method") == "notifications/cancelled":
+            params = message.get("params")
+            request = params.get("requestId") if isinstance(params, dict) else None
+            with guard:
+                if isinstance(request, (str,int)) and request in pending:
+                    pending[request][0].set()
+            continue
+        if not isinstance(message.get("id"), (str,int)):
+            continue
         if message.get("method") == "tools/call":
-            # A choice waits for the person; the drawing goes on meanwhile.
-            threading.Thread(target=reply, args=(message,), daemon=True).start()
+            # The stdio reader remains free for pings, updates and cancellation during a wait.
+            cancel = threading.Event()
+            work = threading.Thread(target=reply, args=(message, cancel), daemon=True)
+            with guard:
+                pending[message["id"]] = (cancel, work)
+            work.start()
         else:
             reply(message)
+    with guard:
+        remaining = list(pending.values())
+        for cancel, _ in remaining:
+            cancel.set()
+    until = time.monotonic() + 1
+    for _, work in remaining:
+        work.join(max(0., until-time.monotonic()))
     return 0
 
 

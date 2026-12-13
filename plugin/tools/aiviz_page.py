@@ -23,7 +23,8 @@ long as the port is held without a break, and no longer.
   /api/<stage>/journal      the stage's journal from byte ?from=, whole lines;
                             with ?wait=<seconds> (at most 25) it answers as
                             soon as there is a new line, or when the wait ends
-  /api/<stage>/asks         the choices waiting for the person
+  /api/<stage>/usage        estimates by hook and tool, and observed versions
+  /api/<stage>/asks         decisions and their delivery status
   /api/<stage>/answer       POST {"id", "choice"}: the person's answer
   /kept/<stage>/<file>      a picture a result shows
   /api/<stage>/archive      POST: puts the stage away, off the list
@@ -58,6 +59,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import aiviz_choices
 import aiviz_now
 import aiviz_stage
+import aiviz_usage
 
 PORT = int(os.environ.get("AIVIZ_PORT", 8377))
 PAGE = pathlib.Path(__file__).parent.parent / "page" / "index.html"
@@ -245,7 +247,10 @@ def delete(stage: pathlib.Path) -> bool:
     return True
 
 
-def since(stage: pathlib.Path, start: int, wait: float = 0.0, stop: threading.Event | None = None, prior: str = "") -> dict:
+BATCH = 512 * 1024  # Bound catch-up responses without splitting an event.
+
+
+def since(stage: pathlib.Path, start: int, wait: float = 0.0, stop: threading.Event | None = None, prior: str = "", *, batch=False) -> dict:
     """The journal's whole lines from a byte on, the byte to ask from next, and
     which journal it is: a stage drawn again after an archive starts a new one,
     with a new id, which tells it apart even when the new one is already longer.
@@ -264,12 +269,17 @@ def since(stage: pathlib.Path, start: int, wait: float = 0.0, stop: threading.Ev
             if start > held.st_size or (prior and identity["generation"] != prior):
                 return {"next": 0, "events": [], **identity}
             file.seek(start)
-            data = file.read()
+            data = file.read(BATCH if batch else -1)
+            if batch and data and b"\n" not in data:
+                data += file.readline()
     except OSError:
         return {"next": 0, "events": [], "id": 0, "generation": ""}
     whole = data[: data.rfind(b"\n") + 1]
     events = [event for line in whole.split(b"\n") if (event := aiviz_stage.event(line))]
-    return {"next": start + len(whole), "events": events, **identity}
+    end = start + len(whole)
+    if batch and whole and end < held.st_size:
+        identity["more"] = True
+    return {"next": end, "events": events, **identity}
 
 
 def waiting(given: str) -> float:
@@ -373,8 +383,13 @@ def handler(live: pathlib.Path, hosts: set):
                 start = query.get("from", ["0"])[0]
                 prior = query.get("generation", [""])[0]
                 read = since(stage, int(start) if re.fullmatch(r"[0-9]{1,18}", start) else 0,
-                             waiting(query.get("wait", ["0"])[0]), self.server.stopping, prior)
+                             waiting(query.get("wait", ["0"])[0]), self.server.stopping, prior, batch="batch" in query)
+                if prior and not read["generation"]:
+                    # A missing journal during a handoff is not a replacement.
+                    return self.send(503)
                 return self.send(200, json.dumps({**read, "now": now()}).encode())
+            if stage and parts[0] == "api" and parts[2] == "usage":
+                return self.send(200, json.dumps(aiviz_usage.summary(stage)).encode())
             if stage and parts[0] == "api" and parts[2] == "asks":
                 return self.send(200, json.dumps(aiviz_choices.listed(stage, receipts="receipts" in query)).encode())
             if stage and parts[0] == "kept" and NAMED.fullmatch(parts[2]) and (stage / "kept" / parts[2]).is_file():
@@ -400,6 +415,8 @@ def handler(live: pathlib.Path, hosts: set):
                 return self.send(200 if isinstance(given, dict) and aiviz_choices.submit(stage, given) else 400)
             try:
                 with aiviz_choices.locked(stage):
+                    if act == "archive" and isinstance(given, dict) and given.get("ifEnded") and not aiviz_now.can_fold(stage, now()):
+                        return self.send(409)
                     done = {"archive": lambda: archive(live, stage), "restore": lambda: restore(live, stage), "delete": lambda: delete(stage)}[act]()
             except FileNotFoundError:
                 done = False
@@ -409,6 +426,7 @@ def handler(live: pathlib.Path, hosts: set):
 
 
 class Server(http.server.ThreadingHTTPServer):
+    request_queue_size = 64  # Multiple tabs reconnect together after a server handoff.
     allow_reuse_address = sys.platform != "win32"  # there it would let another program take a port in use
     version = aiviz_stage.VERSION
     live = None

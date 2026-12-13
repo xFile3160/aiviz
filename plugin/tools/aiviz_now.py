@@ -24,7 +24,6 @@ import aiviz_stage
 WORKING = 90  # seconds since a session last did anything within which it counts as working, in a journal with no focus
 STALE = 600  # seconds after which an agent's focus with nothing after it no longer counts, as on the page
 ENDED = 180  # seconds without its server marking it alive after which a session has ended
-WAIT = 600  # seconds a choice the agent waits on keeps its session working
 KINDS = ("tests", "build", "lint")
 ACTIVE = ("journal.jsonl", "agents", "asks", "answers", "view.json", "inside")  # what changes when a session acts
 
@@ -39,9 +38,12 @@ def stamp(given: str) -> int:
 
 def tell(found, event, offset):
     when, kind = stamp(event.get("t")), event["kind"]
+    found["count"] += 1
     found["first"] = found["first"] or when
     found["changed"] = when or found["changed"]
     inside, part = event.get("inside") or "", event.get("part")
+    if kind in ("write", "placed", "picture", "proof"):
+        aiviz_stage.observed(found["observed"], event)
     if kind in ("focus", "idle"):
         found["open"] = {**(found["open"] or {}), event.get("who", ""): when if kind == "focus" else 0}
     if kind == "picture":
@@ -49,18 +51,48 @@ def tell(found, event, offset):
         found["labels"][inside] = {item["id"]: item.get("label", item["id"]) for item in view.get("parts", [])}
         if not inside:
             found["title"] = view.get("title", found["title"])
-    elif kind in ("write", "placed", "result"):
+        for scope, name in list(found["changes"]):
+            if (scope == inside and name and name not in found["labels"][inside]) or (
+                    not inside and scope and scope not in found["labels"][""]):
+                del found["changes"][scope, name]
+    elif kind in ("write", "placed", "result", "metric", "progress"):
         for key in [part, *(event.get("also") or [])]:
-            found["changes"].setdefault((inside, key), {})["write"] = offset
+            change = found["changes"].setdefault((inside, key), {})
+            if kind in ("write", "placed"):
+                change.pop("checks", None)
+            if kind in ("metric", "progress"):
+                last = found["observed"].get((inside, key), ("", {}))[0]
+                if event.get("started") and event["started"] < last:
+                    continue
+            else:
+                change["write"] = offset
+            change["latest"] = found["count"]
         if not inside and kind == "write":
             found["write"] = {"time": when, "who": event.get("who", ""), "as": event.get("as", "")}
     elif kind == "proof" and event.get("what") in KINDS:
-        what, ok = event["what"], bool(event.get("ok"))
-        checks = found["changes"].setdefault((inside, part), {}).setdefault("checks", {})
+        what = event["what"]
+        _, current = found["observed"][inside, part]
+        if current.get((what, event.get("check"))) is not event:
+            return
+        ok = all(p["ok"] for (label, _), p in current.items() if label == what)
+        change = found["changes"].setdefault((inside, part), {})
+        checks = change.setdefault("checks", {})
         if what not in checks or checks[what]["ok"] != ok:
             checks[what] = {"at": offset, "ok": ok}
-        if not inside:
-            found["results"][what] = {"ok": ok, "what": what, "line": event.get("line", ""), "time": when}
+            change["latest"] = found["count"]
+
+
+def current_results(found):
+    found["results"] = {}
+    for _, verdicts in found["observed"].values():
+        for (what, _), proof in verdicts.items():
+            if what not in KINDS:
+                continue
+            previous = found["results"].get(what)
+            moment = stamp(proof.get("t"))
+            if previous and (not previous["ok"], previous["time"]) > (not proof["ok"], moment):
+                continue
+            found["results"][what] = {"ok": bool(proof["ok"]), "what": what, "line": proof.get("line", ""), "time": moment}
 
 
 def journal(stage: pathlib.Path, cache: dict) -> dict:
@@ -76,7 +108,7 @@ def journal(stage: pathlib.Path, cache: dict) -> dict:
         identity = aiviz_stage.generation(journal, held)
         if not prior or not identity or found["generation"] != identity or held.st_size <= prior[2]:
             found = {"title": "", "first": 0, "changed": 0, "results": {}, "write": None, "open": None,
-                     "offset": 0, "generation": identity, "labels": {}, "changes": {}}
+                     "offset": 0, "count": 0, "generation": identity, "labels": {}, "changes": {}, "observed": {}}
         journal.seek(found["offset"])
         while line := journal.readline():
             if not line.endswith(b"\n"):
@@ -84,12 +116,13 @@ def journal(stage: pathlib.Path, cache: dict) -> dict:
             found["offset"] += len(line)
             if event := aiviz_stage.event(line):
                 tell(found, event, found["offset"])
+        current_results(found)
         cache[str(stage)] = (mark(held), found)
         return found
 
 
 def choices(stage: pathlib.Path) -> list[dict]:
-    return [{key: ask.get(key) for key in ("id", "question", "leaning", "waited", "answered", "reply")} for ask in aiviz_choices.listed(stage)]
+    return [{key: ask.get(key) for key in ("id", "question", "leaning", "waited", "answered", "reply", "status", "needsReply")} for ask in aiviz_choices.listed(stage)]
 
 
 def changed(path: pathlib.Path) -> int:
@@ -99,12 +132,24 @@ def changed(path: pathlib.Path) -> int:
         return 0
 
 
+def activity(stage: pathlib.Path, now: int) -> dict:
+    active = max(changed(stage / name) for name in ACTIVE)
+    return {"active": active, "ended": now - (changed(stage / "alive") or active) > ENDED * 1000}
+
+
+def can_fold(stage: pathlib.Path, now: int) -> bool:
+    # choices() omits delivered selections. A selection still here is waiting for its agent.
+    return activity(stage, now)["ended"] and not any(
+        c["needsReply"] or c["answered"] or c["reply"] == "queued" for c in choices(stage))
+
+
 def state(stage: dict, now: int) -> str:
-    if any(choice["answered"] is None and not choice.get("reply") for choice in stage["choices"]):
+    if any(choice["needsReply"] for choice in stage["choices"]):
         return "needs you"
     if any(not result["ok"] for result in stage["results"].values()):
         return "tests failing"
-    waiting = any(choice["waited"] and not choice.get("reply") and now - int(choice["id"]) // 1_000_000 < WAIT * 1000 for choice in stage["choices"] if str(choice["id"]).isdigit())
+    # The choice file owns its deadline. It may have outlived the tool call.
+    waiting = any(choice["waited"] and not choice.get("reply") for choice in stage["choices"])
     if stage["open"] is None:
         busy = now - stage["active"] < WORKING * 1000
     else:  # an agent is at work from its focus until it ends: through a long command, and not after its turn
@@ -121,18 +166,16 @@ def summary(live: pathlib.Path, now: int, cache: dict, *, updates: bool = False)
             read = journal(stage, cache)
         except OSError:
             continue
-        alive = changed(stage / "alive")
-        active = max(changed(stage / name) for name in ACTIVE)
         found = {"name": stage.name, **{key: read[key] for key in ("title", "first", "changed", "results", "write", "open")},
-                 "ended": now - (alive or active) > ENDED * 1000, "active": active, "choices": choices(stage)}
+                 **activity(stage, now), "choices": choices(stage)}
         found["results"] = dict(found["results"])
         found["state"] = state(found, now)
         del found["open"]
         if updates:
             found["review"] = {
-                "generation": read["generation"], "offset": read["offset"],
+                "generation": read["generation"], "offset": read["offset"], "count": read["count"],
                 "parts": [{"inside": inside, "part": part, "label": read["labels"].get(inside, {}).get(part),
-                           "write": change.get("write", 0), "checks": dict(change.get("checks", {}))}
+                           "latest": change.get("latest", 0), "write": change.get("write", 0), "checks": dict(change.get("checks", {}))}
                           for (inside, part), change in read["changes"].items()],
             }
         stages.append(found)

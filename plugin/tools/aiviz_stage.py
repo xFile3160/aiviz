@@ -6,12 +6,15 @@ is AIVIZ_NAME, or the name of the folder the session works in.
 
   view.json             the map as it stands
   inside/<part>.json    the map drawn inside a part
-  journal.jsonl         everything that happened, a line each: what the page reads
+  journal.jsonl         one observation per line for live view and replay
+  usage.jsonl           estimates by tool or hook and version, without the measured text
+  .runs/                calls awaiting a matching finish
+  .prompt               hash of the last relevant turn ID, when supplied
   agents/<agent>.json   what the hooks remember of each agent
   seen.json             the files of the map as they were when last looked at:
                         what a command changed is found against it
   asks/<id>.json        a choice and its queued replies
-  receipts/<id>.json   a choice that got a final answer
+  receipts/<id>.json    selected, handled, superseded or withdrawn choices
   answers/<id>.json    replies written by older page servers
   kept/                 the pictures that results and options show, as they were
 
@@ -211,6 +214,26 @@ def written(events: list[dict]) -> dict:
         for part in [at.get("part"), *(at.get("also") or [])]:
             found.setdefault((at.get("inside") or "", part), []).append((index, event.get("who"), part == at.get("part")))
     return found
+
+
+def observed(checks, event):
+    """Current checks by part, kind and command. A concurrent edit invalidates a run."""
+    where = (event.get("inside") or "", event.get("part"))
+    kind = event["kind"]
+    if kind == "picture":
+        ids = {p["id"] for p in (event.get("view") or {}).get("parts", [])}
+        for scope in list(checks):
+            inside, part = scope
+            if ((inside == where[0] and part and part not in ids)
+                    or (not where[0] and inside and inside not in ids)):
+                del checks[scope]
+    elif kind in ("write", "placed"):
+        for part in [where[1], *(event.get("also") or [])]:
+            checks[where[0], part] = (event.get("t", ""), {})
+    elif kind == "proof":
+        last, verdicts = checks.setdefault(where, ("", {}))
+        if not event.get("started") or event["started"] >= last:
+            verdicts[event.get("what"), event.get("check")] = event
 
 
 def picture(stage: pathlib.Path, inside) -> pathlib.Path:

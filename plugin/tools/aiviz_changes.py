@@ -20,6 +20,7 @@ removed is a write with "gone".
 """
 
 import difflib
+import math
 import os
 import re
 import zlib
@@ -84,6 +85,30 @@ def counts(before: str, after: str) -> tuple[int, int]:
     return added, removed
 
 
+def sections(before, after):
+    """Headings of changed sections in the supplied text, never the rest of the file."""
+    def outline(text):
+        result, code = {}, None
+        for line in text.splitlines():
+            if fence := re.match(r"^ {0,3}(`{3,}|~{3,})", line):
+                if not code:
+                    code = fence[1]
+                elif fence[1].startswith(code):
+                    code = None
+            if not code and (match := HEADING.fullmatch(line)):
+                label = match[1].strip("# ").strip()
+                result.setdefault(label, [])
+            elif result:
+                result[next(reversed(result))].append(line)
+        return result
+
+    old, new = outline(before), outline(after)
+    changes = [{"name": name[:80], "state": "added" if name not in old else "changed"}
+               for name, lines in new.items() if lines != old.get(name)]
+    changes += [{"name": name[:80], "state": "removed"} for name in old if name not in new]
+    return changes[:24]
+
+
 def change(path: str, before: str, after: str, new: bool) -> dict:
     """A write as an event: how much of the file it changed, and the
     definitions (or, in a document, the headings) it touches."""
@@ -95,6 +120,7 @@ def change(path: str, before: str, after: str, new: bool) -> dict:
         "added": added,
         "removed": removed,
         "new": new,
+        **({"sections": sections(before, after)} if document else {}),
         "touched": sorted(set(names(before, document)) | set(names(after, document)))[:60],
         "before": before[:KEPT],
         "after": after[:KEPT],
@@ -146,6 +172,44 @@ def proofs(output: str) -> list[dict]:
             if what not in last or found > last[what][0]:
                 last[what] = (found, ok, match.group(0).strip()[:160])
     return [{"kind": "proof", "what": what, "ok": ok, "line": line} for what, (_, ok, line) in last.items()]
+
+
+# Conservative runner formats. A lone duration in arbitrary output is never a sample.
+VALUE = r"([0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?\d{1,3})?)"
+UNIT = r"(ns|us|µs|ms|s|ns/op|µs/op|us/op|ms/op|s/op|B/op|MB/s|MiB/s|ops/s|fps|Hz|%|B|KiB|MiB|GiB)"
+GO = re.compile(r"(Benchmark[\w./:+-]{1,78})\s+\d+\s+" + VALUE + r"\s+(ns/op|µs/op|us/op|ms/op|s/op)(?:\s+.*)?")
+GOOGLE = re.compile(r"(BM_[\w./:+-]{1,78})\s+" + VALUE + r"\s+(ns|us|ms|s)\s+[\d.]+\s+\3\s+\d+(?:\s+.*)?")
+MARK = re.compile(r"aiviz metric ([\w./:+-]{1,64})\s+" + VALUE + r"\s+" + UNIT)
+BENCH = re.compile(r"(latency|throughput|frame time|p50|p95|p99|mean|median)\s*[:=]\s*" + VALUE + r"\s*" + UNIT)
+PROGRESS = re.compile(r"(?:aiviz progress |^\[)(\d{1,9})/(\d{1,9})(?:\] .+| [\w .-]{1,60})?")
+RUNNERS = re.compile(r"(?:^|[\s/])(?:\w*bench(?:mark)?[\w.-]*|-+bench(?:mark)?)(?:$|[\s=])", re.I)
+
+
+def observations(output, command):
+    """One sample per labelled series and command, plus its last reported count."""
+    if not command:
+        return []
+    bench = bool(RUNNERS.search(command))
+    samples, progress = {}, None
+    for raw in COLOUR.sub("", output[-256_000:]).splitlines():
+        line = raw.strip()
+        if not line or len(line) > 512:
+            continue
+        # Ninja and an explicit progress line. Never use a test pass ratio as progress.
+        if (line.startswith("aiviz progress ") or ("ninja" in command and line.startswith("["))) and (step := PROGRESS.fullmatch(line)):
+            done, total = map(int, step.groups())
+            if 0 <= done <= total and total:
+                progress = {"kind": "progress", "done": done, "total": total}
+            continue
+        match = GO.fullmatch(line) or GOOGLE.fullmatch(line) or MARK.fullmatch(line) or (bench and BENCH.fullmatch(line))
+        if match and len(samples) < 32:
+            name, value, unit = match.groups()
+            number = float(value)
+            if math.isfinite(number):
+                samples.setdefault((name, unit), []).append(number)
+    # Repeated samples in one invocation aren't independent runs. Don't choose a winner.
+    return [{"kind": "metric", "label": name, "value": values[0], "unit": unit}
+            for (name, unit), values in samples.items() if len(values) == 1][:12] + ([progress] if progress else [])
 
 
 def under(named: list[str]) -> list[str]:

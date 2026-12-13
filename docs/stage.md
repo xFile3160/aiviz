@@ -3,7 +3,7 @@
 A stage is the folder one picture is kept in: `~/.aiviz/live/<name>/`, or
 `$AIVIZ_LIVE/<name>/`. `<name>` is the name of the folder the session
 started in, then `~` and the first eight characters of the session's id:
-`invoice~6b895f96`. Each session has its own picture, so several sessions
+`invoice~<id8>`. Each session has its own picture, so several sessions
 started in one folder do not draw over each other; an agent a session starts
 is called in that session and lands on its map. `AIVIZ_NAME` names the stage
 outright, for every session started with it.
@@ -19,7 +19,7 @@ chooses the map and the thread identifies the agent. The hooks remember the
 project folder at session start so the MCP server and hooks agree on the
 map when they start in different directories. Claude Code tells the server
 its session as `CLAUDE_CODE_SESSION_ID`, so the call is left as it is (auto
-mode refuses a call a hook changed); only an `ask` from a subagent still gets
+mode refuses a call a hook changed); a subagent’s `ask` or `resolve` still gets
 `session` and `agent` added. For other clients that use the hook-supplied ID,
 `PreToolUse` adds `session` to the aiviz tool call. A client
 that supplies neither uses the folder's stage, recorded by an `unsent` file.
@@ -37,35 +37,39 @@ one the agent works in; a changed file lands on the part either way.
   open.html            leads a browser to the page as it is served now
   .seen                touched when a page asks for news: one is open
   .again               made when the page is opened again after a restart: once
-~/.aiviz/live/invoice~6b895f96/
+~/.aiviz/live/invoice~<id8>/
   view.json            the map as it stands
   inside/<part>.json   the map drawn inside a part
   journal.jsonl        everything that happened, a line each
+  usage.jsonl          counts by tool or hook and emitting version
+  .runs/<hash>.json    pending command identity, target and time
+  .prompt              hash of the last relevant turn ID, where available
   agents/<agent>.json  what the hooks remember of each agent
   seen.json            the files of the map as they were when last looked at
   alive                touched every minute by the session's own server: a stage
                        whose `alive` is three minutes old, or missing, has ended
   unsent               the app did not hand the session to the server
   asks/<id>.json       a choice and the person's queued replies
-  receipts/<id>.json  a choice after its final answer is handed to the agent
+  receipts/<id>.json   a settled decision and accepted request IDs
   answers/<id>.json   replies for choices opened by an older plugin
   kept/                the image files that results and options show
 ~/.aiviz/live/.archive/
-  invoice~6b895f96~20260314-101502/   a stage archived from the page, whole, under
+  invoice~<id8>~20260314-101502/   a stage archived from the page, whole, under
                              its name and the moment
 ```
 
-Every file is JSON, written beside its place and moved in, so a reader never
-sees half of one. A stage is safe to delete at any time; the next session in
-that folder starts a new one. The page's *Archive* moves a stage's folder
-into `.archive/`, *Restore* moves it back, and *Delete* removes the folder;
-doing the same by hand has the same effect.
+The JSON snapshots use atomic replacement. The journal and usage log
+are append-only JSON lines. Startup counts can wait in `.sessions/`
+until there is a stage. The usage log stores event types, estimates for
+arguments and returned context, and the emitting version. It omits the
+measured text. Use *Archive* to put aside a picture and *Restore* to bring
+it back. *Delete* removes the stage including its history and choices.
 
 ## The journal
 
-`journal.jsonl` is the one file the page reads. Every line is an event with
-its time `t` (UTC) and `inside`: empty for the session's map, or the id of
-the part whose own map the event is about.
+Each `journal.jsonl` line contains a UTC time `t`. An empty or missing
+`inside` refers to the session map. A part ID identifies a nested map.
+A result-only update leaves the existing map intact.
 
 A map drawn or changed:
 
@@ -92,7 +96,8 @@ A file written:
   on no part; `also` are the parts that name a function it touched.
 - `who` is `main` for the session, or the id of an agent it started; `as` is
   that agent's kind.
-- `touched` are the names of the definitions in the changed text.
+- `touched` lists definitions in the changed text. `sections` can record
+  heading changes. A shared `batch` associates writes from one command.
 - `before` and `after` are the changed text, 1,200 characters of each at
   most.
 - A change a command made has `"by": "command"`: `after` holds the lines it
@@ -106,6 +111,12 @@ A test, build or lint result:
 {"t": "…", "kind": "proof", "inside": "", "part": "tests", "who": "main", "as": "",
  "what": "tests", "ok": true, "line": "Ran 5 tests in 0.000s OK"}
 ```
+
+A `metric` event carries `label`, `value` and `unit`. A `progress` event
+carries `done` and `total`. These events and `proof` can carry the
+command fingerprint `check`, the short tool label `ran` and, for a
+tracked run, `started` and `run`. A matching `run` on `focus` and
+`finish` identifies one tool invocation, even when several run together.
 
 What an agent is about to work on, recorded before each of its calls:
 
@@ -134,12 +145,16 @@ writes and test results recorded on it so far, and each agent's last
 
 ## Choices
 
-`ask` writes `asks/<id>.json` with the question, options, recommendation,
-part, and the agent that asked. The page queues replies in that file, each
-with its request ID and whether it was handed off. The waiting tool takes
-them while it runs. After its wait expires, hooks for the agent that asked
-take them. A message leaves the question available to reopen. The server
-derives the reply status from the queue and its delivery flags. Only a
-final selection moves the file to
-`receipts/`, where the server can still recognize retries. Older choices use
-their existing file in `answers/`.
+`asks/<id>.json` keeps the options, recommendation, owning agent,
+a private session fingerprint, wait limit and queued replies. Fields
+beginning with an underscore stay private to the server. The page sends
+a request ID with each submission so that retrying an unconfirmed reply
+can recover an acknowledgement.
+
+The synchronous wait expires independently of the question. A chat turn
+or dismissal changes the presentation without selecting an option.
+Messages remain available after delivery. An explicit selection is final.
+Closed decisions move to `receipts/` with a status of `selected`,
+`handled`, `withdrawn` or `superseded`. The page can request up to five
+recent receipts. Older questions lacking session ownership can be
+dismissed manually. Keeping an old picture preserves its replay.

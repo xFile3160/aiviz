@@ -12,6 +12,31 @@ import aiviz_changes
 
 
 class ChangesTest(unittest.TestCase):
+    def test_benchmark_signals_are_strict_bounded_and_unit_aware(self):
+        read = aiviz_changes.observations
+        got = read("BenchmarkDecode/mono-8   100   12.5 ns/op   80 B/op\nBM_Pack 35 ns 31 ns 22334", "go test -bench .")
+        self.assertEqual([(e["label"], e["value"], e["unit"]) for e in got],
+                         [("BenchmarkDecode/mono-8", 12.5, "ns/op"), ("BM_Pack", 35, "ns")])
+        self.assertEqual(read("latency: 6 ms\nelapsed: 5 ms", "cat log"), [])
+        self.assertEqual(read("latency: 6 ms\nlatency: 3 ms", "bench"), [])
+        self.assertEqual(read("latency: 1e999 ms", "bench"), [])
+        self.assertEqual(read("aiviz metric x 42 ms", ""), [])
+        self.assertEqual(read("elapsed: 59 ms\nlatency: 8 ms", "python benchmark.py")[0]["value"], 8)
+        self.assertEqual(len(read("\n".join(f"aiviz metric case{i} 4 us" for i in range(80)), "app")), 12)
+
+    def test_progress_has_a_real_denominator_and_only_the_last_update_counts(self):
+        read = aiviz_changes.observations
+        self.assertEqual(read("aiviz progress 10/0 items\naiviz progress 3/2 files\n1/5 tests failed", "test"), [])
+        self.assertEqual(read("[2/12] compile\n[3/12] build", "ninja x"), [dict(kind="progress", done=3, total=12)])
+        self.assertEqual(read("aiviz progress 42/100 samples", "analyze"), [dict(kind="progress", done=42, total=100)])
+
+    def test_edited_headings_are_scoped_to_the_supplied_fragment(self):
+        before = "# Guide\n## Save\nOne\n## Removed\n## Read\nIntro"
+        after = "# Guide\n## Save\nTwo\n## Added\n~~~sh\n# Here\n~~~\n## Read\nIntro"
+        got = aiviz_changes.change("guide.md", before, after, False)["sections"]
+        self.assertEqual([(s["name"], s["state"]) for s in got], [("Save", "changed"), ("Added", "added"), ("Removed", "removed")])
+        self.assertNotIn("sections", aiviz_changes.change("guide.py", before, after, False))
+
     def test_a_write_counts_its_lines_and_names_what_it_touches(self):
         edit = aiviz_changes.change("/r/a.py", "def old():\n    pass\ndef kept():\n    return 1\n", "def new():\n    pass\ndef kept():\n    return 2\n", False)
         self.assertEqual((edit["added"], edit["removed"], edit["new"], edit["touched"]), (2, 2, False, ["kept", "new", "old"]))

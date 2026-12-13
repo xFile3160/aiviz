@@ -259,6 +259,27 @@ class SummaryTest(unittest.TestCase):
         self.assertEqual(final["parts"][0]["checks"]["tests"], {"at": final["offset"], "ok": True})
         self.assertEqual(final["parts"][0]["write"], parts["a"]["write"])
 
+    def test_review_counts_observations_and_keeps_mismatched_tests_distinct(self):
+        self.stage("s")
+        def review():
+            return self.only(aiviz_now.summary(self.live, self.now, self.cache, updates=True))["review"]
+        self.line("s", kind="proof", part="a", check="full", what="tests", ok=False, line="failed")
+        failed = review()["parts"][0]
+        self.line("s", kind="proof", part="a", check="one", what="tests", ok=True, line="passed")
+        self.assertEqual(review()["parts"][0], failed)
+        self.line("s", kind="write", part="a", path="a.py")
+        self.line("s", kind="proof", part="a", check="full", started="2000", what="tests", ok=True)
+        changed = review()["parts"][0]
+        self.assertEqual(changed["checks"], {})
+        self.assertEqual(changed["latest"], 4)
+        self.line("s", kind="metric", part="a", value=10, label="time", unit="ms")
+        self.line("s", kind="progress", part="b", done=4, total=7)
+        self.line("s", kind="focus", part="a", who="main")
+        self.assertEqual(review()["count"], 8)
+        self.assertEqual([p["latest"] for p in review()["parts"]], [6, 7])
+        self.line("s", kind="picture", view=dict(parts=[PARTS[1]]))
+        self.assertEqual([p["part"] for p in review()["parts"]], ["b"])
+
     def test_crossing_ninety_seconds_changes_the_token(self):
         self.stage("s")
         self.ask("s")  # the state stays "needs you" either way

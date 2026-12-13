@@ -20,7 +20,10 @@ def measure():
     sizes = {
         "instructions": count(aiviz_mcp.INSTRUCTIONS),
         "tools": count(aiviz_mcp.TOOLS),
+        "session start": count(aiviz_hook.START),
         "hook reminder fragment": count(aiviz_hook.SHOW),
+        "120-file patch reminder": count(aiviz_hook.missing_files(
+            [f"/w/s/samples/track_{i}.txt" for i in range(120)])),
     }
     for name, title, parts, ask in examples():
         sizes[name + " show"] = count({"title": title, "parts": parts})

@@ -69,6 +69,16 @@
           }
         ]
       }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/tools/aiviz_hook.py\" prompt"
+          }
+        ]
+      }
     ]
   }
 }

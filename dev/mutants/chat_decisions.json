@@ -1,0 +1,68 @@
+[
+  {
+    "name": "ignore-chat",
+    "why": "a prompt cannot quiet a question",
+    "edits": [
+      {
+        "file": "plugin/tools/aiviz_hook.py",
+        "old": "notice = aiviz_choices.continued(stage, scope, turn)",
+        "new": "notice = \"\""
+      }
+    ]
+  },
+  {
+    "name": "all-sessions",
+    "why": "a different session shares the same folder and short name",
+    "edits": [
+      {
+        "file": "plugin/tools/aiviz_choices.py",
+        "old": " and asked.get(\"_scope\", \"\") == scope",
+        "new": ""
+      }
+    ]
+  },
+  {
+    "name": "quiet-from-child",
+    "why": "an agent starting work looks like a person replying",
+    "edits": [
+      {
+        "file": "plugin/tools/aiviz_hook.py",
+        "old": "scope and who == \"main\" and isinstance(prompt, str)",
+        "new": "scope and isinstance(prompt, str)"
+      }
+    ]
+  },
+  {
+    "name": "imply-consent",
+    "why": "a chat turn selects the recommendation",
+    "edits": [
+      {
+        "file": "plugin/tools/aiviz_choices.py",
+        "old": "asked.update(status=\"chat\", waited=False)",
+        "new": "asked.update(status=\"chat\", waited=False, messages=[{\"choice\": asked[\"recommend\"]}])"
+      }
+    ]
+  },
+  {
+    "name": "wrong-owner",
+    "why": "a pending selection goes to a neighbouring session",
+    "edits": [
+      {
+        "file": "plugin/tools/aiviz_choices.py",
+        "old": "if asked.get(\"_scope\") and asked[\"_scope\"] != scope:",
+        "new": "if False:"
+      }
+    ]
+  },
+  {
+    "name": "lost-late-reply",
+    "why": "an idle session forgets a reply when the person returns",
+    "edits": [
+      {
+        "file": "plugin/tools/aiviz_hook.py",
+        "old": "replies = answers(stage, who, \"\", scope)",
+        "new": "replies = []"
+      }
+    ]
+  }
+]

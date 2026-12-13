@@ -1,7 +1,7 @@
 {
   "name": "aiviz",
   "description": "Shows the person the work instead of telling them: a page with the map of the thing being worked on, where it changes, each part shown working with a real case, and the agent's choices.",
-  "version": "0.11.1",
+  "version": "0.12.0",
   "keywords": [
     "page",
     "progress",
@@ -25,7 +25,7 @@
       "command": "python3",
       "args": ["tools/aiviz_mcp.py"],
       "cwd": ".",
-      "env_vars": ["AIVIZ_LIVE", "AIVIZ_NAME", "AIVIZ_OPEN", "AIVIZ_PORT"],
+      "env_vars": ["AIVIZ_LIVE", "AIVIZ_NAME", "AIVIZ_OPEN", "AIVIZ_PORT", "AIVIZ_WAIT"],
       "tool_timeout_sec": 660
     }
   }

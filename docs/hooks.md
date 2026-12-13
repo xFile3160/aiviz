@@ -1,18 +1,22 @@
 # The hooks
 
-`plugin/tools/aiviz_hook.py` is one script, called with the name of the
-moment it runs at. `plugin/hooks/hooks.json` declares the six moments. The
-hooks do two things: they record the agent's work on the map so that the
-agent does not have to report it, and they hold the agent to drawing the map
-and showing what it changed.
+`plugin/hooks/hooks.json` runs `plugin/tools/aiviz_hook.py` with an event
+name. Hooks record work, keep the map current and return answers to the
+agent that asked.
 
-| Moment | Called as | What it does |
+| Host event | Argument | Purpose |
 | --- | --- | --- |
-| `SessionStart` | `started` | Gives the agent the instructions, removes what sessions that never drew left a day ago, tells you the page's address with its key, once the session's server serves it (it is given three seconds), or that another program holds the page's port. |
-| `SubagentStart` | `agent` | Tells an agent the session started the parts of the map, and to show its own. |
-| `PreToolUse` on every tool | `before` | Records what the agent is about to work on as its focus, so the page lights that part while the call runs. On the aiviz tools, adds the session's id to the call, so that the server draws on this session's picture. On `Edit`, `Write`, `apply_patch`, holds a write once when there is no map, or when three changed files are on no part. |
-| `PostToolUse` on `Edit`, `Write`, `apply_patch`, `Bash` and the aiviz tools | `changed` | Records the change, what a command changed, or the test result on its part; tells the agent what is missing; hands it your answers. |
-| `Stop`, `SubagentStop` | `stop` | Sends the agent back once if parts it changed show nothing, or files it changed are on no part; when it does end, records it as idle, and the page stops showing it at work. |
+| `SessionStart` | `started` | Remember the project, give the agent a short reminder and supply the local address if the server is ready. |
+| `UserPromptSubmit` | `prompt` | Check for a discussion and deliver late replies to the main agent. |
+| `SubagentStart` | `agent` | Describe the available parts to a new agent. |
+| `PreToolUse` | `before` | Mark the agent’s focus, route aiviz calls and check coverage before writes. |
+| `PostToolUse` | `changed` | Attach edits and observations, report missing outcomes and deliver replies. |
+| `Stop` and `SubagentStop` | `stop` | Deliver pending answers, remind the agent of missing evidence and clear activity. |
+
+Claude Code’s `CLAUDE_CODE_SESSION_ID` lets a matching main-session call
+pass through unchanged in auto mode. Child `ask` and `resolve` calls still
+need an owner ID. Other clients can supply the session via the hook or
+native MCP metadata. See [The stage](stage.md).
 
 `hooks.json` gives the hook after a tool two tool lists, one of plain names
 and one for the aiviz tools, and the hook before a tool none. The Claude
@@ -96,9 +100,10 @@ A focus lasts until the agent's next one, or its end (`idle`); calls an
 agent makes together (their focus within half a second of each other) are
 all lit until it moves on. It carries the tool and the name of the file it
 found (`what`: `Read parse.py`, `Bash test_tax.py`), never a command's text,
-which may hold a secret. The hook runs before every call, so it loads only what
-a focus needs: about 35 ms with Python's start, against 60 ms when it loaded
-the page's server too.
+which may hold a secret. For a shell call with a tool ID the hook also
+records a start time and an opaque run ID. After the call it emits
+`finish`. The page uses these pairs to draw elapsed time for overlapping
+commands. Open runs age out of the live display if a finish never arrives.
 
 ## Where a test result lands
 
@@ -111,15 +116,41 @@ by its wording:
 | build | Bazel, Flutter |
 | lint | Flutter's analyzer |
 
-One result of each kind is kept for a command: its last failure, or, with
-none, its last pass. It is recorded on the part the agent is at: the part
-its last change landed on, or the one it last updated. If the page no longer
-has that part (it was taken off, or the part whose map it is on was), the
-result is recorded on no part, and the page lists it as on no part of the
-map.
+The hook records the last failure of each kind, or the last pass if there
+was no failure. A nonzero exit code prevents a passing summary from
+counting. Common commands that print logs, such as `cat` and `grep`,
+are ignored. The patterns in `PROOFS` recognize output by wording.
+They cannot authenticate arbitrary command output.
 
-The patterns are the `PROOFS` list in `plugin/tools/aiviz_changes.py`; a new
-tool is one line there.
+A file or folder named in the command determines its part where possible.
+Otherwise the hook uses the agent’s current part or leaves the observation
+unassigned. A tracked run keeps the target from its start. The hook hashes
+the working directory, command and supplied environment to compare runs.
+An edit invalidates older checks and any run known to have started before
+that edit. An unrelated passing command leaves a current failure visible.
+
+## Measurements and counts
+
+The hook recognizes Go and Google Benchmark lines. A benchmark command
+can also print a labelled value such as `latency: 7.5 ms`. A program can
+use explicit lines for a measurement or a progress count.
+
+```text
+aiviz metric latency 7.5 ms
+aiviz progress 36/80 indexing
+```
+
+A valid count needs a positive total and a completed count within it.
+Ninja’s `[36/80]` output also works for Ninja commands. The hook reads
+the output delivered at tool completion. It keeps at most twelve unique
+measurements and the last valid count. An ambiguous repeated label and
+unit in one invocation is skipped. Equal command IDs help identify a
+series, although inputs, environment and machine load can still change.
+
+Markdown edits can carry changed headings from the supplied before and
+after text. Fenced code is ignored. A changed outline, comparable series
+or matching failure, edit and successful rerun can satisfy the reminder
+for a visual outcome without another tool call.
 
 ## Holding the agent to the picture
 
@@ -127,7 +158,8 @@ tool is one line there.
   the reason: draw the map first, then write the file again. The agent draws
   and repeats the write.
 - **A file on no part.** The agent is told at the first such file, and at
-  every third one after it. With three of them, its next write is refused once until it has
+  every third one after it. One tool call emits at most one such reminder
+  with the total and up to three recent paths. With three of them, its next write is refused once until it has
   widened the map. When it does, the files are placed on their parts.
 - **A part left bare.** When the agent's changes move from one part to
   another and the part it left shows no result, it is told once to show it
@@ -144,16 +176,25 @@ same write passes the second time, and the second stop goes through.
 
 ## Answers to choices
 
-A choice the agent is waiting on is answered inside the `ask` call. A choice
-it is no longer waiting on (it went ahead with its recommendation, or the
-wait ran out) is answered by the hooks: after the agent's next action, or
-when it is about to stop, it is told what you chose and whether that is what
-it recommended.
+The waiting `ask` call takes queued replies under a lock. After the wait,
+the next matching `PostToolUse`, `Stop` or `SubagentStop` can deliver a
+late reply. A human `UserPromptSubmit` can also deliver a reply to the
+main agent. A stopped assistant needs to resume with the same session
+identity. The page cannot start a model turn. A message can be reopened,
+while a selection closes the decision.
 
-What you write on a choice in place of choosing is handed over the same two
-ways, at once while the agent waits and by the hooks afterwards, and the
-page folds the question until you reopen it. While a tool call runs, the app holds what is typed in the chat until the call
-returns, and its `UserPromptSubmit` hook runs only then.
+A nonempty human prompt in the same session folds one unambiguous
+question into *Discussing in chat*. The hook ignores slash commands,
+metadata and child turns. It never reads the prompt as a selection and
+does not copy its words to the stage. If several questions are pending,
+they stay visible. A short notice gives the agent the relevant IDs for
+[`resolve`](tools.md#resolve). When the host queues chat behind an active
+tool call, folding occurs only after it delivers the hook. If that hook
+is unavailable, use the dismiss icon and reopen the question as needed.
+
+When a question remains open across a map change, the page checks that
+its preview still refers to existing parts or explicit additions. A stale
+preview stays off the map. The person can still reply or dismiss it.
 
 ## What the hooks remember
 

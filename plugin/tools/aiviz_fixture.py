@@ -45,11 +45,16 @@ OPTIONS = [
 ]
 
 
-def png() -> bytes:
-    """A small picture, drawn here so the fixture needs no file of its own."""
-    rows = b"".join(b"\x00" + bytes([40, 160, 120]) * 8 for _ in range(8))
+def png(width=8, height=8, pixel=None) -> bytes:
+    """Draw a synthetic RGB test frame without an image library."""
+    rows = bytearray()
+    for y in range(height):
+        rows.append(0)
+        for x in range(width):
+            rows.extend(pixel(x, y) if pixel else (40, 160, 120))
     chunk = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
-    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 8, 8, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
 
 
 def call(live, name, tool, **given):

@@ -1,8 +1,8 @@
 # The map and the tools
 
-The agent draws with three tools, served by `plugin/tools/aiviz_mcp.py`, an
-MCP server on standard input and output. The server's instructions tell the
-agent when to use each; this page is the reference.
+The MCP server in `plugin/tools/aiviz_mcp.py` exposes four tools over
+standard input and output. Use `show` for a map, `update` for a part,
+`ask` for a decision and `resolve` for its state.
 
 ## The map
 
@@ -91,12 +91,13 @@ sentence saying so. Any of them may have a `caption` (80 characters).
 | `timeline` | `tracks` maps 1–4 labels to 2–33 strictly increasing numeric boundaries each. Optional `focus` names a track. | Intervals on one scale. Pick an interval in the focus track to highlight its exact overlap with each other track. |
 | `trace` | `steps` holds 2–8 triples `[label, value, status]`. Each label has 1–30 characters and the text value up to 80. Status is `ok`, `fail` or `unknown`. | Checks in order. The card shows the first failure or gap, otherwise the last check. |
 | `case` | `in`, `out`; `was` when what comes out changed; `refused: true` when the part rightly turns the input down | One real input through the part. Each side is 300 characters at most. |
-| `same` | `caption`: what stays as it was | A part whose shape changed and whose behaviour did not. |
+| `same` | `caption` describes what stayed the same | Requires current passing tests for this part. A failure, an edit after the check or an edit during a tracked run prevents the claim. |
 | `number` | `unit`, `bars`: `[{"label", "value", "tone"}]` with `tone` `before` or `after` | A measurement before and after. |
 | `pictures` | `after`, and `before` when there is one: image files | A picture of the work. The files are copied into the stage, so they stay as they were. Only a PNG, JPEG, GIF or WebP file of 20 MB at most is accepted, recognised by its content, not its name: the page serves what is copied, so nothing else on the machine can be put there. |
 | `table` | `columns`, `rows`; a cell is a value or `{"before", "after"}` | A few values side by side. |
 | `snippet` | `after`, and `before` when there is one | A few lines of code or text (1,200 characters a side). |
 | `chart` | `series`: up to 4 of `{"label", "values"}`, 2 to 200 numbers each; `unit`; `mark`, the index of the moment that matters | A measure over time: latency, a hit rate, a count. The last value of each series is labelled. |
+| `preview` | Self-contained `html` or a local HTML `file`, up to 60,000 characters. Optional `height` from 60 to 720 pixels. | A working interface in a sandboxed frame. Include its styles and scripts inline. |
 
 `same` is the one result that could be said without being true, so it is
 checked: it is refused unless a change is recorded on the part and a test
@@ -175,48 +176,66 @@ Puts a choice to you, with every option shown.
   not a choice for the page: the agent ends its message with it.
 - `recommend` is the label of the option the agent would take.
 - `part` is the part the choice is about; the page marks it.
-- `wait` (true unless given) decides what the agent does meanwhile. Waiting,
-  the tool returns your answer, or, after `AIVIZ_WAIT` seconds without one,
-  tells the agent to go on with what does not depend on it. With
-  `wait: false` the agent goes ahead with its recommendation at once.
-  Either way, an answer that comes later is handed to the agent by the
-  hooks.
+- `wait` defaults to true. The call waits up to `AIVIZ_WAIT` seconds
+  (25 by default) and returns the answer or the question ID. On timeout
+  continue only work independent of the answer. With `wait: false` the
+  agent can proceed with the recommended option and the page marks it as
+  the agent’s leaning.
+- `replaces` is the ID of an older question on the same map from the
+  same agent. Use it when the options change. The server validates the
+  new question before superseding the old one. A queued reply prevents
+  replacement.
 
-This is how a plan is reviewed before anything is built: a map whose parts
-carry a `plan` and no change yet, and a choice whose options each show what
-they would give and what they would change.
+## `resolve`
+
+The chat hook names the relevant question IDs. After a human reply,
+use the ID to record what happened. For example, when the person answered
+in chat, the agent can send the following arguments.
+
+```json
+{"id":"123456789","state":"handled"}
+```
+
+| State | Effect |
+| --- | --- |
+| `handled` | Retire a discussed question without attributing a selection to the person. |
+| `pending` | Restore a question when the chat turn was unrelated. Only the person can undo a dismissal. |
+| `withdrawn` | Retire an obsolete question. |
+
+The owner must match. Queued replies take priority. The page never infers
+a selection from chat text. Actual page selections return to the agent
+through the waiting call or the next eligible [hook](hooks.md#answers-to-choices).
+The end of a wait, cancellation or disconnection never selects an option.
 
 ## The instructions the agent gets
 
-The server sends them when it starts, and the `SessionStart` hook repeats
-them. They are the `INSTRUCTIONS` text in `aiviz_mcp.py`; in short:
-
-- before changing anything in a task of more than a few steps, and before
-  proposing such a change and waiting for the person's word, draw the map of
-  the thing as it is, with what is planned for each part;
-- do not report changes or test results, they land by themselves;
-- when a part works, show it with a result, in the same message as the next
-  action;
-- a changed file that is on no part means the map is short: add the part;
-- a decision that is the person's goes through `ask`, not into a message,
-  with every option shown, the ones not recommended as much as the one that
-  is, and what was not run or built marked as a sketch; a plain go-ahead
-  stays in the message;
-- real names, a few words, no prose.
+`INSTRUCTIONS` in `aiviz_mcp.py` describes the workflow. `SessionStart`
+adds a short reminder. Draw real names and relationships before multi-step
+work. Let the hooks supply edits and checks. Show a missing outcome in
+the same turn as the next action. Use images or previews for screens.
+Present alternatives on one shared input, include each reason and label
+unbuilt options as sketches. Plain go-aheads stay in chat.
 
 ## Rendering and token cost
 
-The agent provides the facts. The page computes geometry, overlap, status
-labels and differences locally. Selecting a preview, replaying the journal,
-polling and editing a draft make zero model calls. A submitted reply
-becomes part of the conversation. Model-authored HTML, tool arguments,
-hook reminders and tool responses all have a token cost.
+The browser computes geometry, differences, evidence priority, timing and
+overlaps locally. Selecting a preview, replaying events, checking the meter
+and editing a draft make zero model calls. Model-authored HTML, tool
+arguments, returned text, reminders and submitted messages use context.
 
-Run `python3 dev/token_budget.py` with tiktoken installed. With `o200k_base`,
-the server instructions use 177 tokens and the compact UTF-8 tool list
-uses 1,053. The session-start hook also supplies the instructions with a
-short suffix. Hosts decide what to load, repeat or cache. These counts
-exclude host framing and do not predict billed usage.
+`python3 dev/token_budget.py` measures compact UTF-8 JSON using tiktoken’s
+`o200k_base`. The instructions use 120 tokens, the four tool definitions
+986 and the session-start reminder 28. A host including each once would
+use 1,134 tokens before its own framing. Loading, repetition, tokenization
+and caching depend on the host.
+
+The page’s bar chart separately reports the 1,106-token registration
+reference and rough live counts. A local estimator counts words, number
+groups and punctuation in arguments, responses and hook messages. It
+excludes routing fields. Earlier activity without records is unknown.
+The automatic share counts check, measurement, progress and document
+outline events out of these observations plus agent-supplied results.
+It measures the source of outcomes. Neither figure predicts a bill.
 
 The review examples measure compact JSON arguments only.
 
@@ -225,6 +244,11 @@ The review examples measure compact JSON arguments only.
 | Sampler | 85 | 249 | 300 |
 | Tickets | 65 | 140 | 140 |
 | Bakery | 64 | 138 | 152 |
+
+For a synthetic patch adding 120 unmapped files, the one reminder
+containing the count and three example paths uses 60 tokens in the same
+measurement. Path lengths and tokenizer choice affect this number.
+The page retains the full file list.
 
 Use `common` when several options share a substantial input or caption.
 The ticket example supplies complete results because only the type repeats.

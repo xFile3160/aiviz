@@ -4,69 +4,123 @@
 a decision.** aiviz is a plugin for Claude Code and Codex. Its local
 browser page follows the work as it happens.
 
-## Try a decision
+## See the change
 
-Imagine building a drum sampler. Should the pads play whole beats or
-start at each drum hit? Select **Beat 2** in the demo. The highlighted
-pieces of slices 2, 3 and 4 play during that beat. Switch to **On the
-beat** to see how the cuts move and which parts of the sampler would change.
+The drum sampler below has a problem. Its loudest peaks cross the two
+guide lines. Drag the divider in **Limiter** to see which hits a limiter
+catches. The map underneath shows where the limiter sits in the audio path.
 
-![Beat 2 selected in the sampler, with three affected parts highlighted](docs/images/sampler.png)
+![The same loop before and after limiting, split at a draggable divider](docs/images/limiter.png)
 
-Run this from a checkout and open `review.html` in your browser. The
-sampler, ticket desk and bakery are fictional. The demo uses the plugin
-renderer and simulates replies.
+Try all ten fictional examples in one offline page. From a checkout run
+the command below, then open `review.html` in a browser. The examples use
+the plugin renderer with simulated replies. They need no coding assistant.
 
 ```bash
 python3 dev/review.py review.html
 ```
 
-- **Preview** any option. The recommendation and reason stay visible while
-  you compare. The agent’s leaning tells you when it is proceeding.
-- **Choose** submits your selection. To ask a question, type or use the
-  microphone where available. Review the draft and press the send arrow.
-  The question folds away and you can reopen it.
-- **Inspect** a part to see the example, checks and code behind it.
+## Make a decision
+
+Select **Sampler** and tap **Beat 2**. Three slices overlap that beat.
+Preview **On the beat** to move the cuts. The same input stays on screen
+so you can see which pads would sound different.
+
+![Beat 2 selected in the sampler with three affected parts highlighted](docs/images/sampler.png)
+
+- **Preview** any option. The recommendation and reason stay visible.
+  *Agent’s leaning* means the agent is already proceeding with that option.
+  *Sketch* marks a proposed result.
+- **Choose** sends your selection. To discuss it, type or dictate a draft
+  where supported, review it and press the send arrow.
+- **Reply in chat** in the demo simulates a new turn in your coding
+  assistant. A single open question folds into recent decisions. You can
+  reopen it. Only an explicit selection picks an option on the page.
+  Several open questions stay visible until disambiguated.
+- **Still open** means the agent’s wait ended. You can still reply.
+  The next eligible hook in the same agent session picks up your answer.
+  A reply cannot wake a stopped assistant. Resume that session in chat to
+  deliver it. Find delivered replies under **Recent decisions**.
 
 ## How aiviz decides what to draw
 
-The agent supplies a map and structured results. Hooks associate edits,
-checks and agent activity with the relevant parts. The browser draws the
-links, compares values and computes overlaps locally. Switching options,
-exploring a result and replaying events require zero model calls.
+**Follow outcomes** puts one decision or outcome above the map. File reads move the
+agent markers without replacing that outcome. **Pin** holds a part steady.
+**Overview** gives the space back to the map. The info icon explains
+why aiviz chose a view.
 
-Three layouts cover different kinds of work. A **map** follows dependencies,
-a **board** groups independent pieces by progress, and a **story** follows
-an investigation. Each part can show one of [ten result types](docs/tools.md#results).
+For example, **Timing** shows the same reverb benchmark run five times.
+The page compares the first and latest values, keeping the small regression
+in the middle visible. Select a point to jump to its event.
 
-| What you want to understand | What aiviz can show |
+![Five reverb measurements with latency falling from 12.5 to 7.5 milliseconds](docs/images/timing.png)
+
+**Recovery** shows a failed test, an edit and a passing rerun together
+only when the command, part and order of events match. Tap each step to
+see the evidence at that moment. A different passing test cannot clear
+a current failure.
+
+![An unsuccessful rounding check, the tax edit and the passing rerun](docs/images/recovery.png)
+
+The agent supplies names and relationships. Three layouts cover the
+structure of the work. A **map** follows dependencies in Routing, a
+**board** groups independent pieces by progress in Workers, and a
+**story** shows findings in order in Guide.
+Hooks attach edits, checks, measurements and agent activity. The agent can
+also supply [ten types of result](docs/tools.md#results).
+
+To inspect every case, generate the separate gallery and open `views.html`.
+In **Automatic**, use the map list to try 12 situations the page recognizes
+from recorded events and the agent’s map. **Agent** shows all 10 result
+formats with supplied examples. The same visual can serve several
+situations, such as a single check and a failed check.
+
+```bash
+python3 dev/review.py views.html --views
+```
+
+| What you want to understand | What the page can show |
 | --- | --- |
-| What happens with this input? | A case with the previous and current output |
-| What happened when? | A timeline with selectable intervals and exact overlaps |
-| Which check failed? | A trace of verified, failed and unverified steps |
-| Did the numbers improve? | Bars for measurements or a chart for a series |
-| What differs between options? | A comparison table or a code snippet with changes marked |
-| What does it look like? | Before and after pictures or an interactive HTML preview |
-| Did a refactor preserve behavior? | An unchanged result backed by passing checks |
-
-A paid order can still have a missing ticket. Here the PDF step failed.
-The email step is unverified. The trace keeps that distinction visible.
-
-![Payment passed, the ticket PDF failed and email delivery is unverified](docs/images/tickets.png)
+| What does this input do? | A case with the previous and current output |
+| What overlaps? | A timeline with selectable intervals and exact intersections |
+| How far did this get? | A trace of verified, failed and unverified steps |
+| What changed in the design? | Added and removed links, or the parts affected by an option |
+| What changed in the files? | A short diff, changed headings or a batch of generated files |
+| Are we making progress? | Elapsed time by agent, or a reported count with a real total |
+| What differs between options? | A table, highlighted code, measurements or a chart |
+| How does it look? | A before/after slider for matching images or a sandboxed preview |
+| Did a refactor preserve behavior? | An unchanged result backed by current passing tests |
 
 ## Review the work
 
-Open the **history clock** beside the title to reveal the event bar.
-Jump to a check, step through edits or play from the beginning. The sampler
-example shows a missed drum hit, the one-line fix and a passing check.
-Return to live with the broadcast icon or Escape.
+Open **Routing**. In the session list, choose **Audio · Dry path** to
+see the original signal route. Use **Back to live** to return to
+the proposed parallel bus. Open **Hall reverb** to inspect its own map.
+Drag to pan, use `+` or `-` to zoom, and press `0` to fit the map.
 
-![Sampler history with a threshold change and its passing check](docs/images/history.png)
+In **Workers**, the elapsed-time bars match the agents’ colours on the
+board. The arrow below the map or `F` toggles whether the map follows a
+moving agent. You can keep a result pinned while the map moves.
+
+The **history clock** reveals the event bar. Jump to a check, step through
+edits or play from the beginning. The sampler history shows a missed drum
+hit, the one-line fix and a passing check. Choose **Back to live**, the
+broadcast icon or Escape. New events keep arriving while you inspect the past.
+Use the bookmark to mark an event as reviewed. History then offers
+shortcuts to parts that changed after it.
+
+![The sampler history with a threshold change and its passing check](docs/images/history.png)
+
+The **bar chart** opens the local token estimate. Compare tool arguments,
+returned text and hook messages. A separate counter shows how many outcomes
+came from observations. Previewing options, scrubbing history and drawing
+charts make **zero extra model calls**. Agent-authored content and sent
+replies still use context. See [how the counts work](docs/tools.md#rendering-and-token-cost).
 
 ## Requirements
 
-- Python 3 on the `PATH` as `python3`. Nothing else is installed: the plugin
-  uses the standard library only, and the page is one HTML file.
+- Python 3 on the `PATH` as `python3`. The plugin uses the standard library
+  only. The page is one HTML file.
 - Claude Code, or Codex CLI.
 - A browser.
 
@@ -93,9 +147,10 @@ claude plugin update aiviz@aiviz
 Or let Claude Code do it: in a session, `/plugin`, then *Marketplaces*,
 then `aiviz`, and turn auto-update on. It is off by default for a
 marketplace you add yourself. Try `/reload-plugins` in an open
-session. Check the server version beside the page title. A long-running
-server or tab may still use earlier code. Restart the session and open
-a fresh page if needed.
+session. The version beside the title identifies the server. Check the
+bar chart for the page version and the versions last seen from the agent
+and hooks. Reload the page for a new UI. Restart a session that still
+runs an older plugin. Keep the session data for its history.
 
 To try it for one session without installing anything:
 
@@ -143,7 +198,7 @@ All are environment variables, set where the session is started.
 | `AIVIZ_PORT` | `8377` | The port of the page. |
 | `AIVIZ_LIVE` | `~/.aiviz/live` | The folder the pictures are kept in. |
 | `AIVIZ_NAME` | the folder the session started in, and the session | A fixed name for the picture: every session started with it draws on the same one. |
-| `AIVIZ_WAIT` | `600` | Seconds the agent waits for your answer to a choice before going on with what does not depend on it. |
+| `AIVIZ_WAIT` | `25` | Seconds to hold the tool open before continuing independent work. Use `0` for immediate handoff. The question stays open. |
 | `AIVIZ_OPEN` | `1` | `0` keeps the page from being opened in your browser: at a session's first map, and again when an open page lost its key to a restart. |
 
 An app can also show the page, in windows of its own, on this machine or on a
@@ -156,13 +211,13 @@ locally. The browser can offer a one-time speech pack download for
 on-device dictation. A native app can supply its own voice input. Sent
 replies reach the agent through your coding assistant.
 
-The page address carries a key, and nothing is served without it, so
-another user of the same machine cannot read it; the page gives the key
-only to a server that has shown it knows it. The pictures are plain
-files under `~/.aiviz/live/`, a folder only your user can open: for each
-change they hold the file's path and up to 1,200 characters of the code
-before and after, and for each file of the map a number for each of its
-lines. Delete a folder there to forget a picture.
+Keep the page address private. Its key grants access to the session data.
+The page checks the responding server before sending the key. Files in
+`~/.aiviz/live/` can contain paths, code excerpts, locally kept images,
+check output and submitted replies. The chat hook records a discussion
+state without copying the chat prompt. The cost log holds counts and
+versions. Use the session menu to archive or delete a picture. Clear
+the page’s site data to remove local drafts and review bookmarks.
 
 ## What it does not do
 
@@ -173,8 +228,9 @@ lines. Delete a folder there to forget a picture.
 - A file outside the folder the session started in and the one it works in
   is recorded only when a part names it. An agent's own notes are not the
   work.
-- Test results are recognised by their wording, for Bazel, Flutter, pytest,
-  unittest, Cargo, go test and Jest. Others are not recorded.
+- The [hooks](docs/hooks.md#where-a-test-result-lands) recognize specific
+  output formats. A matching command can still have different inputs.
+  A reported count describes the latest output the host delivered.
 - The map is the agent's. A part or a link it leaves out is missing from the
   picture, in Before as in Now.
 - A picture belongs to a session: a new conversation starts a new picture,
@@ -205,17 +261,20 @@ development dependencies only.
 ```bash
 python3 -m unittest discover -s dev -p '*_test.py'
 python3 dev/token_budget.py
-python3 dev/review.py review.html --images docs/images
+python3 dev/review.py review.html --images docs/images --icon plugin/.claude-plugin/icon.png
+python3 dev/replay.py --stress 105000
 ```
+
+To test the full default wait in the browser, set `AIVIZ_TEST_DEFAULT_WAIT=1`
+for the developer tests. The quick run shortens the wait in its isolated
+server. Both paths close the tool process and check that a late selection
+reaches the next hook once.
 
 See [Rendering and token cost](docs/tools.md#rendering-and-token-cost)
 for what the counts include. The plugin itself uses the standard library.
 
 ```bash
-python3 plugin/tools/aiviz_mcp_test.py
-python3 plugin/tools/aiviz_changes_test.py
-python3 plugin/tools/aiviz_model_test.py
-python3 plugin/tools/aiviz_live_test.py
+python3 -m unittest discover -s plugin/tools -p '*_test.py'
 claude plugin validate plugin
 ```
 
@@ -231,11 +290,13 @@ python3 dev/page_latency.py --base main   # in headless Chrome: line written -> 
 python3 dev/page_nav.py --base main       # maps list, zoom, Back, follow, agent ✓ and colours, old page vs new
 ```
 
-`page_nav.py` exits 1 when the new page misses one of its targets: one
-click to an earlier map and one visible click back to live, a zoom step under 8 ms, Back out of a part's map,
-the agent's part in view at least 90% of the time while zoomed in (and in
-view within 500 ms of a move), an agent's ✓ within 1 s of it ending, four
-agents in four colours, and no script errors.
+`page_nav.py` checks for one click to an earlier map and one visible
+click back to live, working browser Back, four agent colours and no
+script errors. At the 95th percentile, a zoom or pan step must take
+at most 8 ms, a move must bring the part into view within 500 ms,
+and a completion mark must appear within 1 s. The active part must
+be visible at least 90% of the time while zoomed in. A missed target
+sets exit status 1.
 
 `aiviz_model_test.py` checks the hooks against a model of the page over 400
 random sequences of an agent's work; a failing one is printed with its seed

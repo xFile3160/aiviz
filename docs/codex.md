@@ -1,7 +1,7 @@
 # Codex
 
 Codex CLI runs the same hooks and talks to the same server. The plugin
-installs both. The bundled setup was checked with Codex CLI 0.174.
+installs both.
 
 ## Setting it up
 
@@ -19,8 +19,10 @@ installs both. The bundled setup was checked with Codex CLI 0.174.
    Codex session run `/hooks` to trust the aiviz hooks. They route each call
    back to the session that made it, even when a child works in another folder.
 
-The server allows the choice tool up to 660 seconds, longer than the ten
-minutes it may wait for you.
+The bundled server allows up to 660 seconds for a call. An `ask` normally
+waits 25 seconds. Its question can still receive replies after the tool
+returns. A reply reaches the agent when the host next runs the relevant
+hook in the same session.
 
 ### Manual setup
 
@@ -32,6 +34,7 @@ If your Codex build cannot load the bundled server, declare it in
 command = "python3"
 args = ["/full/path/to/aiviz/plugin/tools/aiviz_mcp.py"]
 tool_timeout_sec = 660
+env_vars = ["AIVIZ_LIVE", "AIVIZ_NAME", "AIVIZ_OPEN", "AIVIZ_PORT", "AIVIZ_WAIT"]
 ```
 
 Without the plugin, the same hooks can be declared by hand. Copy
@@ -47,10 +50,11 @@ in one project, and replace `${CLAUDE_PLUGIN_ROOT}` in it with
 - If the session's start does not show the page's address, this prints it:
   `python3 /full/path/to/aiviz/plugin/tools/aiviz_page.py`.
 
-## What has been checked
+## Check the running version
 
-The Codex 0.174 app server discovers the bundled `show`, `update`, and
-`ask` tools after a marketplace install. A scripted Codex run drew a parent
-map and a child map and picked up late answers for both agents. The
-integration suite covers patch deletes and checks routing when two sessions
-start in the same project.
+Look for `show`, `update`, `ask` and `resolve` together. The version beside
+the title belongs to the serving process. The bar chart also shows the
+page version and the last observed tool and hook versions for the selected
+session. A blank entry means there is no observation yet. If the session
+still has older tools, start a fresh session with the updated plugin.
+You can keep the earlier picture and its history.

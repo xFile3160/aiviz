@@ -4,7 +4,39 @@ The page is one file, `plugin/page/index.html`: plain HTML, CSS and
 JavaScript, with no dependency and nothing loaded from the network. It
 follows the light or dark setting of your system.
 
-![The sampler with history open](images/history.png)
+![A ticket PDF failed after payment. Email delivery is unverified.](images/tickets.png)
+
+## Choosing a view
+
+**Follow outcomes** keeps a single question or outcome above the map. A pending
+question takes priority. An incoming failure stays in focus until an edit,
+a matching pass or material work elsewhere at least 90 seconds later.
+In the latter case the warning stays available. Reading files moves
+agent markers without changing the main outcome. The info icon explains
+the current view.
+
+- **Pin** keeps a part in focus while its evidence changes. Select another
+  part to move the pin. **Overview** leaves the map and folds questions.
+  You can always open a pending question.
+- A failed check, edit and rerun become one sequence only when the part,
+  command fingerprint and check type match, and the rerun started after
+  the edit. It records the order of events without assuming a cause.
+  Select a step to inspect it in history.
+- For repeated measurements the last 16 comparable runs form a series.
+  The part, command, directory, label and unit must agree. Select a point
+  to see that event. A single observation stands alone.
+- Elapsed time appears after three seconds for tracked commands. Multiple
+  agents get separate lanes. A missing finish ages out after ten minutes.
+  A progress bar requires a reported count with a positive total.
+- The page can also show changed Markdown headings, a short diff, a group
+  of generated files or the connections added and removed by a plan.
+  Equal-sized pictures get a draggable divider. Other pairs stay side by
+  side. Use the arrow keys to move a focused divider.
+
+The **bar chart** opens [local estimates](tools.md#rendering-and-token-cost)
+and the source of the outcomes. The page requests usage data only while
+that panel is open. It lists the page and server versions and, when
+available, the latest observed tool and hook versions for this picture.
 
 ## What it shows
 
@@ -19,8 +51,9 @@ follows the light or dark setting of your system.
     its session draws again, it starts a new picture.
     *Delete* removes its map, its history and its pictures from the machine,
     after asking once.
-  - The row counts parts to review. A waiting-choice button opens that
-    session and goes straight to its first pending choice.
+  - The row shows a queued reply or the number of parts to review.
+    A waiting-choice button opens that session and goes straight to
+    its first pending choice.
   - *Archive (n)*, under the list, shows the archived pictures in place of
     the sessions, each with the moment it was archived. One opens like any
     other, map and replay; nothing is answered there. Its dots offer
@@ -62,35 +95,33 @@ follows the light or dark setting of your system.
     it, a map when parts link and a board when they do not. Cards glide to
     their new place as the work moves on.
   - A part that a choice is about says *your choice*.
-- **Maps in the session list.** A session that draws a new map (a new
-  title) for new work keeps the earlier ones: once there are two, they are
-  listed under the open session in the list on the left, the live one marked
-  with a red dot. An earlier map shows as it was when the next began, with
-  its results, and a bar above the map says so (*Earlier map: … as it was
-  at …*) with a *Back to live* button; Escape goes back to live too. The same
-  bar shows while the history is open. On a narrow screen the list is a row
-  and the maps are left out of it.
+- **Maps in the session list.** A change in the top-level title starts a
+  new map. The list shows earlier maps under the open session. On narrow
+  screens they have a separate row that scrolls horizontally.
+  A red dot marks the live map. Select an earlier map to
+  see its results at the last event before the next map began. The bar
+  above the map gives the time. Open History to replay from that point.
+  *Back to live* or Escape restores the live pin and zoom.
 - **Zoom and pan.** Ctrl or ⌘ with the wheel, or a pinch, zooms about the
-  pointer (30% to 300%); a drag pans, a sideways swipe pans a zoomed map.
-  The buttons at the map's lower right, or `+`, `-` and `0`, zoom in, out
-  and back to fit. Zoomed in on a part that has a map of its own, past
-  220%, that map opens; zoomed out of an inner map, under 50%, it closes.
-  A double-click on such a part opens it too. The trail in the title (*map ›
-  part*) and the browser's Back go back out: the address says which map is
-  open (`&inside=<part>`), so a link opens it.
-- **Follow.** While the map is larger than its box, the view glides to the
-  part an agent has just moved to (*Follow* in the corner, or `F`, turns it on
-  and off). Your own pan, zoom or scroll pauses it until you turn it on again.
-  An overview in the corner, shown while the map is larger than its box,
-  holds the parts, a dot in each agent's colour where it works, and the box
-  you see; a click or a drag there goes to that place.
+  pointer from 30% to 300%. Drag to pan. The buttons below the map, or
+  `+`, `-` and `0`, zoom in, out and back to fit. Double-click a part with a
+  map of its own or select *Open its map*. With the wheel over the part,
+  zooming in to 220% also opens it. Zooming out to 50% returns to the
+  parent map. The title and the browser’s Back button return to the
+  parent map. A live link can name an inner map with `&inside=<part>`.
+- **Follow the agent.** The arrow below the map or `F` toggles automatic
+  movement to the active part. A manual pan, zoom or scroll pauses it.
+  This setting is independent of the result pinned above the map.
+  When the map extends beyond its frame, a miniature shows the visible
+  area and each agent’s position. Click or drag there to move the view.
 - **Before and Now.** Shown when the map has plans. *Before* draws the thing
   as it was: without the new parts, with the links of `to_before`. *Now*
   draws it as it is becoming.
-- **Since you last looked.** The page highlights edits, fresh demos, and
-  test, build, or lint outcomes that changed. Select an entry to open its
-  part or choice. *Mark reviewed* saves that point in this browser. A new
-  journal for the same session starts a new review.
+- **Since you last looked.** The bookmark in History marks the current
+  event as reviewed in this browser. The session list then counts parts
+  with newer edits, measurements, results or changed check outcomes.
+  Select a part in History to jump to its latest change. Use the bookmark
+  at the same event to clear it. A replacement journal starts a new review.
 - **Decisions** appear above the map, one expanded at a time. The page
   starts with the recommendation and its reason. *Agent’s leaning* means
   the agent proceeds with that option. *Waiting for you here* means the
@@ -100,25 +131,29 @@ follows the light or dark setting of your system.
     dashed and the surrounding parts stay visible. The map wraps on narrow
     screens. Tables highlight cells that differ, and snippets highlight
     lines unique to some options. *Choose* submits the displayed option.
-  - *Send* queues words and folds the question. *With agent* means the
-    tool or hook picked up those words. *Reopen* brings back the options
-    and your messages. Only a selection closes the choice.
+  - *Send* queues words and folds the question. Queued replies stay
+    visible. After three minutes without a session heartbeat the page
+    suggests resuming that session in chat to deliver them. When the tool
+    or hook picks up your words, the question moves to *Recent decisions*
+    with the status *With agent*. *Reopen* there brings back the options
+    and your messages. A new human chat turn can move one waiting question
+    to *Discussing in chat*. *Dismiss* puts it away without answering.
+    Both can be reopened. Completed, withdrawn and superseded decisions
+    appear under recent decisions.
   - When supported, *Speak* uses the app’s voice bridge or the browser’s
     on-device recognition for its current language. A browser may offer a
     speech pack download before requesting microphone access. Review or
     edit the draft and press *Send*. The page has no cloud speech fallback.
     Typing is always available.
-  - The browser keeps drafts through a reload. *Retry reply* resends the
-    same request ID so the server can recognize a previously saved reply.
-- **A part's panel**, below the map, after a click on the part, holds the
-  reasons behind its card: its note, what it showed over time, its checks,
-  every change in full, and the parts it is fed by and feeds (a click goes
-  there):
-  - what was last shown for it. A case is played through the part, with what
-    came out before struck through after the word *before*; a number is drawn
-    as bars; pictures are shown before and after. *Earlier results* opens
-    what was shown for it before that, each with its time: a failure the
-    agent showed on the way is there, not beside the result that stands;
+  - The browser keeps drafts, unconfirmed submissions and review points
+    in local storage when available. They survive a reload. Clear site
+    data for the page to remove them. *Retry reply* uses the same request
+    ID so the server can recognize a previously saved reply.
+- **A part’s panel** opens below the map. A separate part window uses
+  the same evidence rules. It shows the part’s name, note and files,
+  plus any result that is not already above the map.
+  - *Earlier results* opens older outcomes, including results made stale
+    by an edit.
   - its test, build and lint results, with captured output and a tool
     label when available. A later edit on the same part marks the evidence
     as stale. If the hook recorded when the command started, edits during
@@ -139,17 +174,22 @@ follows the light or dark setting of your system.
   Green and red ticks mark passing and failing checks. Purple marks a
   result. Step one event at a time with the previous and next buttons.
   Play starts from the beginning at the last event and resumes from any
-  other position. Pause holds your place while new work arrives.
+  other position. Playback groups bursts of four or more command writes.
+  You can step through individual writes. Pause holds your place while new work arrives.
   The broadcast icon, close icon and Escape dismiss history. The latest
   view restores open choices and their drafts. Closing history in an
   archived session shows its last state.
-- **Server version** beside the title identifies the responding server.
-  A tab and an already running agent can have older code.
+- The browser tab shows the page version and session title. The version
+  beside the page title identifies the server. A warning offers
+  a reload when the tab and server versions differ. Relaunch an agent
+  that still has older tools. You can keep your pictures.
 
-The page follows the journal: it asks for what is new, and the server
-holds the request until a line is written (or 20 seconds pass), so a call an
-agent makes is on the page some 10 to 20 ms after its hook records it. The
-list of sessions and the choices are asked for every second.
+The browser asks for new journal lines on a held request of up to 20
+seconds. Session lists and questions refresh separately. Failed reads
+retry with bounded delays. A brief interruption leaves the last map and
+draft in place. When a journal is replaced, its generation changes and
+the page starts again at byte zero. A changed key requires a new trusted
+address or a key supplied by the app.
 
 ## One window's worth
 
@@ -164,7 +204,10 @@ or bar at the bottom.
   failing*, *working* or *quiet*. A tile brings its session into focus.
   Sessions that had ended when the page opened share one tile; one that ends
   while it is open is dimmed where it is, so no tile moves under your hand; one
-  needing your answer never folds away. A map wider than the window keeps its
+  with an open question or queued reply stays visible. Resuming a folded
+  session reveals it. *Archive all* covers only sessions still folded.
+  The server checks again for activity and pending replies before moving
+  each one. A map wider than the window keeps its
   size and pans.
 - `view=part&stage=<name>&part=<id>`, with `&inside=<id>` for a part of a map
   inside a part: that part's panel, with *Close*.
@@ -222,10 +265,12 @@ Without `view` the page is as above.
 | `GET /api/now?since=<token>&wait=<seconds>` | Every session at once, for a page or an app that follows several: each one's title, when it began and last changed, whether it has ended, its choices, its latest test, build and lint results, who wrote last, and its state; which session to look at first (`look`); the server's clock (`now`); and a `token` that changes whenever any of it does. With `since` and `wait` (at most 25), held until the token differs from `since` or the wait ends. |
 | `GET /api/now?updates=1` | Active sessions and pending choices, with each journal's review cursor and the last material changes per part. |
 | `GET /api/<name>/journal?from=<byte>&wait=<seconds>&generation=<id>` | Complete lines, the next byte, the journal generation, the journal ID (`id`), and the server clock in milliseconds (`now`). Pass the previous generation to detect replacement even when the new journal is longer. A reset returns `next: 0`. With `wait` (at most 25), held until there is a new line or the wait ends. |
+| `GET /api/<name>/journal?from=<byte>&batch=1` | Read complete lines in chunks of about 512 KiB. While `more` is true, request the next byte immediately with the returned generation. |
+| `GET /api/<name>/usage` | Registration reference, per-tool and hook counts, recent call estimates and versions. |
 | `GET /api/<name>/asks` | Open and queued choices. `?receipts=1` includes up to five recent completed choices. |
-| `POST /api/<name>/answer` | `{"id", "choice"}` or `{"id", "says"}` with up to 2000 characters. Send the same optional `request` id on a retry. A previously accepted request returns 200 again without adding another reply. |
+| `POST /api/<name>/answer` | `{"id","choice"}`, `{"id","says"}` (up to 2,000 characters), or `{"id","action"}` with `dismiss` or `reopen`. Reuse the same optional `request` ID on retry. |
 | `GET /kept/<name>/<file>` | A picture a result or an option shows. |
-| `POST /api/<name>/archive` | Moves the picture to the archive. |
+| `POST /api/<name>/archive` | Moves the picture to the archive. With `{"ifEnded":true}`, returns 409 if active, awaiting a choice or carrying a pending reply. |
 | `POST /api/<name>/delete` | Removes the picture for good. |
 | `GET /api/archive` | The archived pictures, as `/api/stages` gives the others. |
 | `GET /api/archive/<name>/journal`, `GET /kept/archive/<name>/<file>` | An archived picture, read as the others are. |
@@ -240,13 +285,11 @@ A request that also carries `X-Aiviz-Client: app` comes from an app that
 shows the page: it does not count as a page open on this machine, so the page still
 opens here by itself as before.
 
-The choices in `/api/now` report `reply` as `queued` or `received` for
-a written reply with no selection. Both clear *needs you* for that
-question. `answered` remains null until *Choose*. Message text stays out
-of this summary.
-
-An answer chooses one of the open choice's options or queues words to hand
-to the agent. A final selection closes the choice to new replies.
+The choices in `/api/now` include `needsReply` and can report a `status`
+such as `chat` or `dismissed`. A message can have `reply` set to `queued`
+or `received`. These states remove urgency without approving an option.
+`answered` stays null until *Choose*. The summary omits message text.
+The [decision lifecycle](stage.md#choices) describes delivery and receipts.
 
 ## In an app
 
@@ -262,9 +305,10 @@ An app shows the page in its own web views, one per window, with `view` set
 (see [one window's worth](#one-windows-worth)). It adds a JavaScript object
 `AivizApp` before the page runs. The page then asks for nothing until the app
 starts it, takes its key only from the app, never from its address, marks
-every request with `X-Aiviz-Client: app`, and holds no request open, since a
-app's web views share six connections: it reads again each time the app
-says something changed.
+every request with `X-Aiviz-Client: app`, and uses short reads. The app
+normally supplies change notifications. A failed read triggers retries
+even if no further notifications arrive. When the app supplies a new key
+the view can recover in place.
 
 The page calls, when the app offers them:
 

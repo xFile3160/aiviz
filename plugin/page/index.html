@@ -2,9 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="aiviz-version" content="0.12.0">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>aiviz</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2214%22%20fill%3D%22%23191920%22%2F%3E%3Cpath%20d%3D%22M14%2022%2028%2046%2050%2016%22%20fill%3D%22none%22%20stroke%3D%22%23ac9aff%22%20stroke-width%3D%227%22%20stroke-linejoin%3D%22round%22%2F%3E%3Ccircle%20cx%3D%2214%22%20cy%3D%2222%22%20r%3D%227%22%20fill%3D%22%23ac9aff%22%2F%3E%3Ccircle%20cx%3D%2228%22%20cy%3D%2246%22%20r%3D%227%22%20fill%3D%22%23ac9aff%22%2F%3E%3Ccircle%20cx%3D%2250%22%20cy%3D%2216%22%20r%3D%2210%22%20fill%3D%22%2348d2aa%22%20stroke%3D%22%23191920%22%20stroke-width%3D%223%22%2F%3E%3C%2Fsvg%3E">
 <style>
+.part.subject:not(.sel){box-shadow:inset 0 -3px 0 var(--change)}
+#versions:not(:empty),#connection:not(:empty){padding:8px 0;color:var(--change)}
+.reply-history{font-size:13px;color:var(--soft);margin:8px 0 10px}.reply-history summary{cursor:pointer;margin:4px 0}.reply-history .ask{color:var(--ink)}
 :root{--chip-ink:#111;--bg:#131316;--card:#1c1c21;--ink:#ececf1;--soft:#9a9aa6;--line:#3a3a44;--new:#3fbf9a;--change:#9d8cf0;--remove:#e0705f;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 @media (prefers-color-scheme: light){:root{--chip-ink:#fff;--bg:#f6f6f3;--card:#fff;--ink:#1b1b1f;--soft:#6b6b76;--line:#d3d3cb;--new:#0f7a5c;--change:#5b47c4;--remove:#b5402f}}
 *{box-sizing:border-box}
@@ -108,11 +113,18 @@ h2{font-size:12px;font-weight:600;color:var(--soft);margin:18px 0 6px;text-trans
 .part{border-radius:14px;padding:10px 12px;transition:left .6s cubic-bezier(.2,.8,.2,1),top .6s cubic-bezier(.2,.8,.2,1),width .4s,height .4s,opacity .5s,background .4s,border-color .4s}
 .part .glyph{position:absolute;left:12px;top:12px;width:14px;height:14px;border-radius:50%;border:1.5px solid var(--soft);display:grid;place-items:center;font-size:10px;font-weight:800;line-height:1;color:var(--bg)}
 .part .label{position:absolute;left:32px;right:12px;top:10px}
+.part.stacked .tag{left:32px;top:30px;text-align:left}
+.part.stacked .proof{top:49px}
+.part.narrow .label{font-size:13px;left:26px;right:5px}
+.part.narrow .glyph{left:7px;width:12px;height:12px}
+.part.narrow .proof{left:8px;right:8px}
+.part.narrow.stacked .tag{left:26px}
+body[data-view] .part.stacked .proof{top:54px}
 .part.g-planned .glyph{border-style:dashed;opacity:.8}.part.g-idle .glyph{opacity:.45}
 .part.g-done .glyph{background:var(--soft);border-color:var(--soft)}
 .part.g-checked .glyph{background:var(--new);border-color:var(--new)}.part.g-checked .glyph::after{content:"✓"}
 .part.g-failing{--c:var(--remove)}.part.g-failing .glyph{background:var(--remove);border-color:var(--remove)}.part.g-failing .glyph::after{content:"!"}
-.part.g-active .glyph{background:var(--change);border-color:var(--change);animation:beat 1.2s ease-in-out infinite}
+.part.g-active .glyph{background:var(--a);border-color:var(--a);animation:beat 1.2s ease-in-out infinite}
 .part.g-ruled{opacity:.5}.part.g-ruled .label{text-decoration:line-through}.part.g-ruled .glyph::after{content:"×";color:var(--soft)}
 .part.g-ghost .glyph{border-color:var(--change);border-style:dashed}
 .part .proof{position:absolute;left:12px;right:12px;top:38px;bottom:10px;display:flex;align-items:center;overflow:hidden;white-space:normal}
@@ -157,22 +169,27 @@ html[data-app] :focus-visible{outline:2px solid var(--change);outline-offset:2px
 .who.done{background:var(--card);color:var(--a);animation:done var(--life) linear forwards}
 @keyframes done{0%,60%{opacity:1}100%{opacity:0}}
 #rail .maps{margin:2px 0 8px 12px;padding-left:8px;border-left:2px solid var(--line)}
-#rail .maps button{font-size:12px;padding:3px 8px;color:var(--soft)}
+#rail .maps button{position:relative;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere;font-size:12px;padding:4px 8px;color:var(--soft)}
+#rail .maps button:last-child{padding-right:20px}
 #rail .maps button[aria-current=true]{color:var(--ink);background:var(--card);border-color:var(--line);font-weight:600}
-#rail .maps .live{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--remove);margin-left:6px;vertical-align:1px}
+#rail .maps .live{position:absolute;top:9px;right:7px;width:7px;height:7px;border-radius:50%;background:var(--remove)}
 #past:empty{display:none}
 #past{position:sticky;top:0;z-index:6;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:0 0 12px;padding:8px 8px 8px 14px;border:1px solid var(--change);border-radius:10px;background:color-mix(in srgb,var(--change) 14%,var(--bg))}
-#past span{flex:1;min-width:0}#past b{font-weight:600}
+#past span{flex:1;min-width:0;overflow-wrap:anywhere}#past b{font-weight:600}
 #past button{background:var(--change);border-color:var(--change);color:var(--chip-ink);font-weight:600}
 .crumb{border:0;padding:0;font-size:inherit;font-weight:inherit;color:var(--change);border-radius:4px}.crumb:hover{text-decoration:underline}
 #mapwrap{position:relative}
-#map{touch-action:pan-y}#map.zoomed{overflow:hidden;cursor:grab}#map.dragging{cursor:grabbing}#map.dragging .part{pointer-events:none}
+body:not([data-view]) #map{touch-action:pan-y}#map.zoomed{overflow:hidden;cursor:grab}#map.dragging{cursor:grabbing}#map.dragging .part{pointer-events:none}
 #fit.glide{transition:transform .35s cubic-bezier(.3,.7,.2,1)}
-#nav{position:absolute;right:6px;bottom:6px;z-index:4;display:flex;align-items:flex-end;gap:6px;pointer-events:none}
-#nav[hidden]{display:none}#nav>*{pointer-events:auto}
-#zoombar{display:flex;gap:2px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:2px}
-#zoombar button{border:0;padding:2px 7px;font-size:12px;min-width:26px;border-radius:6px}
-#zoombar button.on{background:var(--line)}
+#nav{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin:9px 0}
+#nav[hidden]{display:none}
+#zoombar{display:flex;align-items:center;gap:2px;border:1px solid var(--line);border-radius:9px;padding:2px}
+#zoombar button{border:0;padding:0 6px;font-size:16px;min-width:32px;height:30px;border-radius:6px;color:var(--soft)}
+#zoombar button:hover{color:var(--ink);background:var(--card)}
+#zoombar #zoomlevel{font-size:12px;font-variant-numeric:tabular-nums;min-width:54px}
+#zoombar button.on{background:color-mix(in srgb,var(--change) 15%,var(--card));color:var(--change)}
+#zoombar #followbtn{width:32px}#zoombar svg{width:16px;height:16px}
+@media(pointer:coarse){#zoombar button,#zoombar #followbtn{min-width:40px;height:40px}}
 #mini{position:relative;background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden;cursor:pointer;touch-action:none}
 #mini[hidden]{display:none}
 #mini i{position:absolute;background:var(--line);border-radius:2px}
@@ -184,12 +201,12 @@ body[data-view] #past,body[data-view] #nav{display:none}
 .case{display:flex;align-items:center;margin:10px 0;flex-wrap:wrap;row-gap:6px}
 .chip{font-family:var(--mono);font-size:13px;border:1px solid var(--line);border-radius:16px;padding:6px 12px;max-width:40%;overflow-wrap:anywhere;background:var(--card);white-space:pre-wrap}
 .chip.bad{border-color:var(--remove);color:var(--remove)}
-.chip.out{animation:appear .4s 2.2s both}
+.chip.out{animation:appear .18s both}
 .pipe{flex:0 0 48px;height:1.5px;background:var(--soft);position:relative}
-.pipe i{position:absolute;top:-4px;left:0;width:9px;height:9px;border-radius:50%;background:var(--new);opacity:0;animation:go 1.1s ease-in-out both}
-.pipe.two i{animation-delay:1.1s}
+.pipe i{position:absolute;top:-4px;left:0;width:9px;height:9px;border-radius:50%;background:var(--new);opacity:0;animation:go .36s ease-in-out both}
+.pipe.two i{animation-delay:.36s}
 .box{border:1.5px solid var(--change);border-radius:8px;padding:7px 12px;font-weight:600;font-size:13px}
-.was{font-size:12px;color:var(--soft);margin-left:10px;animation:appear .4s 2.4s both}.was s{font-family:var(--mono)}
+.was{font-size:12px;color:var(--soft);margin-left:10px;animation:appear .18s both}.was s{font-family:var(--mono)}
 .earlier{background:none;border:0;padding:0;color:var(--soft);font-size:12px;cursor:pointer;margin:2px 0 8px}.earlier:hover{color:var(--ink)}
 .past{border-left:2px solid var(--line);padding-left:12px;margin:0 0 8px}.past .chip.out,.past .was,.still .chip.out,.still .was,.still .pipe i{animation:none}
 @keyframes go{0%{left:0;opacity:0}15%,85%{opacity:1}100%{left:calc(100% - 9px);opacity:0}}
@@ -221,6 +238,13 @@ body:has(#replay:not([hidden])) main{padding-bottom:134px}
 #controls,#eventInfo{display:flex;gap:8px;align-items:center;max-width:1080px;margin:auto}
 #eventInfo{margin-bottom:8px;font-variant-numeric:tabular-nums}
 #eventList{background:var(--card);color:var(--ink);font:inherit;border:0;max-width:75%;text-overflow:ellipsis;min-width:0}
+#reviewPoint{width:32px;height:32px;flex:none}
+#reviewPoint[aria-pressed=true]{color:var(--new)}
+#since{display:flex;align-items:center;max-width:1080px;overflow:auto;white-space:nowrap;margin:0 auto 6px;gap:8px;color:var(--soft);font-size:12px}
+#since:empty{display:none}
+#since button{color:var(--ink);background:var(--bg);padding:5px 10px}
+body:has(#replay:not([hidden]) #since:not(:empty)) main{padding-bottom:180px}
+#rail .changed-count{color:var(--new)}#rail .queued{color:var(--change)}
 #moment{color:var(--soft);margin-left:auto;white-space:nowrap;font-size:12px}
 #track{position:relative;flex:1;min-width:0;height:40px;display:flex;align-items:center}
 #scrub{position:relative;width:100%;margin:0;cursor:pointer;accent-color:var(--change)}
@@ -287,32 +311,159 @@ body[data-view="choice"] #top,body[data-view="choice"] #map,body[data-view="choi
 #note{margin:12px 0;padding:10px 14px;border:1px solid var(--remove);border-radius:10px;color:var(--remove)}
 form.say button{min-height:36px}
 @media(max-width:700px){
-body:not([data-view]) #rail{display:flex;gap:4px;overflow:auto;padding:6px;align-items:center}
-#rail .maps{display:none}#rail .row{flex:0 0 145px}#rail .row small{display:none}#rail .row button{padding-left:7px}#rail .pending{font-size:11px}
+#sessions,#rail .maps{position:relative;display:flex;gap:4px;overflow:auto;padding:6px;align-items:center}
+#rail .maps{margin:0;border-left:0;border-top:1px solid var(--line)}
+#rail .maps button{flex:1 0 145px;min-height:40px;margin:0}
+#rail .maps .live{top:calc(50% - 3.5px)}
+#rail .row{flex:0 0 145px}#rail .row small:not(.queued){display:none}#rail .row button{padding-left:7px}#rail .pending{font-size:11px}
 #rail .row.open{padding-bottom:95px}#rail .row.open .menu{top:30px}
 
 #legend{display:none}main{padding:12px 10px 24px}.ask{padding:10px}.ask .shown{padding:8px}.ask .say{gap:5px}.ask .say button{padding:4px 8px}.ask .question{font-size:16px}.ask .reason{font-size:13px}.ask .reason b{display:block}.ask .reason small{margin-left:0}.ask .opts{margin:10px 0}.ask .opt{flex:1 1 70px;font-size:13px}.ask .actions .pick{flex:auto}.trace .step{flex-basis:115px}.ask .opt .sketch{display:block;margin:0;border:none}}
-@media (max-width:700px){body{grid-template-columns:minmax(0,1fr)}#rail{border-right:0;border-bottom:1px solid var(--line)}}
+@media (max-width:700px){
+  body{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}
+  #rail{padding:0;border-right:0;border-bottom:1px solid var(--line)}
+  #rail [data-shelf]{flex:none;width:auto;margin:0}
+  .bar{grid-template-columns:25% minmax(0,1fr) 26%;gap:7px;overflow-wrap:anywhere}
+}
+
+/* One outcome above a reference map. Only details requested by the reader expand. */
+#views{display:flex;border:1px solid var(--line);border-radius:10px;padding:2px;gap:2px}
+#views button.icon{border:none;border-radius:7px;width:34px;height:32px;color:var(--soft)}
+#views .icon[aria-pressed=true]{background:color-mix(in srgb,var(--change) 15%,var(--card));color:var(--change)}
+:focus-visible{outline:2px solid var(--change);outline-offset:2px}
+#views button:hover{color:var(--ink)}
+#spot,#usage,#versions{max-width:980px;min-width:0}
+#spot:empty,#versions:empty,body[data-view] #spot,body[data-view] #views,body[data-view] #cost,body[data-view] #usage{display:none}
+#spot{border-block:1px solid var(--line);margin:12px 0 18px;padding:12px 0 16px;overflow-wrap:anywhere}
+#spot .caption{display:flex;gap:10px;align-items:center;font-size:13px;color:var(--soft);margin-bottom:12px}
+#spot .caption>b{color:var(--ink);font-size:15px;font-weight:650}
+#spot .caption .ok,#spot .ok,.evidence .ok{color:var(--new)}#spot .caption .no,#spot .no,.evidence .no{color:var(--remove)}
+#panel .evidence{margin:12px 0 16px;overflow-wrap:anywhere}
+.evidence :is(.checkpoint,.trend button):disabled{opacity:1;cursor:default}
+#spot .caption .inspect{border:0;border-left:1px solid var(--line);border-radius:0;padding:0 0 0 10px;text-align:left}
+#spot .inspect:hover{text-decoration:underline}
+#spot details{margin-left:auto;position:relative;flex:none}
+#spot details summary{list-style:none;display:grid;place-items:center;width:30px;height:30px;cursor:pointer;border-radius:7px}
+#spot summary svg{width:17px;height:17px}#spot details[open] summary{background:var(--line)}
+#spot details div{position:absolute;right:0;top:calc(100% + 4px);width:min(280px,75vw);padding:12px;background:var(--card);border:1px solid var(--line);border-radius:8px;z-index:4;color:var(--ink)}
+.evidence{min-width:0;max-height:min(480px,55vh);overflow:auto;overscroll-behavior:contain;padding:1px}
+.measure{display:flex;flex-wrap:wrap;align-items:center;gap:16px 28px;min-height:104px;font-variant-numeric:tabular-nums}
+.measure-key{display:flex;flex-direction:column;min-width:128px;max-width:100%}
+.measure-key strong{font-size:clamp(26px,3vw,42px);line-height:1.2;letter-spacing:-.04em;font-weight:580}
+.measure small,.measure-key span{font-weight:450;font-size:13px;color:var(--soft);letter-spacing:0}
+.meter-lines{flex:1 1 224px;display:grid;gap:12px;min-width:0}
+.meter-line{display:grid;grid-template-columns:44px 1fr minmax(94px,auto);gap:12px;align-items:center}
+.meter-line span{font-size:13px;color:var(--soft)}
+.meter-line b{text-align:right;font-weight:550}
+.meter-line div,.meter-line i,.lane>i,.lane i i{display:block;background:var(--line);height:10px;border-radius:3px}
+.meter-line i{background:var(--soft)}.meter-line:last-child i,.lane i i{background:var(--a,var(--change))}
+.trend{height:100px;flex:1 1 220px;min-width:0;position:relative;margin:0 8px}
+.trend button{position:absolute;transform:translate(-50%,-50%);width:23px;height:24px;display:grid;place-items:center;padding:0;border:0}
+.trend button:before{display:block;content:"";width:6px;height:6px;border-radius:50%;background:var(--new);border:1px solid var(--bg)}
+.trend button:hover:before,.trend button:focus-visible:before{width:10px;height:10px;background:var(--ink)}
+.checkpoint{text-align:left;border-width:0}
+.check-outcome .checkpoint{width:100%}
+.checkpoint:hover{background:color-mix(in srgb,var(--change) 10%,var(--card))}
+.trail{display:flex;align-items:stretch;gap:28px;padding:4px 0}
+.checkpoint{background:var(--card);padding:14px 16px;border-left:3px solid currentColor;border-radius:2px 10px 10px 2px;flex:1;min-width:0;position:relative;color:var(--soft)}
+.checkpoint b{font-size:16px;font-weight:580;display:block;color:var(--ink);margin-top:3px}
+.checkpoint small{font-size:13px;font-weight:600}
+.trail .checkpoint+.checkpoint:before{content:"→";position:absolute;left:-24px;color:var(--soft);top:calc(50% - 12px)}
+.check-outcome .cap{margin-top:6px}
+.change-file,.reported{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.change-file span{color:var(--soft);font-size:13px}.change-file .recheck{color:var(--change);margin-left:auto}
+.patch{max-height:194px;margin:10px 0 0;overflow:auto}.patch span{display:block;padding:3px 6px}.patch b{margin-right:12px}
+.outline{margin:10px 0 0;padding:0;list-style:none;display:grid;gap:5px}
+.outline li{display:flex;gap:10px;align-items:baseline}
+.outline b{font-size:12px;font-weight:550;min-width:65px;flex:none}
+.outline .changed{color:var(--change)}.routes{display:flex;gap:10px 28px;align-items:center;flex-wrap:wrap}
+.routes b{font-weight:550;margin-right:10px}.caption .warn{color:var(--remove);border-color:currentColor;padding:2px 8px}
+.reported progress{accent-color:var(--change);flex:1;min-width:120px}
+.lanes{display:grid;gap:10px}
+.lane{display:grid;grid-template-columns:minmax(60px,1fr) minmax(96px,2fr) 3fr 70px;gap:12px;align-items:center}
+.lane time{font-variant-numeric:tabular-nums;text-align:right}
+.lane span{font-size:13px;color:var(--soft)}
+.lane>i{position:relative}.lane i i{position:absolute;right:0}
+#fit path.former{stroke:var(--remove);stroke-dasharray:4 4}
+#fit path.fresh{stroke-width:2;animation:route-in .5s ease-out}
+@keyframes route-in{from{opacity:0;stroke-dasharray:2 6;stroke-dashoffset:16px}to{opacity:1;stroke-dasharray:8 0;stroke-dashoffset:0}}
+.small-metric{color:var(--change);font-size:16px;margin-left:6px}
+.batch{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.batch strong{font-size:20px;font-weight:550}.batch>div{display:flex;min-width:100px;flex:1;gap:2px;border-radius:5px;overflow:hidden}
+.batch span{height:14px;min-width:2px}.batch .added{background:var(--new)}.batch .edited{background:var(--change)}.batch .removed{background:var(--remove)}
+.batch small{font-size:13px;color:var(--soft)}
+.ask .lead .question{flex:1 1 250px}
+.ask .lead button.icon{height:30px;width:30px;border:0;color:var(--soft)}
+.ask .lead button.icon:hover{background:var(--line);color:var(--ink)}
+@media(max-width:980px){
+  #session{flex-wrap:wrap}#session h1{flex:1 1 290px}#build{display:none}
+  .trend{flex-basis:100%}
+}
+@media(max-width:700px){
+  #session{gap:7px;margin-bottom:10px}#session h1{flex-basis:100%}
+  #session #cost{margin-left:auto}
+  .trail{flex-direction:column;gap:14px}.checkpoint{padding:8px 12px}
+  .trail .checkpoint+.checkpoint:before{content:"";height:14px;width:1px;background:var(--soft);top:-14px;left:18px}
+  .lane{grid-template-columns:1fr 2fr auto;gap:4px}.lane>i{grid-row:2;grid-column:1/-1}
+  .measure-key{flex-direction:row;align-items:baseline;gap:12px;flex-wrap:wrap}
+  #spot .caption{gap:6px;flex-wrap:wrap}#spot .caption>b{font-size:14px}
+  .change-file .recheck{margin-left:0}
+  #rail{max-height:152px;overflow:auto}
+}
+@media(prefers-reduced-motion:reduce){*,*::after,*::before{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+#usage{padding:14px 0;border-block:1px solid var(--line);margin-bottom:14px;font-size:13px}
+#usage .sources{display:flex;gap:8px 18px;flex-wrap:wrap;color:var(--soft)}
+#usage .sources .no{color:var(--remove)}
+.costs{display:grid;gap:24px;grid-template-columns:1fr 1.3fr 1fr;align-items:start;padding:16px 0}
+.costs>div>div{display:flex;gap:12px;justify-content:space-between;margin-top:5px;color:var(--soft)}
+.costs strong{display:block;font-size:25px;font-weight:550;font-variant-numeric:tabular-nums}
+.costs p{color:var(--soft);margin:6px 0}
+.cost-detail{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.cost-detail small{font-size:12px;color:var(--soft);max-width:56ch}.cost-detail summary{cursor:pointer}
+.cost-detail table{font-size:12px;margin-top:12px}.cost-detail th,.cost-detail td{padding:4px 6px}
+@media(max-width:920px){.costs{grid-template-columns:1fr;gap:12px}.cost-detail{flex-direction:column}.costs strong{display:inline;margin-right:8px}}
+
+.pics.matched{display:grid;grid-template-columns:1fr;position:relative;border-radius:9px;overflow:hidden;--split:50%;background:var(--bg);max-width:980px}
+.matched figure,.matched .wipe{min-width:0;grid-area:1/1;position:relative}
+.matched figure:nth-child(2){clip-path:inset(0 0 0 var(--split))}
+.matched img{width:100%;height:auto;display:block}
+.matched figcaption{position:absolute;bottom:9px;left:10px;background:rgb(20 21 27/.84);color:#fff;padding:3px 7px;border-radius:5px}
+.matched figure:nth-child(2) figcaption{left:auto;right:10px}
+.wipe input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize;touch-action:pan-y}
+.wipe:focus-within{outline:3px solid var(--change);outline-offset:-3px;border-radius:9px}
+.wipe i{position:absolute;top:0;bottom:0;left:var(--split);width:2px;background:#fff;box-shadow:0 0 4px #0009}
+.wipe i:before{content:"↔";position:absolute;top:50%;transform:translate(-50%,-50%);color:#252532;background:white;border-radius:50%;font:600 20px/34px system-ui;text-align:center;width:34px;box-shadow:0 1px 8px #0004}
 </style>
 </head>
 <body>
-<nav id="rail"></nav>
+<nav id="rail"><div id="sessions"></div><div id="phoneMaps"></div></nav>
 <main>
 <div id="note"></div>
-<header id="session"><h1 id="title"></h1><small id="build"></small><button id="history" class="icon" aria-controls="replay" aria-expanded="false"></button></header>
+<header id="session"><h1 id="title"></h1><small id="build"></small>
+  <div id="views" role="group" aria-label="View">
+    <button id="watch" class="icon"></button><button id="hold" class="icon"></button><button id="overview" class="icon"></button>
+  </div>
+  <button id="cost" class="icon" aria-controls="usage" aria-expanded="false"></button>
+  <button id="history" class="icon" aria-controls="replay" aria-expanded="false"></button>
+</header>
 <div id="past" role="status"></div>
+<section id="usage" aria-label="Plugin activity and token estimates" hidden></section>
+<div id="versions" role="status"></div>
 <div id="connection" class="cap" role="status"></div>
-<div id="top"></div>
 <div id="asks"></div>
+<section id="spot" aria-label="In focus"></section>
+<div id="top"></div>
 <div id="mapwrap"><div id="map"><div id="fit"></div></div>
 <div id="nav" hidden><div id="mini" hidden role="img" aria-label="Overview of the map"></div>
-<div id="zoombar"><button data-zoom="out" title="Zoom out (−)" aria-label="Zoom out">−</button><button data-zoom="fit" id="zoomlevel" title="Fit the map (0)">100%</button><button data-zoom="in" title="Zoom in (+)" aria-label="Zoom in">+</button><button data-zoom="follow" id="followbtn" title="Follow the agent (F)">Follow</button></div></div></div>
+<div id="zoombar" role="group" aria-label="Map navigation"><button data-zoom="out" title="Zoom out (−)" aria-label="Zoom out">−</button><button data-zoom="fit" id="zoomlevel" title="Fit the map (0)" aria-keyshortcuts="0">100%</button><button data-zoom="in" title="Zoom in (+)" aria-label="Zoom in">+</button><button data-zoom="follow" id="followbtn" class="icon" aria-keyshortcuts="F"></button></div></div></div>
 <div id="panel"></div>
 <div id="off"></div>
 </main>
 <nav id="tiles" aria-label="Sessions"></nav>
 <section id="replay" aria-label="Session history" hidden>
-  <div id="eventInfo"><select id="eventList" aria-label="Jump to event"></select><span id="moment"></span></div>
+  <div id="since"></div>
+  <div id="eventInfo"><select id="eventList" aria-label="Jump to event"></select><span id="moment"></span><button id="reviewPoint" class="icon" hidden></button></div>
   <div id="controls">
     <button id="previous" class="icon"></button><button id="play" class="icon"></button><button id="next" class="icon"></button>
     <div id="track"><div id="marks" aria-hidden="true"></div><input id="scrub" type="range" min="1" max="1" value="1" aria-label="Session event"></div>
@@ -323,6 +474,14 @@ body:not([data-view]) #rail{display:flex;gap:4px;overflow:auto;padding:6px;align
 <script>
 const $ = id => document.getElementById(id);
 const glyphs = {
+  agent: 'M4 10 21 3l-7 17-2-8z',
+  watch: 'M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5M8 12a4 4 0 1 0 8 0 4 4 0 1 0-8 0',
+  pin: 'M15 3l6 6-3 1-5 5v4l-8-8h4l5-5zM9 15l-6 6',
+  map: 'M3 4h6v5H3zM15 15h6v5h-6zM3 15h6v5H3zM6 9v6M9 6h9v9',
+  cost: 'M3 20h18M5 16V9m7 7V4m7 12v-5',
+  info: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 11v5m0-9v.5',
+  resume: 'M5 12h14m-6-6 6 6-6 6',
+  bookmark: 'M5 21V4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v17l-7-4-7 4zM9 9l2 2 4-4',
   history: 'M3 11a9 9 0 1 1 2.5 7M3 5v6h6M12 7v5l3 2',
   previous: 'M6 5v14M18 5l-9 7 9 7z', next: 'M18 5v14M6 5l9 7-9 7z',
   play: 'M6 4v16l13-8z', pause: 'M8 5v14m8-14v14',
@@ -340,6 +499,12 @@ function setIcon(button, name, label) {
   button.setAttribute('aria-label', label);
   button.innerHTML = icon(name);
 }
+setIcon($('watch'), 'watch', 'Follow outcomes');
+setIcon($('followbtn'), 'agent', 'Follow the agent on the map (F)');
+setIcon($('hold'), 'pin', 'Pin this part');
+setIcon($('overview'), 'map', 'Map overview');
+setIcon($('cost'), 'cost', 'Plugin activity and token estimates');
+const BUILD = document.querySelector('meta[name="aiviz-version"]').content;
 setIcon($('previous'), 'previous', 'Previous event');
 setIcon($('next'), 'next', 'Next event');
 
@@ -357,7 +522,7 @@ const HUES = ['#e07b2a', '#2f86d6', '#d0447c', '#14968f', '#b8920f', '#459a45', 
 // drafts: what is being written on each choice, by its id.
 // Pin holds an explicit preview. The suggested outcome opens first on the main page.
 // away: the stages put away; shelf: the list shows them; shelved: the stage open is one of them; menu: the row whose actions are open.
-const S = {stage: null, stages: [], away: [], summaries: new Map(), shelf: false, shelved: false, menu: null, review: null, pin: null, peek: null, events: [], next: 0, generation: '', phase: 0, cursor: null, mode: 'now', inside: '', sel: null, asks: [], open: new Set(), timer: null, now: null, skew: 0, key: '', view: '', started: !window.AivizApp, lockedAt: 0, drawn: {}, views: {}, follow: true, followed: '', maps: [], mapsAt: -1, wantInside: null};
+const S = {lens:'follow', subject:null, stage: null, stages: [], away: [], summaries: new Map(), shelf: false, shelved: false, menu: null, review: null, pin: null, peek: null, events: [], next: 0, generation: '', phase: 0, cursor: null, mode: 'now', inside: '', sel: null, asks: [], open: new Set(), timer: null, now: null, skew: 0, key: '', view: '', started: !window.AivizApp, lockedAt: 0, drawn: {}, views: {}, follow: true, followed: '', maps: [], mapsAt: 0, wantInside: null};
 // In an app, the app's bridge (see docs/page.md): it hands the page its key and view with aiviz.start,
 // and opens and closes windows on the page's calls. Without it, the page is a browser's.
 const APP = window.AivizApp || null, BRIDGE = 1;
@@ -397,15 +562,39 @@ function keep(kind, stage, id, value) {
   } catch (fault) { /* the open page still keeps the value */ }
 }
 
+function inBatch(a, b) {
+  if (a?.kind !== 'write' || b?.kind !== 'write' || a.who !== b.who || a.by !== 'command' || b.by !== 'command') return false;
+  return a.batch || b.batch ? a.batch === b.batch : Math.abs(Date.parse(b.t)-Date.parse(a.t)) <= 400;
+}
+function addWrite(slot, e) {
+  const stats = slot.stats ??= {files:new Set(), added:0, removed:0, counted:false};
+  stats.files.add(e.path);
+  stats.added += e.added || 0;
+  stats.removed += e.removed || 0;
+  stats.counted ||= e.added != null;
+  if (!inBatch(slot.write.at(-1), e)) slot.batch = {added:0, edited:0, removed:0, count:0};
+  slot.batch[e.gone?'removed':e.new?'added':'edited']++;
+  slot.batch.count++;
+  slot.write.push(e);
+}
+function nextFrame(events, position) {
+  let end = position + 1;
+  while (end < events.length && inBatch(events[end-1],events[end])) end++;
+  return end-position >= 4 ? end : position+1;
+}
+
 // The journal up to a moment, as the page shows it.
 function fold(events, n, F, from = 0) {
   // focus: what each agent works on now, by who: its calls made together; focused: the journal records focus at all.
   // kinds: the agents the session started, by their kind, in the order they first did something.
   // order: the agents other than the session, as they first did something; done: those that finished, at their last focus.
-  F ??= {maps: {}, on: {}, off: [], loose: [], now: 0, focus: {}, focused: false, kinds: {}, order: [], done: {}};
-  const slot = where => F.on[where] ??= {result: [], write: [], proof: []};
+  F ??= {maps: Object.create(null), on: Object.create(null), off: [], loose: [], now: 0, focus: Object.create(null),
+    focused: false, kinds: Object.create(null), order: [], done: Object.create(null), running: new Map(), automatic: 0, supplied: 0};
+  const slot = where => F.on[where] ??= {result: [], write: [], proof: [], metric: [], progress: []};
   for (let i = from; i < n; i++) {
-    const entry = events[i], e = ['write', 'proof', 'result'].includes(entry.kind) ? {...entry, index: i} : entry;
+    const e = events[i].index === i ? events[i] : {...events[i], index:i};
+    if (e.kind === 'result') F.supplied++;
+    if (['proof', 'metric', 'progress'].includes(e.kind) || e.sections?.length) F.automatic++;
     F.now = Date.parse(e.t) || F.now;
     if (e.who && e.who !== 'main') { const kind = F.kinds[e.as || 'agent'] ??= []; kind.includes(e.who) || kind.push(e.who); F.order.includes(e.who) || F.order.push(e.who); }
     if (e.kind === 'focus') {
@@ -413,19 +602,121 @@ function fold(events, n, F, from = 0) {
       const was = F.focus[e.who];
       F.focus[e.who] = was && Date.parse(e.t) - Date.parse(was.at(-1).t) <= BURST ? [...was, e] : [e];
       F.focused = true;
-    }
-    else if (e.kind === 'idle') {
+      if (e.run) F.running.set(e.run, e);
+    } else if (e.kind === 'finish') {
+      F.running.delete(e.run);
+    } else if (e.kind === 'idle') {
+      F.focused = true;
       if (F.focus[e.who]) F.done[e.who] = {...F.focus[e.who].at(-1), doneAt: e.t};
       delete F.focus[e.who];
-    }
-    else if (e.kind === 'picture') F.maps[e.inside || ''] = e.view;
-    else if (e.kind === 'placed') {
-      [e.part, ...(e.also || [])].forEach(part => slot(key(e.inside, part)).write.push(...F.off.filter(w => w.path === e.path)));
+      for (const [id, item] of F.running) if (item.who === e.who) F.running.delete(id);
+    } else if (e.kind === 'picture') {
+      const scope = e.inside || '', ids = new Set(e.view.parts.map(p => p.id));
+      for (const p of F.maps[scope]?.parts || []) if (!ids.has(p.id)) {
+        delete F.on[key(scope,p.id)];
+        if (!scope) {
+          delete F.maps[p.id];
+          for (const where of Object.keys(F.on)) if (where.startsWith(p.id+'\u0000')) delete F.on[where];
+        }
+      }
+      F.maps[scope] = e.view;
+    } else if (e.kind === 'placed') {
+      for (const w of F.off) if (w.path === e.path)
+        for (const part of [e.part,...(e.also || [])]) addWrite(slot(key(e.inside,part)),w);
       F.off = F.off.filter(w => w.path !== e.path);
-    } else if (e.part == null) (e.kind === 'write' ? F.off : F.loose).push(e);
-    else if (slot(key(e.inside, e.part))[e.kind]) [e.part, ...(e.also || [])].forEach(part => slot(key(e.inside, part))[e.kind].push(e));
+    } else if (['proof','result','write','metric','progress'].includes(e.kind)) {
+      if (e.part == null) (e.kind === 'write' ? F.off : F.loose).push(e);
+      for (const part of [e.part ?? null,...(e.also || [])]) {
+        const at = slot(key(e.inside,part));
+        if (e.kind === 'write') addWrite(at,e);
+        else at[e.kind].push(e);
+      }
+    }
   }
   return F;
+}
+
+// Choose from evidence already in the journal. File reads only move the map's markers.
+function evidence(slot) {
+  if (!slot) return null;
+  const check = verdict(slot), write = slot.write.at(-1);
+  if (check && !check.ok) return {kind:'failure', e:check};
+  const latest = [slot.result.at(-1), slot.metric.at(-1), slot.progress.at(-1), check, write]
+    .filter(e => e && (e === write || !changedSince(e, slot.write)))
+    .sort((a,b) => b.index - a.index)[0];
+  if (!latest) return null;
+  if (latest.kind === 'proof') {
+    // A path is a sequence of observations. Only a matching command started after the edit is a rerun.
+    const failure = latest.check && slot.proof.findLast(p => !p.ok && p.what === latest.what && p.check === latest.check && p.index < latest.index);
+    if (failure && write?.index > failure.index && latest.started && latest.started >= write.t)
+      return {kind:'retest', e:latest, failure, write};
+    const shown = slot.result.at(-1);
+    if (shown && !changedSince(shown,slot.write)) return {kind:'result', e:shown, check};
+    return {kind:'check', e:latest};
+  }
+  if (latest.kind === 'metric') {
+    const matches = latest.check ? slot.metric.filter(m => m.check === latest.check && m.unit === latest.unit && m.label === latest.label
+        && typeof m.value === 'number' && Number.isFinite(m.value) && !slot.write.some(w => m.started && m.started < w.t && w.index < m.index)) : [latest];
+    const points = matches.slice(-16);
+    return {kind:points.length > 1 ? 'comparison' : 'metric', e:latest, points};
+  }
+  if (latest.kind === 'write') {
+    const previous = slot.proof.at(-1) || slot.result.at(-1) || slot.metric.at(-1);
+    if (slot.batch?.count >= 4) return {kind:'batch', e:latest, batch:slot.batch, previous};
+    return {kind:latest.sections?.length ? 'sections' : 'edit', e:latest, previous};
+  }
+  return {kind:latest.kind, e:latest};
+}
+
+function linksOf(view) {
+  const changes = [], by = new Map(view.parts.map(p => [p.id, p]));
+  for (const p of view.parts) {
+    const before = p.plan === 'new' ? [] : p.to_before || p.to || [], after = p.plan === 'remove' ? [] : p.to || [];
+    for (const id of new Set([...before,...after])) {
+      const dest = by.get(id);
+      if (!dest) continue;
+      const was = before.includes(id) && dest.plan !== 'new', now = after.includes(id) && dest.plan !== 'remove';
+      if (was !== now) changes.push({from:p, to:dest, added:now});
+    }
+  }
+  return changes;
+}
+
+function attention(F, inside, now, pinned = null) {
+  const view = F.maps[inside];
+  if (!view) return null;
+  let outcome = null, alert = null;
+  // A parent map also surfaces a result produced inside its part.
+  const parts = view.parts.flatMap(p => [{part:p, inside}, ...(!inside && !pinned && F.maps[p.id]
+    ? F.maps[p.id].parts.map(child => ({part:child, inside:p.id, parent:p})) : [])]);
+  if (!inside && !pinned) parts.push({part:{id:null,label:'Session'}, inside:''});
+  for (const where of parts) {
+    if (pinned && where.part.id !== pinned) continue;
+    const slot = F.on[key(where.inside,where.part.id)], item = evidence(slot);
+    if (!item) continue;
+    if (item.kind === 'failure') {
+      if (!alert || item.e.index > alert.e.index) alert = {...where,...item,slot};
+    } else if (!outcome || item.e.index > outcome.e.index) outcome = {...where,...item,slot};
+  }
+  // Give a new failure priority. Only actual later work can displace it, never the clock alone.
+  if (alert && (!outcome || outcome.e.index < alert.e.index || Date.parse(outcome.e.t) - Date.parse(alert.e.t) < WARM)) return alert;
+  const runs = [...F.running.values()].filter(e => {
+    const elapsed = now-Date.parse(e.t);
+    return (e.inside || '') === inside && (!pinned || e.part === pinned) && elapsed >= 3000 && elapsed < STALE;
+  });
+  if (runs.length) {
+    const agents = new Set(runs.map(r => r.who));
+    const first = runs[0];
+    const part = runs.length === 1 && view.parts.find(p => p.id === first.part);
+    return {kind:agents.size > 1 ? 'parallel' : 'running', e:first, runs, part, inside, alert};
+  }
+  if (outcome) return {...outcome,alert};
+  if (pinned) {
+    const part = view.parts.find(p => p.id === pinned);
+    return part ? {kind:'part', part, inside} : null;
+  }
+  const links = linksOf(view);
+  return links.length ? {kind:'links', links, inside} : null;
 }
 
 // Columns by what feeds what; a part sits after everything that leads to it.
@@ -468,7 +759,21 @@ const cut = (name, most) => {
 };
 // The lines some writes put in and took out; nothing when none of them could be counted (a picture, a long file).
 const lines = writes => writes.some(w => w.added != null) ? `+${writes.reduce((n, w) => n + w.added, 0)} −${writes.reduce((n, w) => n + w.removed, 0)}` : '';
-const changedSince = (check, writes) => writes.some(w => w.index > check.index || (check.started && w.t >= check.started));
+const changedSince = (check, writes) => {
+  const last = writes.at(-1);
+  return !!last && (last.index > check.index || !!check.started && last.t > check.started);
+};
+function verdict(slot) {
+  if (!slot?.proof.length) return null;
+  const newest = new Map();
+  for (const proof of slot.proof) if (!changedSince(proof, slot.write))
+    newest.set(JSON.stringify([proof.what, proof.check]), proof);
+  let best = null;
+  for (const proof of newest.values()) {
+    if (!best || (!proof.ok && best.ok) || proof.ok === best.ok && proof.index > best.index) best = proof;
+  }
+  return best;
+}
 const TAGS = {new: ['to come', 'new'], change: ['will change', 'changed'], remove: ['will go', 'gone']};
 
 // The shape of the work: the agent's, else a map when parts lead to each other, else a board.
@@ -483,12 +788,29 @@ function arrange(view, shape, state) {
     return {at, width: L.width, height: L.height};
   }
   if (shape === 'board') {
+    const width = $('map').clientWidth;
+    if (!mode() && width < 650) {
+      const columns = [];
+      let y = ABOVE;
+      for (const [column, name] of BOARD) {
+        const members = parts.filter(p => state(p).column === column);
+        if (!members.length) continue;
+        columns.push([name, 0, y]);
+        y += 38;
+        for (const p of members) {
+          const h = column === 'todo' && !state(p).proof ? 78 : H;
+          at[p.id] = {x:0, y, w:W, h};
+          y += h + GY;
+        }
+      }
+      return {at, width:W, height:y, columns};
+    }
     const gap = 28;
     let height = 0;
     BOARD.forEach(([column], c) => {
-      let y = ABOVE + 26;
+      let y = ABOVE + 38;
       parts.filter(p => state(p).column === column).forEach(p => {
-        const h = column === 'todo' && !state(p).proof ? 58 : H;
+        const h = column === 'todo' && !state(p).proof ? 78 : H;
         at[p.id] = {x: c * (W + gap), y, w: W, h};
         y += h + GY;
       });
@@ -507,22 +829,61 @@ const ROWGAP = 44;
 function wrap(L, rows) {
   const xs = [...new Set(Object.values(L.at).map(a => a.x))].sort((a, b) => a - b), per = Math.ceil(xs.length / rows);
   const at = {}, band = {}, tops = [];
+  const margin = xs.length < Object.keys(L.at).length ? 19 : 5;
   let top = ABOVE, width = 0;
   for (let r = 0; r * per < xs.length; r++) {
     const ids = Object.keys(L.at).filter(id => Math.floor(xs.indexOf(L.at[id].x) / per) === r);
     const low = Math.min(...ids.map(id => L.at[id].y)), high = Math.max(...ids.map(id => L.at[id].y + L.at[id].h));
-    ids.forEach(id => { const a = L.at[id]; at[id] = {...a, x: a.x - xs[r * per], y: a.y - low + top}; band[id] = r; width = Math.max(width, at[id].x + a.w); });
+    for (const id of ids) {
+      const a = L.at[id], side = ids.some(peer => peer !== id && L.at[peer].x === a.x);
+      at[id] = {...a, x:a.x - xs[r*per] + margin, y:a.y - low + top, side,top,bottom:top+high-low};
+      band[id] = r;
+      width = Math.max(width, at[id].x + a.w + margin);
+    }
     tops.push(top);
     top += high - low + ROWGAP;
   }
   return {at, width, height: top - ROWGAP, band, tops};
 }
+// Turn each column into a row on a phone. A pair of branches stays side by side.
+// Larger groups connect at their sides so arrows never run through a sibling.
+function portrait(L, room) {
+  const width = Math.max(286, Math.min(560, room));
+  const xs = [...new Set(Object.values(L.at).map(a => a.x))].sort((a,b) => a-b);
+  let y = ABOVE;
+  const at = Object.create(null);
+  for (const x of xs) {
+    const ids = Object.keys(L.at).filter(id => L.at[id].x === x).sort((a,b) => L.at[a].y - L.at[b].y);
+    const pair = ids.length === 2, side = ids.length > 2;
+    const w = pair ? Math.floor((width-34)/2) : Math.min(width-38,L.at[ids[0]].w);
+    const h = L.at[ids[0]].h, bottom = y + (side ? ids.length*(h+GY)-GY : h);
+    ids.forEach((id,i) => {
+      at[id] = {x:pair ? 10+i*(w+14) : (width-w)/2, y:side ? y+i*(h+GY) : y, w,h,side,top:y,bottom};
+    });
+    y = bottom+ROWGAP;
+  }
+  return {at, width, height:y-ROWGAP, portrait:true};
+}
+function rowLink(a,b) {
+  const x = a.x+a.w/2, end = b.x+b.w/2;
+  const left = b.side ? b.x-14 : end, right = a.side ? a.x+a.w+14 : x;
+  const from = a.side ? `M${a.x+a.w} ${a.y+a.h/2} H${right}` : `M${x} ${a.y+a.h}`;
+  const to = b.side ? `V${b.y+b.h/2} H${b.x-4}` : `V${b.y-5}`;
+  const skip = b.top !== a.bottom + ROWGAP;
+  if (skip) return `${from} V${a.bottom+14} H2 V${b.top-13} H${left} ${to}`;
+  const mid = a.bottom + ROWGAP/2;
+  if (a.side || b.side) return `${from} V${mid} H${left} ${to}`;
+  const enter = Math.min(b.y-5, b.top);
+  return `${from} V${a.bottom} C${x} ${mid} ${end} ${mid} ${end} ${enter} ${to}`;
+}
 // The one proof a card shows: a failing check first, then the agent's own result, then the change, then a passing check.
 function lead(slot) {
   if (!slot) return null;
-  const check = slot.proof.at(-1), result = slot.result.at(-1), write = slot.write.at(-1);
+  const check = verdict(slot), result = slot.result.at(-1), write = slot.write.at(-1);
   if (check && !check.ok && !changedSince(check, slot.write)) return {kind: 'check', e: check};
   if (result && !changedSince(result, slot.write)) return {kind: 'result', e: result};
+  const metric = slot.metric?.at(-1);
+  if (metric && !changedSince(metric, slot.write)) return {kind:'metric', e:metric};
   if (write) return {kind: 'write', e: write};
   if (check) return {kind: 'check', e: check};
   return null;
@@ -549,9 +910,10 @@ function proofSmall(h) {
     const bar = total > 0 && total <= 60 ? `<span class="bar">${Array.from({length: total}, (_, i) => `<i class="${i < failed ? 'no' : ''}"></i>`).join('')}</span>` : '';
     return `<span class="check ${e.ok ? 'ok' : 'no'}">${bar}<span>${esc(e.what || 'tests')} · ${esc(line.slice(0, 48))}</span></span>`;
   }
+  if (h.kind === 'metric') return `<span class="intent">${esc(e.label)}</span><b class="small-metric">${esc(e.value)} ${esc(e.unit)}</b>`;
   if (h.kind === 'write') {
-    const writes = h.slot?.write?.length ? h.slot.write : [e], files = new Set(writes.map(w => w.path)).size;
-    const counted = writes.some(w => w.added != null), added = writes.reduce((n, w) => n + (w.added || 0), 0), removed = writes.reduce((n, w) => n + (w.removed || 0), 0);
+    const stats = h.slot.stats;
+    const {counted,added,removed} = stats, files = stats.files.size;
     const size = (counted ? `<b>+${added}</b> <s>−${removed}</s> · ` : '') + `${files} file${files > 1 ? 's' : ''}`;
     return `<span class="changed"><span class="what">${esc(h.note || short(e.path))}</span><span class="size">${size}</span></span>`;
   }
@@ -575,8 +937,11 @@ function proofSmall(h) {
 }
 
 function drawMap(view, F, now) {
-  const parts = view.parts, shape = shapeOf(view), fit = $('fit'), lift = mode() ? 24 : 9;
-  const by = Object.fromEntries(parts.map(p => [p.id, p])), before = S.mode === 'before' && shape === 'map';
+  const shape = shapeOf(view), fit = $('fit'), lift = mode() ? 24 : 9;
+  const room = $('map').clientWidth, upright = shape === 'map' && room < 465;
+  const before = S.mode === 'before' && shape === 'map';
+  const parts = upright && before ? view.parts.filter(p => p.plan !== 'new') : view.parts;
+  const by = Object.fromEntries(parts.map(p => [p.id, p]));
   const asked = new Set(S.cursor != null ? [] : S.asks.filter(a => needsReply(a) && (a.inside || '') === S.inside).map(a => a.part));
   // Who works where now: each agent's last focus, while it has not ended or gone quiet.
   const groups = before ? [] : Object.values(F.focus).filter(g => now - Date.parse(g.at(-1).t) < STALE), agents = groups.map(g => g.at(-1));
@@ -586,16 +951,19 @@ function drawMap(view, F, now) {
   for (const p of parts) {
     const slot = F.on[key(S.inside, p.id)], touched = !!slot?.write.length;
     const written = slot?.write.at(-1), last = F.focused ? on[p.id]?.[0] : written && now - Date.parse(written.t) < WARM ? written : null, active = !before && !!last;
-    const check = slot?.proof.at(-1), fresh = check && !changedSince(check, slot.write), done = touched || !!slot?.result.length || !!slot?.proof.length;
+    const check = verdict(slot), fresh = !!check, done = touched || !!slot?.result.length || !!slot?.proof.length || !!slot?.metric.length;
     const found = p.peek && p.shows ? {kind: 'result', e: {result: p.shows}, ghost: true} : before ? null : lead(slot);
     const proof = found && {...found, slot, note: p.note};
     const glyph = p.peek ? 'ghost' : shape === 'story' && p.plan === 'remove' ? 'ruled' : active ? 'active' : fresh && !check.ok ? 'failing' : fresh ? 'checked' : done ? 'done' : p.plan ? 'planned' : 'idle';
     states[p.id] = {slot, touched, last, active, proof, glyph, column: active || glyph === 'failing' ? 'doing' : done ? 'done' : 'todo'};
   }
-  let L = arrange(view, shape, p => states[p.id]);
+  const original = upright && before && parts.length ? {...view,parts:parts.map(p => ({...p, to:p.to_before || p.to}))} : view;
+  let L = arrange(original, shape, p => states[p.id]);
   const roomW = $('map').clientWidth, roomH = window.innerHeight - $('map').getBoundingClientRect().top - ($('tiles').offsetHeight || 0) - 12;
   const fits = M => Math.min(1, roomW / M.width, roomH / M.height);
-  if (mode() === 'map' && shape === 'map') {
+  if (upright) {
+    L = portrait(L,room);
+  } else if (mode() === 'map' && shape === 'map') {
     // The largest the map can be drawn whole: full cards before compact ones, one row of columns before two or three.
     let best = null;
     for (const compact of [false, true]) {
@@ -609,8 +977,7 @@ function drawMap(view, F, now) {
     S.compact = best.compact;
     L = best.M;
   }
-  const room = $('map').clientWidth;
-  if (!mode() && shape === 'map' && L.width > room * 1.25) {
+  if (!mode() && !upright && shape === 'map' && L.width > room * 1.25) {
     const columns = new Set(Object.values(L.at).map(a => a.x)).size;
     const perRow = Math.max(1, Math.floor(room * 1.25 * columns / L.width));
     L = wrap(L, Math.ceil(columns / perRow));
@@ -621,7 +988,9 @@ function drawMap(view, F, now) {
     scale = Math.max(0.6, Math.min(1, room / L.width, tall / L.height));
   }
   // The map as drawn to fit: your zoom and pan go on top of it (applyView).
-  S.geo = {scale, left: Math.max(0, (room - L.width * scale) / 2), width: L.width, height: L.height, at: L.at};
+  const nested = !S.inside && parts.some(p => F.maps[p.id] && !(before && p.plan === 'new'));
+  const height = L.height + (nested ? (mode() ? 24 : 12) : 0);
+  S.geo = {scale, left: Math.max(0, (room - L.width * scale) / 2), width: L.width, height, at: L.at};
   fit.style.left = S.geo.left + 'px';
   fit.style.width = L.width + 'px';
   applyView();
@@ -650,19 +1019,24 @@ function drawMap(view, F, now) {
     }
     Object.assign(card.style, {left: a.x + 'px', top: a.y + 'px', width: a.w + 'px', height: a.h + 'px'});
     card.className = 'part' + (p.plan ? ` p-${p.plan}` : '') + (!before && st.touched && !p.peek ? ' touched' : '') + (p.plan && (before || !st.touched || p.peek) ? ' planned' : '') + (view.peeking && !p.peek ? ' dim' : '')
-      + (!before && p.plan === 'remove' && st.touched ? ' gone' : '') + (before && p.plan === 'new' ? ' hide' : '') + (S.sel === p.id ? ' sel' : '') + (st.active ? ' active' : '') + ` g-${st.glyph}` + (st.proof?.ghost ? ' ghostproof' : '') + (S.compact && mode() === 'map' ? ' compact' : '');
+      + (!before && p.plan === 'remove' && st.touched ? ' gone' : '') + (before && p.plan === 'new' ? ' hide' : '') + (S.sel === p.id ? ' sel' : '') + (S.spot === p.id ? ' subject' : '') + (st.active ? ' active' : '') + ` g-${st.glyph}` + (st.proof?.ghost ? ' ghostproof' : '') + (S.compact && mode() === 'map' ? ' compact' : '');
     // What the agent does on it, or that it waits for your choice: the corner says it in a few words.
     const who = !st.active ? '' : st.last.kind === 'focus' && st.last.what ? (st.last.what.length > 24 ? st.last.what.slice(0, 23) + '…' : st.last.what) : called(F, st.last) + ' on it';
     const tag = before ? '' : p.peek ? TAGS[p.plan][0] : asked.has(p.id) ? 'your choice' : who || (!st.proof && p.plan ? TAGS[p.plan][+st.touched] : '');
     card.querySelector('.tag').textContent = tag;
     if (st.active && st.last.who) card.style.setProperty('--a', tint(F, st.last.who)); else card.style.removeProperty('--a');
-    card.querySelector('.label').textContent = p.label;
-    card.querySelector('.label').style.paddingRight = tag.length * 6 + 10 + 'px';
+    const label = p.label || p.id;
+    card.querySelector('.label').textContent = label;
+    const stacked = !card.classList.contains('compact') && tag && (tag.length * 6 + label.length * 8 > a.w - 60);
+    card.classList.toggle('stacked', !!stacked);
+    card.classList.toggle('narrow', a.w < 195);
+    card.querySelector('.label').style.paddingRight = stacked || !tag ? '0' : tag.length * 6 + 10 + 'px';
     const html = st.proof ? proofSmall(st.proof) : `<span class="intent">${esc(p.note || '')}</span>`;
     if (card.dataset.proof !== html) { card.dataset.proof = html; card.querySelector('.proof').innerHTML = html; }
-    card.title = (p.files || []).join('\n');
+    card.title = [p.label,p.note,...(p.files || [])].filter(Boolean).join('\n');
     const into = fit.querySelector(`.into[data-into="${CSS.escape(p.id)}"]`);
-    into.hidden = !!S.inside || !F.maps[p.id];
+    into.hidden = !!S.inside || !F.maps[p.id] || (before && p.plan === 'new');
+    into.setAttribute('aria-label', 'Open map for ' + label);
     Object.assign(into.style, {right: '', left: a.x + a.w - 110 + 'px', top: a.y + a.h - lift + 'px'});
   }
   fit.querySelectorAll('.part, .into').forEach(el => { if (!seen.has(el.dataset.id || el.dataset.into)) el.remove(); });
@@ -672,28 +1046,27 @@ function drawMap(view, F, now) {
     if (!L.at[id]) return;
     const a = L.at[p.id], b = L.at[id], x1 = a.x + a.w, y1 = a.y + a.h / 2, x2 = b.x - 5, y2 = b.y + b.h / 2, bend = Math.max(30, Math.abs(x2 - x1) / 2);
     let d = `M${x1} ${y1} C${x1 + bend} ${y1} ${x2 - bend} ${y2} ${x2} ${y2}`;
-    // A long link would run behind the intervening cards. Use the free margin.
-    if (L.band && Math.abs(L.band[id] - L.band[p.id]) > 1) {
-      const sx = a.x + a.w / 2, ex = b.x + b.w / 2;
-      d = `M${sx} ${a.y+a.h} v16 H2 V${b.y-12} H${ex} V${b.y-5}`;
-    } else if (L.band && L.band[id] !== L.band[p.id]) {
-      // Down from under the card, across between the rows, into the top of the card on the next.
-      const sx = a.x + a.w / 2, ex = b.x + b.w / 2, ey = b.y - 5, ym = L.tops[L.band[id]] - ROWGAP / 2, dir = Math.sign(ex - sx), r = Math.min(12, Math.abs(ex - sx) / 2);
-      d = `M${sx} ${a.y + a.h} V${ym - r} Q${sx} ${ym} ${sx + dir * r} ${ym} H${ex - dir * r} Q${ex} ${ym} ${ex} ${ym + r} V${ey}`;
+    // Cross a row in its free margin, clear of other cards in the same column.
+    if (L.portrait || (L.band && L.band[id] !== L.band[p.id])) {
+      d = rowLink(a,b);
     } else if (x2 - x1 > GX * 2) {
       const y = (L.tops?.[L.band?.[id]] || ABOVE) - 7;
       d = `M${x1} ${y1} h16 V${y} H${x2-16} V${y2} H${x2}`;
     }
     const was = (p.to_before || p.to || []).includes(id) && p.plan !== 'new' && by[id]?.plan !== 'new', is = (p.to || []).includes(id);
-    const cls = (before ? was : is) ? (!before && !was ? 'fresh' : '') : 'hide';
+    const present = is && p.plan !== 'remove' && by[id]?.plan !== 'remove';
+    const cls = (before ? was : present) ? (!before && !was ? 'fresh' : before && !present ? 'former' : '') : 'hide';
     paths += `<path class="${cls}" data-from="${esc(p.id)}" data-to="${esc(id)}" marker-end="url(#head)" d="${d}"/>`;
   }));
   const svg = fit.querySelector('svg.links');
   svg.setAttribute('width', L.width);
   svg.setAttribute('height', L.height);
-  svg.innerHTML = `<defs><marker id="head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M2 1L8 5L2 9" style="stroke:context-stroke;fill:none"/></marker></defs>${paths}`;
+  if (svg._paths !== paths) {
+    svg._paths = paths;
+    svg.innerHTML = `<defs><marker id="head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M2 1L8 5L2 9" style="stroke:context-stroke;fill:none"/></marker></defs>${paths}`;
+  }
   fit.querySelectorAll('.colname, .rail').forEach(el => el.remove());
-  (L.columns || []).forEach(([name, x]) => fit.insertAdjacentHTML('beforeend', `<div class="colname" style="left:${x + 2}px;top:${ABOVE}px">${name}</div>`));
+  (L.columns || []).forEach(([name, x, top=ABOVE]) => fit.insertAdjacentHTML('beforeend', `<div class="colname" style="left:${x + 2}px;top:${top}px">${name}</div>`));
   if (L.rail) fit.insertAdjacentHTML('beforeend', `<div class="rail" style="top:${ABOVE + 8}px;height:${L.rail - ABOVE - 16}px"></div>`);
   // Agents that finished keep a ✓ where they were, a few seconds.
   const finished = before ? [] : Object.entries(F.done).filter(([who, e]) => !F.focus[who] && now - Date.parse(e.doneAt) < DONE).map(([who, e]) => ({...e, who, done: now - Date.parse(e.doneAt)}));
@@ -806,10 +1179,11 @@ function drawMini() {
   const larger = box.x > 1 || box.y > 1 || box.x + box.w < g.width - 1 || box.y + box.h < g.height - 1;
   mini.hidden = !larger;
   if (!larger) return;
-  const m = Math.min(150 / g.width, 96 / g.height);
+  const m = Math.min(150 / g.width, 64 / g.height, Math.max(24, map.clientWidth - $('zoombar').offsetWidth - 10) / g.width);
   const html = Object.values(g.at).map(a => `<i style="left:${a.x * m}px;top:${a.y * m}px;width:${Math.max(2, a.w * m)}px;height:${Math.max(2, a.h * m)}px"></i>`).join('')
     + (g.dots || []).map((d, i) => { const a = g.at[d.part]; return `<b style="left:${(a.x + 18 + i * 6) * m}px;top:${a.y * m}px;background:${d.colour}"></b>`; }).join('') + '<u></u>';
-  if (mini.dataset.drawn !== html) { mini.innerHTML = mini.dataset.drawn = html; Object.assign(mini.style, {width: g.width * m + 'px', height: g.height * m + 'px'}); }
+  if (mini.dataset.drawn !== html) mini.innerHTML = mini.dataset.drawn = html;
+  Object.assign(mini.style, {width: g.width * m + 'px', height: g.height * m + 'px'});
   const u = mini.querySelector('u'), cx = Math.max(0, box.x), cy = Math.max(0, box.y);
   Object.assign(u.style, {left: cx * m + 'px', top: cy * m + 'px', width: Math.max(4, (Math.min(g.width, box.x + box.w) - cx) * m) + 'px', height: Math.max(4, (Math.min(g.height, box.y + box.h) - cy) * m) + 'px'});
   S.mini = m;
@@ -827,7 +1201,8 @@ function lookAt(event) {
 function setInside(id, how = 'replace') {
   S.inside = id || '';
   S.sel = null;
-  if (APP || mode()) return;
+  S.wantInside = null;
+  if (APP || mode() || S.cursor != null) return;
   const hash = new URLSearchParams(location.hash.slice(1));
   if (id) hash.set('inside', id); else hash.delete('inside');
   const to = '#' + hash;
@@ -838,14 +1213,19 @@ function setInside(id, how = 'replace') {
 function enter(id) {
   if (S.inside || !S.F?.maps[id]) return;
   const card = $('fit').querySelector(`.part[data-id="${CSS.escape(id)}"]`), r = card?.getBoundingClientRect(), box = $('map').getBoundingClientRect();
+  const {phase, generation, cursor} = S;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const open = () => {
+    // The reader may have changed sessions or moved in history during the zoom.
+    if (phase !== S.phase || generation !== S.generation || cursor !== S.cursor ||
+        S.locked || S.inside || !S.F?.maps[id]) return;
     S.views[S.stage + '\u0000'] = {z: 1, x: 0, y: 0};
     S.views[S.stage + '\u0000' + id] = {z: 1, x: 0, y: 0};
     setInside(id, 'push');
     render();
-    $('map').animate?.([{opacity: 0, transform: 'scale(.96)'}, {opacity: 1, transform: 'none'}], {duration: 220, easing: 'ease-out'});
+    if (!reduced) $('map').animate?.([{opacity: 0, transform: 'scale(.96)'}, {opacity: 1, transform: 'none'}], {duration: 220, easing: 'ease-out'});
   };
-  if (!r || matchMedia('(prefers-reduced-motion: reduce)').matches) return open();
+  if (!r || reduced) return open();
   zoomAt(r.left + r.width / 2 - box.left, r.top + r.height / 2 - box.top, Math.max(DIVE, view().z * 1.6));
   $('fit').classList.add('glide');
   setTimeout(open, 240);
@@ -854,44 +1234,43 @@ function enter(id) {
 function goOut() {
   if (!S.inside) return;
   S.views[S.stage + '\u0000'] = {z: 1, x: 0, y: 0};
-  if (!APP && !mode() && history.state?.inside === S.inside) return history.back();
+  if (S.cursor == null && !APP && !mode() && history.state?.inside === S.inside) return history.back();
   setInside('');
   render();
 }
 // The maps the session drew, in order: one begins where the session's own map takes a new title.
-function mapsOf(events) {
-  const maps = [];
-  events.forEach((e, i) => {
-    if (e.kind !== 'picture' || e.inside) return;
-    const title = e.view?.title || '';
-    if (maps.at(-1)?.title === title) return;
-    if (maps.length) maps.at(-1).end = i;
-    maps.push({title, start: i, end: events.length, t: e.t});
-  });
-  if (maps.length) maps.at(-1).end = events.length;
-  return maps;
-}
-// The session's maps, and which one the moment n shows.
 function mapsNow(n) {
-  if (S.mapsAt !== S.events.length) { S.maps = mapsOf(S.events); S.mapsAt = S.events.length; }
-  S.mapAt = S.maps.findLastIndex(m => m.start < n);
+  // Index only new events. Moving the cursor never rescans the journal.
+  const {maps, events} = S;
+  for (let i = S.mapsAt; i < events.length; i++) {
+    const e = events[i];
+    if (e.kind !== 'picture' || e.inside) continue;
+    const title = e.view?.title || '';
+    if (maps.at(-1)?.title === title) continue;
+    if (maps.length) maps.at(-1).end = i;
+    maps.push({title, start:i, t:e.t});
+  }
+  S.mapsAt = events.length;
+  if (maps.length) maps.at(-1).end = events.length;
+  S.mapAt = maps.findLastIndex(m => m.start < n);
 }
 const when = t => new Date(t).toLocaleString([], {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
 // The maps of the open session, under it in the rail, once there are two.
 function railMaps() {
   if (S.maps.length < 2 || mode()) return '';
-  return '<div class="maps" role="list" aria-label="Maps of this session">' + S.maps.map((m, i) => {
+  return '<div class="maps" role="group" aria-label="Maps of this session">' + S.maps.map((m, i) => {
     const last = i === S.maps.length - 1;
-    return `<button role="listitem" data-tab="${i}" aria-current="${i === S.mapAt}" title="${esc(m.title)} · ${esc(when(m.t))}${last ? ' · live' : ''}">${esc(m.title || 'Map ' + (i + 1))}${last ? '<span class="live" aria-label="live"></span>' : ''}</button>`;
+    return `<button data-tab="${i}" aria-current="${i === S.mapAt}" title="${esc(m.title)} · ${esc(when(m.t))}${last ? ' · live' : ''}">${esc(m.title || 'Map ' + (i + 1))}${last ? '<span class="live" aria-label="live"></span>' : ''}</button>`;
   }).join('') + '</div>';
 }
 // While the map shows the past, a bar above it says when, with the way back to live.
 function drawPast(n) {
   let html = '';
-  if (S.cursor != null && S.events.length && !mode()) {
+  if (S.cursor != null && S.events.length && !mode() && !S.locked) {
     const map = $('replay').hidden && S.mapAt < S.maps.length - 1 ? S.maps[S.mapAt] : null;
     const t = S.events[(map ? map.end : n) - 1]?.t;
-    html = `<span>${map ? `Earlier map: <b>${esc(map.title)}</b>, as` : 'History: as'} it was at ${esc(when(t))}</span><button data-live="1" title="Back to live (Esc)">Back to live</button>`;
+    const back = S.shelved ? 'Close history' : 'Back to live';
+    html = `<span>${map ? `Earlier map · <b>${esc(map.title)}</b>` : 'History'} · ${esc(when(t))}</span><button data-live="1" title="${back} (Esc)">${back}</button>`;
   }
   if (S.drawn.past !== html) $('past').innerHTML = S.drawn.past = html;
 }
@@ -973,20 +1352,171 @@ function showResult(shown, label, differs = () => false, frame = null) {
   return '';
 }
 
+const number = value => Number(value).toLocaleString(undefined, {maximumSignificantDigits:5});
+function measurement(item) {
+  const {points, e} = item, values = points.map(p => p.value);
+  const first = values[0], last = values.at(-1), delta = last-first;
+  const value = v => `${esc(number(v))} <small>${esc(e.unit)}</small>`;
+  const change = first && Number.isFinite(delta/first) ? `${delta > 0 ? '+' : ''}${number(100*delta/first)}%` : `${delta > 0 ? '+' : ''}${number(delta)} ${esc(e.unit)}`;
+  const upper = Math.max(...values, Number.MIN_VALUE);
+  const rows = [first,last].map((v,i) => `<div class="meter-line"><span>${i?'Latest':'First'}</span><div><i style="width:${100*v/upper}%"></i></div><b>${value(v)}</b></div>`).join('');
+  const samples = values.length <= 2 ? '' : points.map((p,i) => {
+    const label = `Run ${i+1} · ${esc(number(p.value))} ${esc(e.unit)}`;
+    return `<button ${mode() ? 'disabled' : `data-at="${p.index+1}"`} title="${label}" aria-label="${label}" style="left:${100*(4+292*i/(values.length-1))/300}%;top:${100*(70-60*p.value/(upper*1.15))/76}%"></button>`;
+  }).join('');
+  const trend = values.length > 2 ? `<div class="trend">${spark({unit:e.unit,series:[{values}]})}${samples}</div>` : '';
+  return `<div class="measure"><div class="measure-key"><strong>${values.length < 2 ? value(e.value) : change}</strong><span>${esc(e.label)}</span></div>`
+    + (values.length > 1 ? `<div class="meter-lines">${rows}</div>${trend}` : '<span class="cap">One measurement · No comparison yet</span>') + '</div>';
+}
+const titleOf = kind => ({
+  failure:'Check failed', retest:'Retest passed', check:'Check passed', edit:'Changed', sections:'Document changes',
+  comparison:'Measured change', metric:'Measurement', running:'In progress', parallel:'In parallel', progress:'Reported progress',
+  batch:'File changes', links:'Planned connections', result:'Outcome', part:'On the map'
+})[kind] || 'Outcome';
+function changeView(e, previous) {
+  const status = previous ? '<span class="recheck">Edited since the last result · Needs recheck</span>' : '';
+  const path = `<div class="change-file"><b>${esc(short(e.path))}</b><span>${esc(e.gone?'Removed':lines([e]))}</span>${status}</div>`;
+  if (e.sections?.length) return path + `<ul class="outline">${e.sections.slice(0,5).map(sec =>
+    `<li><b class="${sec.state === 'removed'?'no':sec.state === 'added'?'ok':'changed'}">${esc(sec.state)}</b>${esc(sec.name)}</li>`).join('')}</ul>`;
+  if (!e.before && !e.after) return path + (e.touched?.length ? `<div class="cap">${e.touched.slice(0,5).map(esc).join(' · ')}</div>` : '');
+  const all = diff(e.before||'',e.after||'').filter(([kind]) => kind);
+  // Keep both sides of a replacement even if the removed block is large.
+  const linesShown = ['del','add'].flatMap(side => all.filter(([kind]) => kind === side).slice(0,3));
+  return path + (linesShown.length ? `<pre class="patch">${linesShown.map(([kind,text]) =>
+    `<span class="${kind}"><b>${kind === 'del' ? '−' : '+'}</b>${esc(text)}</span>`).join('')}</pre>` : '')
+    + (all.length > linesShown.length ? `<span class="cap">${all.length - linesShown.length} more changed lines in this excerpt</span>` : '');
+}
+function activityView(F, item) {
+  const runs = item.runs.slice(0,5);
+  return `<div class="lanes">${runs.map(r => {
+    const name = F.maps[r.inside||'']?.parts.find(p => p.id === r.part)?.label || 'Session';
+    return `<div class="lane" style="--a:${tint(F,r.who)}"><b>${esc(called(F,r))}</b><span>${esc(name)} · ${esc(r.what || r.tool)}</span><i><i data-run="${esc(r.t)}"></i></i><time data-elapsed="${esc(r.t)}"></time></div>`;
+  }).join('')}</div>` + (item.runs.length > 5 ? `<div class="cap">+${item.runs.length-5} other commands</div>` : '');
+}
+const duration = ms => {
+  const secs = Math.max(0, Math.floor(ms/1000));
+  return secs < 60 ? secs+'s' : `${Math.floor(secs/60)}m ${String(secs%60).padStart(2,'0')}s`;
+};
+function refreshClocks(now) {
+  for (const group of document.querySelectorAll('.lanes')) {
+    const bars = [...group.querySelectorAll('[data-run]')];
+    const start = Math.min(...bars.map(b => Date.parse(b.dataset.run)));
+    for (const b of bars) b.style.left = 100*(Date.parse(b.dataset.run)-start)/Math.max(now-start,1)+'%';
+    for (const t of group.querySelectorAll('[data-elapsed]')) t.textContent = duration(now-Date.parse(t.dataset.elapsed));
+  }
+}
+function connections(links) {
+  const added = links.filter(l=>l.added), removed = links.filter(l=>!l.added);
+  const route = paths => paths.length === 1 ? `${esc(paths[0].from.label)} → ${esc(paths[0].to.label)}` : `${paths.length} links`;
+  return `<div class="routes">${removed.length?`<span><b class="no">Remove</b>${route(removed)}</span>`:''}
+    ${added.length?`<span><b class="ok">Add</b>${route(added)}</span>`:''}</div>`;
+}
+function checkPath(item) {
+  const {failure, e, write} = item;
+  const cell = (state, name, value, event) => `<button class="checkpoint ${state}" ${mode() ? 'disabled' : `data-at="${event.index+1}" title="Show this event in history"`}><small>${esc(name)}</small><b>${esc(value)}</b></button>`;
+  if (failure) return `<div class="trail">${cell('no','Failed',failure.line || failure.what,failure)}${cell('','Edited',short(write.path),write)}${cell('ok','Reran',e.line || e.what,e)}</div>`;
+  const source = e.ran && e.ran !== 'Bash' ? e.ran : e.what;
+  return `<div class="check-outcome">${cell(e.ok?'ok':'no',source,e.line || e.what,e)}${!e.ok ? '<span class="cap">Cause unverified</span>':''}</div>`;
+}
+
+function describe(F, item) {
+  const {kind, part, e} = item;
+  switch (kind) {
+    case 'metric': case 'comparison': return measurement(item);
+    case 'retest': case 'failure': case 'check': return checkPath(item);
+    case 'batch': {
+      const b = item.batch;
+      return `<div class="batch"><strong>${b.count.toLocaleString()} changes</strong><div>`
+        + ['added','edited','removed'].filter(k=>b[k]).map(k=>`<span class="${k}" style="flex:${b[k]}"></span>`).join('')
+        + '</div><small>' + ['added','edited','removed'].filter(k=>b[k]).map(k=>`${b[k].toLocaleString()} ${k}`).join(' · ')
+        + '</small></div>' + (item.previous ? '<span class="cap">Needs recheck</span>' : '');
+    }
+    case 'sections': case 'edit': return changeView(e, item.previous);
+    case 'links': return connections(item.links);
+    case 'parallel': case 'running': return activityView(F, item);
+    case 'progress': return `<div class="reported"><progress value="${Number(e.done)}" max="${Number(e.total)}"></progress><b>${esc(e.done)} of ${esc(e.total)}</b></div>`;
+    case 'result': return showResult(e.result,part.label);
+    case 'part': return `<b>${esc(part.note || part.label)}</b><div class="cap">${esc((part.files||[]).map(short).join(' · '))}</div>`;
+  }
+  return '';
+}
+function why(item) {
+  const {kind,e} = item;
+  if (kind === 'comparison') return `${item.points.length} runs with matching command, folder, part, metric and unit. Inputs and environment may still differ.`;
+  if (kind === 'retest') return 'The same check ran after this edit. This sequence does not prove what fixed it.';
+  if (kind === 'running' || kind === 'parallel') return 'Start times and elapsed time from open tool calls. No completion estimate.';
+  if (kind === 'failure') return 'A new failure takes priority. Later work on another part keeps the warning visible.';
+  if (kind === 'links') return 'Differences between the previous and proposed connections on the map.';
+  if (kind === 'progress') return 'Last count reported by a command.';
+  if (kind === 'batch') return 'Changes observed together. Open the part to inspect individual files.';
+  if (kind === 'sections') return 'Headings in the edit, limited to the supplied text.';
+  if (kind === 'part') return 'No outcome recorded for this part.';
+  return (kind === 'result' ? 'Shown by the agent' : 'Observed locally') + (e?.t ? ' · '+new Date(e.t).toLocaleTimeString() : '');
+}
+function drawSpot(F, current, now) {
+  let item = !mode() && !current && S.lens !== 'overview' ? attention(F, S.inside, now, S.subject) : null;
+  if (S.mode === 'before' && item?.kind !== 'links') item = null;
+  const focus = item?.parent || item?.part;
+  S.spot = focus?.id || null;
+  $('hold').disabled = !(S.subject || S.sel || S.spot);
+  setIcon($('hold'),'pin',S.subject ? 'Unpin part' : 'Pin this part');
+  for (const [id,lens] of [['watch','follow'],['hold','pin'],['overview','overview']])
+    $(id).setAttribute('aria-pressed',String(S.lens === lens));
+  let html = '';
+  if (item) {
+    const location = [item.parent?.label,item.part?.label].filter(Boolean).map(esc).join(' / ');
+    const detail = focus?.id ? `<button class="inspect" data-id="${esc(focus.id)}">${location}</button>` : location;
+    const category = item.kind === 'failure' ? 'no' : ['check','retest'].includes(item.kind) ? 'ok' : '';
+    const label = `<b class="${category}">${esc(titleOf(item.kind))}</b>`;
+    const alert = item.alert;
+    const warning = !alert ? '' : alert.part.id ? `<button class="warn" data-alert="${esc(alert.part.id)}" data-scope="${esc(alert.inside)}">! ${esc(alert.part.label)} failed</button>` : '<span class="no">! Session check failed</span>';
+    html = `<div class="caption">${label}${detail}${warning}${item.check?.ok ? '<span class="ok">Check passed</span>' : ''}${S.subject ? '<span>Pinned</span>' : ''}
+      <details><summary title="Why this view?" aria-label="Why this view?">${icon('info')}</summary><div>${esc(why(item))}</div></details></div>
+      <div class="evidence">${describe(F,item)}</div>`;
+  }
+  if (S.drawn.spot !== html) {
+    $('spot').innerHTML = S.drawn.spot = html;
+    $('spot').dataset.kind = item?.kind || '';
+  }
+  return item;
+}
+function setLens(lens, part = null) {
+  clearPreview();
+  S.lens = lens;
+  S.subject = lens === 'pin' ? part : null;
+  S.sel = null;
+  S.mode = 'now';
+  render();
+}
+$('watch').onclick = () => setLens('follow');
+$('overview').onclick = () => setLens('overview');
+$('hold').onclick = () => S.subject ? setLens('follow') : setLens('pin',S.sel || S.spot);
+
 function showFiles(writes, F) {
-  const files = {};
-  writes.forEach(w => (files[w.path] ??= []).push(w));
-  return Object.entries(files).map(([path, list]) => {
+  const tag = writes === F.off ? 'unmapped' : 'part', limit = S.fileLimit?.[tag] || 40;
+  const files = new Map();
+  let more = false;
+  for (let i = writes.length-1; i>=0; i--) {
+    const w = writes[i];
+    if (!files.has(w.path)) {
+      if (files.size >= limit) { more = true; continue; }
+      files.set(w.path,[]);
+    }
+    files.get(w.path).push(w);
+  }
+  const html = [...files].map(([path, list]) => {
+    list.reverse();
     const who = [...new Set(list.map(w => called(F, w)))].join(', ');
     // A command's write keeps the lines it put in, and nothing of a file that is not text.
     const code = S.open.has(path) ? list.filter(w => w.before || w.after).map(w => `<pre>${diff(w.before || '', w.after || '').map(([c, t]) => `<span class="${c}">${esc(t)}</span>`).join('\n')}</pre>`).join('') : '';
     return `<div class="row file" data-file="${esc(path)}" title="${esc(path)}"><span class="path">${esc(short(path))}</span><span class="n">${[lines(list), list.at(-1).gone ? 'gone' : list[0].new ? 'new' : ''].filter(Boolean).join(' ')}</span><span class="n">${esc(who)}</span></div>${code}`;
   }).join('');
+  return html + (more ? `<button data-more-files="${tag}">More files</button>` : '');
 }
 
 function showProofs(proofs, writes) {
-  const latest = {};
-  proofs.forEach(p => latest[p.what] = p);
+  const latest = Object.create(null);
+  proofs.filter(p => p.kind === "proof").forEach(p => latest[JSON.stringify([p.what,p.check])] = p);
   return Object.values(latest).map(p => {
     const stale = changedSince(p, writes);
     const source = p.ran ? `<span class="cap">${esc(p.ran)}</span>` : '';
@@ -1006,7 +1536,7 @@ const FOX = `<svg class="fox" viewBox="0 0 260 112" role="img" aria-label="Nothi
 <circle class="puff" cx="214" cy="84" r="4" fill="#dfe5ec" style="--dx:-10px"/><circle class="puff" cx="218" cy="82" r="3" fill="#dfe5ec" style="--dx:4px"/><circle class="puff" cx="222" cy="85" r="3.5" fill="#dfe5ec" style="--dx:12px"/>
 </svg>`;
 
-function drawPanel(view, F) {
+function drawPanel(view, F, now, primary) {
   const p = view.parts.find(p => p.id === S.sel);
   let html = '';
   if (p) {
@@ -1015,14 +1545,20 @@ function drawPanel(view, F) {
       + `<h2>${esc(p.label)}${!S.inside && F.maps[p.id] && mode() !== 'part' ? ` <button data-into="${esc(p.id)}">Open its own map</button>` : ''}</h2>`
       + (p.note ? `<div class="intent">${esc(p.note)}</div>` : '')
       + (p.files?.length ? `<div class="lives">${esc(p.files.map(short).join(', '))}${p.names?.length ? ' · ' + esc(p.names.join(', ')) : ''}</div>` : '');
-    // The last result is what the part shows now; the ones before it are its history, opened on request.
-    const [latest, ...earlier] = slot.result.slice().reverse(), past = `earlier ${S.inside}/${p.id}`;
-    html += latest ? showResult(latest.result, p.label) : '';
-    if (latest && changedSince(latest, slot.write)) html += '<div class="cap">Changed since this was shown.</div>';
+    // A part window has no main view. Show the same evidence here, once.
+    const inView = primary?.inside === S.inside && primary.part?.id === p.id;
+    const item = inView ? primary : attention(F, S.inside, now, p.id);
+    if (!inView && item && !['part','result'].includes(item.kind))
+      html += `<div class="cap">${esc(titleOf(item.kind))}</div><div class="evidence">${describe(F,item)}</div>`;
+    const earlier = slot.result.slice().reverse(), past = `earlier ${S.inside}/${p.id}`;
+    if (earlier.length && !changedSince(earlier[0], slot.write)) {
+      const latest = earlier.shift();
+      if (!inView || primary.kind !== 'result') html += showResult(latest.result, p.label);
+    } else if (earlier.length) html += '<div class="cap">Changed since the previous result.</div>';
     if (earlier.length) html += `<button class="earlier" data-earlier="${esc(past)}" aria-expanded="${S.open.has(past)}">${S.open.has(past) ? '▾' : '▸'} Earlier results (${earlier.length})</button>`
       + (S.open.has(past) ? '<div class="past">' + earlier.map(r => `<div class="cap">${new Date(Date.parse(r.t)).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}</div>${showResult(r.result, p.label)}`).join('') + '</div>' : '');
     html += showProofs(slot.proof, slot.write) + showFiles(slot.write, F);
-    if (!slot.result.length && !slot.write.length && !slot.proof.length) {
+    if (!slot.result.length && !slot.write.length && !slot.proof.length && (!item || item.kind === 'part')) {
       // Dots while the agent is at work and this part is in its plan or under its hands; else nothing is on its way.
       const t = S.now?.stages?.find(t => t.name === S.stage);
       const coming = t && !t.ended && t.state === 'working' && (!!p.plan || Object.values(F.focus).some(g => g.at(-1).part === p.id && (g.at(-1).inside || '') === S.inside));
@@ -1032,7 +1568,7 @@ function drawPanel(view, F) {
   // Opening a file or the earlier results draws the panel again: what it already showed does not play again.
   if (S.drawn.panel !== html) { $('panel').className = S.still ? 'still' : ''; $('panel').innerHTML = S.drawn.panel = html; }
   S.still = false;
-  const off = S.inside || S.mode === 'before' ? '' : (F.off.length ? '<h2>Changed, on no part of the map</h2>' + showFiles(F.off, F) : '') + (F.loose.length ? '<h2>Test results, on no part of the map</h2>' + showProofs(F.loose, F.off) : '');
+  const off = S.inside || S.mode === 'before' ? '' : (F.off.length ? '<h2>Changed, on no part of the map</h2>' + showFiles(F.off, F) : '') + (F.loose.some(e => e.kind === 'proof') ? '<h2>Test results, on no part of the map</h2>' + showProofs(F.loose, F.off) : '');
   if (S.drawn.off !== off) $('off').innerHTML = S.drawn.off = off;
 }
 
@@ -1040,7 +1576,10 @@ function drawPanel(view, F) {
 const sending = new Set(), replyErrors = new Map();
 const replyKey = (stage, id) => JSON.stringify([stage, id]);
 
-const replyStatus = a => a.reply === 'received' ? 'With agent' : 'Reply queued';
+const ended = () => S.summaries?.get(S.stage)?.ended;
+const queued = short => ended() ? 'Queued · Resume this session in chat to deliver.' :
+  short ? 'Reply queued' : 'Queued for the next agent action.';
+const replyStatus = a => a.reply === 'received' ? 'With agent' : queued(true);
 
 function drawAsks(view, current, selected) {
   const open = [], closed = [];
@@ -1050,14 +1589,22 @@ function drawAsks(view, current, selected) {
     const start = `<div class="ask" id="ask-${esc(a.id)}" tabindex="-1"><b>${esc(a.question)}</b>`;
     const problem = replyErrors.get(id);
     const pending = draft.retry ? `<div class="delivery${problem ? ' unsent' : ''}" role="status">${busy ? 'Sending…' : esc(problem?.text || 'Reply not confirmed.')} ${busy ? '' : `<button data-retry="${esc(a.id)}">Retry reply</button>${problem?.refused ? ` <button data-keep-draft="${esc(a.id)}">${draft.text ? 'Keep draft' : 'Dismiss'}</button>` : ''}`}</div>` : '';
+    if (settled(a) && !a.answered) {
+      const label = {handled:'Handled in chat',superseded:'Replaced',withdrawn:'Withdrawn'}[a.status];
+      closed.push(`${start}<div class="cap">${esc(label)} · No option selected here</div>${draft.text ? `<div class="said">Unsent draft · ${esc(draft.text)}</div>`:''}</div>`);
+      continue;
+    }
     if (a.answered) {
-      const receipt = `${start}<div class="cap">You chose ${esc(a.answered)}. ${delivery?.received ? 'Handed to the agent.' : 'Waiting for the agent to receive it.'}</div>${pending}${draft.text ? `<div class="said">Unsent draft: ${esc(draft.text)}</div>` : ''}</div>`;
+      const receipt = `${start}<div class="cap">You chose ${esc(a.answered)}. ${delivery?.received ? 'Handed to the agent.' : queued(false)}</div>${pending}${draft.text ? `<div class="said">Unsent draft: ${esc(draft.text)}</div>` : ''}</div>`;
       (delivery?.received && !draft.retry && !draft.text ? closed : open).push(receipt);
       continue;
     }
     if (a !== current) {
-      const status = a.reply ? replyStatus(a) : 'Decision pending';
-      open.push(`<div class="ask folded" id="ask-${esc(a.id)}"><b>${esc(a.question)}</b><span class="cap">${status}${draft.text ? ' · Draft' : ''}</span><button data-review="${esc(a.id)}">${a.reply ? 'Reopen' : 'Review'}</button>${pending}</div>`);
+      const quiet = a.status === 'chat' || a.status === 'dismissed';
+      const status = quiet ? (a.status === 'chat' ? 'Discussing in chat' : 'Dismissed') : a.reply ? replyStatus(a) : 'Decision pending';
+      const see = quiet ? `data-resume="${esc(a.id)}"` : `data-review="${esc(a.id)}"`;
+      const row = `<div class="ask folded" id="ask-${esc(a.id)}"><b>${esc(a.question)}</b><span class="cap">${status}${draft.text ? ' · Draft' : ''}</span><button ${see}>${a.reply || quiet ? 'Reopen' : 'Review'}</button>${pending}</div>`;
+      ((quiet || a.reply === 'received') && !pending && !draft.text ? closed : open).push(row);
       continue;
     }
     const here = (a.inside || '') === S.inside;
@@ -1071,12 +1618,15 @@ function drawAsks(view, current, selected) {
     const marks = o => o.shows.type === 'table' ? differs(o.shows.rows) : o.shows.type === 'snippet' ? odd : undefined;
     const recommended = a.options.find(o => o.label === a.recommend) || selected;
     const allSketch = a.options.every(o => o.sketch);
-    const status = a.reply ? replyStatus(a) : a.leaning ? `Agent’s leaning · Proceeding with ${esc(a.recommend)}` : a.waited ? 'Waiting for you here' : 'Open · Agent can continue';
+    const status = a.reply ? replyStatus(a)
+      : a.waited ? 'Waiting for you here'
+      : ended() ? (a.leaning ? 'Agent’s leaning' : 'Still open') + ' · No recent activity'
+      : a.leaning ? 'Agent’s leaning · In progress' : 'Still open · Reply anytime';
     const impact = here && selected.parts?.length && S.peek ? selected.parts.map(p => view.parts.find(v => v.id === p.id)?.label || p.label || p.id) : [];
     const ready = mode() !== 'choice' || S.pin?.ask === a.id;
     const reason = selected === recommended ? '' : esc(selected.why);
-    const summary = impact.length ? `<div class="cap">Map preview · ${impact.map(esc).join(' · ')}</div>` : '';
-    open.unshift(`<div class="ask" id="ask-${esc(a.id)}" tabindex="-1"><div class="lead"><b class="question">${esc(a.question)}${allSketch ? '<span class="sketch">sketch</span>' : ''}</b><span class="status">${status}</span>${a.reply ? `<button data-fold="1" class="icon" title="Close" aria-label="Close">${icon('close')}</button>` : ''}</div>`
+    const summary = S.previewStale ? '<div class="cap">Map changed · Preview unavailable</div>' : impact.length ? `<div class="cap">Map preview · ${impact.map(esc).join(' · ')}</div>` : '';
+    open.unshift(`<div class="ask" id="ask-${esc(a.id)}" tabindex="-1"><div class="lead"><b class="question">${esc(a.question)}${allSketch ? '<span class="sketch">sketch</span>' : ''}</b><span class="status">${status}</span><button ${a.reply ? 'data-fold="1"' : `data-dismiss="${esc(a.id)}"`} class="icon" title="${a.reply?'Close':'Dismiss without choosing'}" aria-label="${a.reply?'Close':'Dismiss without choosing'}"${draft.retry?' disabled':''}>${icon('close')}</button></div>`
       + `<div class="reason"><b>Recommended · ${esc(a.recommend)}</b><small>Why</small>${esc(recommended.why)}</div>`
       + '<div class="opts" role="group" aria-label="Preview an option">' + a.options.map(o =>
         `<button class="opt" aria-pressed="${o === selected}" data-peek="${esc(a.id)}" data-option="${esc(o.label)}">${esc(o.label)}${o.sketch && !allSketch ? '<span class="sketch">sketch</span>' : ''}</button>`).join('') + '</div>'
@@ -1086,9 +1636,9 @@ function drawAsks(view, current, selected) {
         const messages = a.messages?.filter(m => m.says) || [], message = messages[i - (a.said.length - messages.length)];
         return `<div class="said">You wrote: ${esc(said)}${message ? `<div class="cap">${message.received ? 'Handed to the agent.' : 'Waiting for the agent to receive it.'}</div>` : ''}</div>`;
       }).join('')
-      + `<form class="say" data-say="${esc(a.id)}"><input name="says" maxlength="2000" autocomplete="off" aria-label="Ask or say something else" placeholder="Ask or reply without choosing" value="${esc(draft.text || '')}">${voiceButton(a)}<button class="icon send" title="Send reply" aria-label="Send reply"${draft.retry ? ' disabled' : ''}>${icon('send')}</button></form><div class="voice" role="status"></div>${pending}</div>`);
+      + `<form class="say" data-say="${esc(a.id)}"><input name="says" maxlength="2000" autocomplete="off" aria-label="Ask or say something else" placeholder="Ask or reply" value="${esc(draft.text || '')}">${voiceButton(a)}<button class="icon send" title="Send reply" aria-label="Send reply"${draft.retry ? ' disabled' : ''}>${icon('send')}</button></form><div class="voice" role="status"></div>${pending}</div>`);
   }
-  const html = open.join('') + (closed.length ? `<details${$('asks').querySelector('details.reply-history')?.open ? ' open' : ''} class="reply-history"><summary>Recent answers</summary>${closed.join('')}</details>` : '');
+  const html = open.join('') + (closed.length ? `<details${$('asks').querySelector('details.reply-history')?.open ? ' open' : ''} class="reply-history"><summary>Recent decisions (${closed.length})</summary>${closed.join('')}</details>` : '');
   if (S.drawn.asks !== html) {
     const active = document.activeElement, at = active?.matches?.('input[name="says"]') && active.closest('form.say');
     $('asks').innerHTML = S.drawn.asks = html;
@@ -1106,11 +1656,22 @@ function drawAsks(view, current, selected) {
 }
 // The map as it would be with an option of a choice: its parts as plans, the rest as it is.
 function under(view, option) {
-  const parts = view.parts.map(p => ({...p})), by = Object.fromEntries(parts.map(p => [p.id, p]));
+  const parts = view.parts.map(p => ({...p})), by = new Map(parts.map(p => [p.id,p]));
+  // A decision can outlive its map. Only a proposed addition can create a new part.
   for (const change of option.parts) {
-    if (by[change.id]) Object.assign(by[change.id], change, {peek: true}, change.to ? {to_before: by[change.id].to_before || by[change.id].to || []} : {});
-    else parts.push({...change, plan: 'new', peek: true});
+    const part = by.get(change.id);
+    if (change.plan === 'new') {
+      if (part || !change.label) return null;
+      const added = {...change, peek:true};
+      parts.push(added);
+      by.set(change.id, added);
+    } else {
+      if (!part) return null;
+      if (change.to) part.to_before ??= part.to || [];
+      Object.assign(part, change, {peek:true});
+    }
   }
+  if (option.parts.some(p => p.to?.some(id => !by.has(id)))) return null;
   return {...view, parts, peeking: true};
 }
 
@@ -1120,40 +1681,75 @@ function under(view, option) {
 const folder = name => name.replace(/~[0-9A-Za-z]{8}$/, '');
 // The sessions as tiles along the bottom of the map view, from the server's summary, in the order
 // they began: none moves while the page is open. Those that had ended when it opened share one tile;
-// one that ends later is dimmed where it is. One with an open choice never folds.
+// one that ends later is dimmed where it is. Resuming work or pending delivery reveals a tile.
 const STATES = {'needs you': 's-needs', 'tests failing': 's-failing', working: 's-working', quiet: 's-quiet'};
 function drawTiles() {
   if (mode() !== 'map' || S.locked || !S.now) { $('tiles').textContent = ''; return; }
-  S.endedFold ??= new Set(S.now.stages.filter(t => t.ended && !asking(t)).map(t => t.name));
-  const shown = S.now.stages.filter(t => !S.endedFold.has(t.name) || asking(t)).sort((a, b) => a.first - b.first || (a.name < b.name ? -1 : 1));
+  S.endedFold ??= new Set(S.now.stages.filter(canFold).map(t => t.name));
+  for (const stage of S.now.stages) if (!canFold(stage)) S.endedFold.delete(stage.name);
+  const shown = S.now.stages.filter(t => !S.endedFold.has(t.name)).sort((a, b) => a.first - b.first || (a.name < b.name ? -1 : 1));
   const html = shown.map(t => `<div class="tilebox"><button data-tile="${esc(t.name)}" class="${t.name === S.stage ? 'on' : ''}${t.ended ? ' ended' : ''}">`
-      + `<span class="folder">${esc(folder(t.name))}</span><span class="title">${esc(t.title)}</span><span class="state ${STATES[t.state] || ''}">${esc(t.ended ? 'ended' : t.state)}</span></button>`
+      + `<span class="folder">${esc(folder(t.name))}</span><span class="title">${esc(t.title)}</span><span class="state ${STATES[t.state] || ''}">${esc(asking(t) ? 'needs you' : hasQueued(t) ? 'reply queued' : t.ended ? 'ended' : t.state)}</span></button>`
       + `<button class="tdots" data-menu="${esc(t.name)}" aria-label="Actions for ${esc(folder(t.name))}">⋯</button>`
       + (S.menu === t.name ? `<div class="tmenu"><button data-act="archive" data-on="${esc(t.name)}" data-named="${esc(folder(t.name))}">Archive</button><button class="danger" data-act="delete" data-on="${esc(t.name)}">Delete</button></div>` : '') + '</div>').join('')
     + (shown.length < S.now.stages.length ? `<div class="tilebox"><div data-tile="">${S.now.stages.length - shown.length} ended</div><button class="tdots" data-menu="ended" aria-label="Actions for the ended sessions">⋯</button>`
       + (S.menu === 'ended' ? '<div class="tmenu"><button data-act="archive-ended">Archive all</button></div>' : '') + '</div>' : '');
   if (S.drawn.tiles !== html) $('tiles').innerHTML = S.drawn.tiles = html;
 }
-const needsReply = a => !a.answered && !a.reply;
+const settled = a => ['handled','superseded','withdrawn','selected'].includes(a.status);
+const needsReply = a => !a.answered && !a.reply && !a.status && a.needsReply !== false;
 // The reply POST can finish before the next session summary arrives.
 const waitingChoices = stage => (stage?.choices || []).filter(a => needsReply(a)
   && (stage.name !== S.stage || !S.asks.some(local => local.id === a.id && !needsReply(local))));
 const asking = t => waitingChoices(t).length > 0;
-function list() {
+// The summary drops a selection after delivery. A local receipt can outlast it.
+const undelivered = a => !settled(a) && (a.answered || a.reply === 'queued');
+const hasQueued = t => t?.choices?.some(undelivered) || (t?.name === S.stage && S.asks.some(undelivered));
+const canFold = t => t?.ended && !asking(t) && !hasQueued(t);
+function sinceReview(summary) {
+  const review = summary?.review;
+  if (!review?.generation || !review.count) return {};
+  const point = stored('reviewed',summary.name);
+  if (point.generation !== review.generation || point.count > review.count) return {};
+  const parts = review.parts.filter(p => p.latest > point.count).sort((a,b) => a.latest - b.latest);
+  return {parts, count:point.count};
+}
+function list(maps) {
   const row = stage => {
     const cut = stage.name.lastIndexOf('~'), name = folder(S.shelf ? stage.name.slice(0, cut) : stage.name), open = S.menu === stage.name;
     const when = S.shelf && stage.name.slice(cut + 1).match(/^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)/);
     const put = when ? `<small>archived ${new Date(when[1], when[2] - 1, when[3], when[4], when[5]).toLocaleString([], {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'})}</small>` : '';
     const summary = !S.shelf && S.summaries.get(stage.name), choices = waitingChoices(summary);
-    return `<div class="row${open ? ' open' : ''}"><button data-stage="${esc(stage.name)}" class="${stage.name === S.stage && S.shelf === S.shelved ? 'on' : ''}">${esc(name)}<small>${esc(stage.title)}</small>${put}</button>`
+    const changed = sinceReview(summary).parts?.length;
+    const badge = stage.name !== S.stage && hasQueued(summary) ? '<small class="queued">Reply queued</small>' : changed ? `<small class="changed-count">${changed} ${changed === 1 ? 'part' : 'parts'} to review</small>` : '';
+    return `<div class="row${open ? ' open' : ''}"><button data-stage="${esc(stage.name)}" class="${stage.name === S.stage && S.shelf === S.shelved ? 'on' : ''}">${esc(name)}<small>${esc(stage.title)}</small>${badge}${put}</button>`
       + (choices.length ? `<button class="pending" data-need="${esc(stage.name)}" data-jump-ask="${esc(choices[0].id)}">${choices.length} ${choices.length === 1 ? 'choice' : 'choices'} waiting</button>` : '')
       + `<button class="dots" data-menu="${esc(stage.name)}" aria-label="Actions for ${esc(name)}" aria-expanded="${open}">⋯</button>`
-      + (stage.name === S.stage && !S.shelf && !S.shelved ? railMaps() : '')
+      + (stage.name === S.stage ? maps : '')
       + (open ? `<div class="menu" role="menu"><button role="menuitem" data-act="${S.shelf ? 'restore' : 'archive'}" data-on="${esc(stage.name)}" data-named="${esc(name)}">${S.shelf ? 'Restore' : 'Archive'}</button><button role="menuitem" class="danger" data-act="delete" data-on="${esc(stage.name)}" data-named="${esc(name)}">Delete…</button></div>` : '') + '</div>';
   };
   return S.shelf
     ? '<button data-shelf="">‹ Sessions</button><h2>Archive</h2>' + S.away.map(row).join('')
     : S.stages.map(row).join('') + (S.away.length ? `<button class="shelf" data-shelf="1">Archive (${S.away.length})</button>` : '');
+}
+// Narrow screens get two independently scrollable rows. Reveal the selection
+// on navigation, leaving the reader free to scroll while new events arrive.
+function drawRail() {
+  const narrow = matchMedia('(max-width:700px)').matches;
+  const maps = S.locked || S.shelf || S.shelved ? '' : railMaps();
+  const rows = S.locked ? '' : list(narrow ? '' : maps);
+  const strip = narrow ? maps : '';
+  const reveal = el => {
+    if (el) el.parentElement.scrollLeft = el.offsetLeft - 6;
+  };
+  if (S.rail !== rows) $('sessions').innerHTML = S.rail = rows;
+  const active = narrow ? $('sessions').querySelector('[data-stage].on') : null;
+  if (active && active.dataset.stage !== S.visibleStage) reveal(active.parentElement);
+  S.visibleStage = active?.dataset.stage;
+  if (S.strip !== strip) {
+    $('phoneMaps').innerHTML = S.strip = strip;
+    if (strip) reveal($('phoneMaps').querySelector('[aria-current=true]'));
+  }
 }
 // Asks before what cannot be undone; with no action to offer, it only tells.
 function sure(what, text, yes) {
@@ -1167,10 +1763,12 @@ function sure(what, text, yes) {
   return new Promise(done => $('sure').addEventListener('close', () => done($('sure').returnValue === 'yes'), {once: true}));
 }
 // Puts a stage away, brings it back or removes it, then shows what is left.
-async function act(kind, stage, name) {
+async function act(kind, stage, name, ifEnded = false) {
   if (kind === 'archive-ended') {
     // The sessions folded into the ended tile, put away one by one.
-    for (const t of (S.now?.stages || []).filter(t => S.endedFold?.has(t.name) && !asking(t))) await act('archive', t.name, folder(t.name));
+    for (const t of S.now?.stages || []) {
+      if (S.endedFold?.has(t.name) && canFold(t)) await act('archive', t.name, folder(t.name), true);
+    }
     return;
   }
   const away = S.shelf;
@@ -1180,8 +1778,9 @@ async function act(kind, stage, name) {
   if (!known) { if (known === false) { S.locked = true; render(); } return; }
   let done;
   try {
-    done = await fetch(`/api/${away ? 'archive/' : ''}${encodeURIComponent(stage)}/${kind}`, {method: 'POST', headers: headed({'Content-Type': 'application/json'}, key), body: '{}', signal: AbortSignal.timeout?.(8000)});
+    done = await fetch(`/api/${away ? 'archive/' : ''}${encodeURIComponent(stage)}/${kind}`, {method: 'POST', headers: headed({'Content-Type': 'application/json'}, key), body: ifEnded ? '{"ifEnded":true}' : '{}', signal: timeoutAfter(8000)});
   } catch (fault) { return sure('Not done', 'aiviz lost its connection. Check the session list before retrying.'); }
+  if (ifEnded && done.status === 409) return tick();
   if (!done.ok) return sure(kind === 'restore' && done.status === 409 ? `${name} is on the list` : 'Not done', kind === 'restore' && done.status === 409 ? 'A newer drawing has that name. Archive or delete it first, then restore this one.' : 'The drawing could not be moved or removed.');
   if (kind === 'restore') { S.shelf = false; choose(name); }
   else if (stage === S.stage && away === S.shelved) choose(null);
@@ -1194,15 +1793,22 @@ function render() {
   if (S.cursor == null) { S.fold = F; S.folded = n; }
   S.F = F;
   const main = F.maps[''];
+  const tab = `aiviz · v${BUILD}` + (main && !S.locked ? ' · ' + main.title : '');
+  if (document.title !== tab) document.title = tab;
   if (mode()) document.body.dataset.view = mode(); else delete document.body.dataset.view;
   const lacking = missing(), note = lacking.length ? `This view needs a newer app (it lacks ${lacking.join(', ')}): update the app.` : '';
   if ($('note').textContent !== note) $('note').textContent = note;
   drawTiles();
-  $('connection').textContent = S.online === false && S.opened && !S.locked ? 'Connection lost. Waiting for aiviz…' : '';
+  $('connection').textContent = S.locked ? '' : S.online === false ? 'Reconnecting… Your drafts are saved.'
+    : S.streamDown ? 'Reconnecting to live events…' : S.catching ? 'Catching up on events…' : '';
+  if (S.locked || !main) {
+    $('usage').hidden = true;
+    $('cost').setAttribute('aria-expanded','false');
+  }
+  $('cost').disabled = S.locked || !main;
   mapsNow(n);
   // A tab whose key ended lists nothing: the server would refuse whatever is asked from it.
-  const rail = S.locked ? '' : list();
-  if (S.rail !== rail) $('rail').innerHTML = S.rail = rail;
+  drawRail();
   // The map the address names (Back, a link) opens once it is in the journal.
   if (S.wantInside != null && mode() !== 'part' && (!S.wantInside || F.maps[S.wantInside])) { S.inside = S.wantInside; S.sel = null; S.wantInside = null; }
   if (S.inside && !F.maps[S.inside] && mode() !== 'part') S.inside = '';
@@ -1213,7 +1819,7 @@ function render() {
   if (!view || S.locked) {
     S.geo = null;
     $('title').textContent = S.stage ? folder(S.shelved ? S.stage.slice(0, S.stage.lastIndexOf('~')) : S.stage) : 'aiviz';
-    $('top').innerHTML = $('fit').innerHTML = $('panel').innerHTML = $('asks').innerHTML = '';
+    $('spot').innerHTML = $('top').innerHTML = $('fit').innerHTML = $('panel').innerHTML = $('asks').innerHTML = '';
     syncVoice(null);
     $('map').style.height = '0';
     S.drawn = {};
@@ -1226,22 +1832,36 @@ function render() {
   const top = (planned && !S.inside ? `<button data-mode="before" class="${S.mode === 'before' ? 'on' : ''}">Before</button><button data-mode="now" class="${S.mode === 'now' ? 'on' : ''}">Now</button>` : '')
     + (planned ? '<span id="legend"><b style="color:var(--new)">new</b><b style="color:var(--change)">changed</b><b style="color:var(--remove)">removed</b><b>dashed: planned</b></span>' : '');
   if (S.drawn.top !== top) $('top').innerHTML = S.drawn.top = top;
-  if (!planned) S.mode = 'now';
-  const active = S.cursor == null ? S.asks.filter(a => !a.answered) : [];
+  if (!planned || S.inside) S.mode = 'now';
+  if (S.subject && !view.parts.some(p => p.id === S.subject)) Object.assign(S,{subject:null,lens:'follow'});
+  const active = S.cursor == null ? S.asks.filter(a => !a.answered && !settled(a)) : [];
   if (S.cursor == null && S.review && !active.some(a => a.id === S.review)) clearPreview();
-  const current = active.find(a => a.id === (S.jumpAsk || S.review)) || active.find(needsReply);
+  const current = active.find(a => a.id === (S.jumpAsk || S.review)) || (S.lens === 'follow' && S.mode === 'now' ? active.find(needsReply) : null);
   const selected = current?.options.find(o => o.label === (S.pin?.ask === current.id ? S.pin.choice : current.recommend)) || current?.options[0];
   const preview = S.mode === 'now' && current && (current.inside || '') === S.inside && (!mode() || S.pin?.ask === current.id);
-  S.peek = !!(preview && selected?.parts?.length);
+  const requested = preview && selected?.parts?.length;
+  const overlay = requested ? under(view, selected) : null;
+  S.peek = !!overlay;
+  S.previewStale = !!requested && !overlay;
   drawAsks(view, current, selected);
-  drawMap(S.peek ? under(view, selected) : view, F, S.cursor == null ? clock() : F.now);
-  drawPanel(view, F);
+  const now = S.cursor == null ? clock() : F.now;
+  const primary = drawSpot(F, current, now);
+  drawMap(overlay || view, F, now);
+  drawPanel(view, F, now, primary);
+  refreshClocks(now);
   drawPictures();
 }
 
 // The address is #key=<key>&stage=<name>: after the #, so no server is sent it.
 const named = what => new URLSearchParams(location.hash.slice(1)).get(what) || '';
 const text = new TextEncoder(), signers = {};
+// Older WebViews may implement AbortController without AbortSignal.timeout.
+function timeoutAfter(ms) {
+  if (AbortSignal.timeout) return AbortSignal.timeout(ms);
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), ms);
+  return controller.signal;
+}
 // Whether the server on this port knows the key: true, false, or null when nothing answers.
 // Another program may hold the port when no session serves the page: the key is sent only
 // after this, never to it.
@@ -1251,21 +1871,40 @@ async function proven(key = secret()) {
   const nonce = crypto.randomUUID();
   const due = [...new Uint8Array(await crypto.subtle.sign('HMAC', signers[key], text.encode(nonce)))].map(b => b.toString(16).padStart(2, '0')).join('');
   try {
-    const answer = await fetch('/api/proof?nonce=' + nonce, {headers: APP ? {'X-Aiviz-Client': 'app'} : {}, signal: AbortSignal.timeout?.(5000)});
+    const answer = await fetch('/api/proof?nonce=' + nonce, {headers: APP ? {'X-Aiviz-Client': 'app'} : {}, signal: timeoutAfter(5000)});
     if (answer.status >= 500) return null;
     const info = await answer.json();
     if (!answer.ok || info.proof !== due) return false;
-    $('build').textContent = info.version ? 'Server v' + info.version : '';
+    if (key !== secret()) return false;
+    S.serverVersion = info.version || '';
+    $('build').textContent = S.serverVersion ? 'v' + S.serverVersion : '';
+    $('build').title = 'Page v' + BUILD + ' · Server ' + (S.serverVersion || 'unknown');
+    const mismatch = S.serverVersion && BUILD !== S.serverVersion;
+    const warning = mismatch ? `Page v${esc(BUILD)} · Server v${esc(S.serverVersion)} <button data-reload="1">Reload page</button>` : '';
+    if (warning !== S.drawn.warning) $('versions').innerHTML = S.drawn.warning = warning;
     return true;
   } catch (fault) { return null; }
 }
-async function get(path, signal = AbortSignal.timeout?.(6000), key = secret()) {
+async function get(path, signal = timeoutAfter(6000), key = secret()) {
   const answer = await fetch(path, {headers: headed({}, key), signal});
   if (!answer.ok) throw new Error(path);
   return answer.json();
 }
 // Pictures are fetched with the key in a header, like the rest, not in their address, and
 // like the rest only from a server that has just shown it knows the key.
+// Retain the original pair unless its pixels line up. The browser scales both equally.
+document.addEventListener('load', event => {
+  const pair = event.target.closest?.('.pics');
+  if (!pair || pair.querySelector('.wipe')) return;
+  const [left,right] = pair.querySelectorAll('img');
+  if (!left?.naturalWidth || !right?.naturalWidth || left.naturalWidth !== right.naturalWidth || left.naturalHeight !== right.naturalHeight) return;
+  pair.classList.add('matched');
+  pair.insertAdjacentHTML('beforeend', `<div class="wipe"><i></i><input aria-label="Compare before and after" type="range" min="0" max="100" value="50"></div>`);
+},true);
+document.addEventListener('input', event => {
+  const bar = event.target.closest?.('.wipe input');
+  if (bar) bar.closest('.pics').style.setProperty('--split',bar.value+'%');
+});
 const pictures = new Map();
 async function drawPictures() {
   const missing = [...document.querySelectorAll('img[data-kept]:not([src])')];
@@ -1277,7 +1916,7 @@ async function drawPictures() {
   for (const image of missing) {
     const path = image.dataset.kept, id = cacheKey(image);
     if (!pictures.has(id)) {
-      pictures.set(id, fetch(path, {headers: headed({}, key), signal: AbortSignal.timeout?.(8000)})
+      pictures.set(id, fetch(path, {headers: headed({}, key), signal: timeoutAfter(8000)})
         .then(answer => answer.ok ? answer.blob() : Promise.reject()).then(blob => URL.createObjectURL(blob)));
       if (pictures.size > 80) {
         const oldest = pictures.keys().next().value;
@@ -1302,36 +1941,112 @@ function waiting() {
 function place() {
   if (mode() === 'part') Object.assign(S, {sel: APP ? S.partView : named('part'), inside: APP ? S.partInside : named('inside')});
 }
+function resetNavigation() {
+  Object.assign(S, {views:{}, maps:[], mapsAt:0, followed:'', geo:null, wantInside:null});
+  $('map').scrollLeft = 0;
+}
 function choose(stage, shelved = false) {
   if (stage === S.stage && shelved === S.shelved) return;
   endVoice();
   S.pull?.abort();
   hideHistory();
-  Object.assign(S, {stage, shelved, events: [], next: 0, fold: null, folded: 0, generation: '', phase: S.phase + 1, cursor: null, mode: 'now', inside: '', sel: null,
-                    asks: [], review: null, pin: null, jumpAsk: null, drawn: {}, views: {}, maps: [], mapsAt: -1, followed: '', geo: null});
+  $('usage').hidden = true;
+  $('cost').setAttribute('aria-expanded','false');
+  Object.assign(S, {stage, shelved, fileLimit:null, missingSince:null, catching:false, streamDown:false, lens:'follow', subject:null, events: [], next: 0, fold: null, folded: 0, generation: '', phase: S.phase + 1, cursor: null, mode: 'now', inside: '', sel: null,
+                    asks: [], review: null, pin: null, jumpAsk: null, drawn: {}});
+  resetNavigation();
+  if (!APP && !mode() && stage === named('stage')) S.wantInside = named('inside') || null;
   S.open.clear();
   if (!APP && (named('stage') !== (stage || '') || !!named('archived') !== shelved)) history.replaceState(null, '', '#' + new URLSearchParams({key: named('key'), ...(named('view') ? {view: named('view')} : {}), ...(stage ? {stage} : {}), ...(stage && shelved ? {archived: 1} : {})}));
   render();
   tick();
+  if (APP && stage) pull();
 }
-let busy = false;
+// Measurement is off the live path. Fetch counts only while the reader asks for them.
+function meter(data) {
+  const totals = Object.entries(data.totals);
+  const args = totals.reduce((n,[,v])=>n+v.arguments,0), context = totals.reduce((n,[,v])=>n+v.context,0);
+  const tools = new Set(['ask','show','update','resolve']);
+  const sum = (rows, field) => rows.reduce((n,[,v])=>n+v[field],0);
+  const calls = totals.filter(([kind]) => tools.has(kind)), hooks = totals.filter(([kind]) => !tools.has(kind));
+  const {automatic=0,supplied=0} = S.fold || {}, observations = automatic + supplied;
+  const percent = observations ? Math.round(100*automatic/observations)+'%' : '—';
+  const versions = [['Page',BUILD],['Server',data.server],['Last tool',data.versions.mcp],['Last hook',data.versions.hook]];
+  const sources = versions.map(([name,version]) =>
+    `<span class="${version && version !== BUILD ? 'no' : ''}">${name} <b>${version ? 'v'+esc(version) : 'unknown'}</b></span>`).join('');
+  const row = (key,value) => `<div><span>${esc(key)}</span><b>${esc(value.toLocaleString())}</b></div>`;
+  const latest = [...data.recent].reverse().map(({tool,arguments:input,context:output}) =>
+    `<tr><td>${esc(tool)}</td><td>${input}</td><td>${output}</td></tr>`).join('');
+  return `<div class="sources">${sources}</div><div class="costs">
+    <div><strong>${totals.length ? '≈'+(args+context).toLocaleString() : '—'}</strong>
+      <span>Plugin tokens recorded</span>
+      ${row('Tool arguments', args)}${row('Tool responses',sum(calls,'context'))}${row('Hook text',sum(hooks,'context'))}</div>
+    <div><strong>${percent}</strong><span>Automatic outcomes</span>
+      ${row('Checks, measures, progress, outlines',automatic)}${row('Agent results',supplied)}</div>
+    <div><strong>${data.registration.toLocaleString()}</strong><span>Setup reference · separate</span>
+      <p>Tool definitions and instructions once, in o200k_base. Hosts may cache or defer them.</p></div>
+    </div>
+    <div class="cost-detail"><details><summary>Calls and hook messages (${sum(totals,'count')})</summary>
+      <table><tr><th>Source</th><th>Count</th><th>Est. tokens</th></tr>${totals.map(([name,v])=>`<tr><td>${esc(name)}</td><td>${v.count}</td><td>${v.arguments+v.context}</td></tr>`).join('')}</table>
+      ${latest?`<table><tr><th>Latest calls</th><th>Arguments</th><th>Response</th></tr>${latest}</table>`:''}</details>
+      <small>Local estimates since counting began. Excludes host framing, other tools and chat. Outcome counts cover the loaded journal. Billing varies.</small></div>`;
+}
+async function loadUsage(key) {
+  if (!await proven(key) || key !== secret()) throw new Error('Not connected');
+  return get(`/api/${where()}/usage`, undefined, key);
+}
+async function refreshUsage() {
+  if ($('usage').hidden || !S.stage || S.locked || S.costBusy) return;
+  const {phase} = S, key = secret();
+  S.costBusy = true;
+  try {
+    const data = await loadUsage(key);
+    if (S.phase !== phase || key !== secret() || $('usage').hidden) return;
+    const html = meter(data);
+    if (S.drawn.usage !== html) {
+      const open = $('usage').querySelector('details')?.open;
+      $('usage').innerHTML = S.drawn.usage = html;
+      if (open) $('usage').querySelector('details').open = true;
+    }
+  } catch (problem) {
+    if (S.phase === phase) {
+      $('usage').textContent = 'Counts unavailable. Check the server version and connection.';
+      S.drawn.usage = null;
+    }
+  } finally {
+    S.costBusy = false;
+    if (S.phase !== phase) refreshUsage();
+  }
+}
+$('cost').onclick = () => {
+  $('usage').hidden = !$('usage').hidden;
+  $('cost').setAttribute('aria-expanded',String(!$('usage').hidden));
+  if (!$('usage').hidden) {
+    $('usage').textContent = 'Reading local counts…';
+    S.drawn.usage = null;
+    refreshUsage();
+  }
+};
+
+let busy = false, refreshAgain = false;
 async function tick() {
-  if (busy || !S.started) return;
+  if (!S.started) return;
+  if (busy) { refreshAgain = true; return; }
   busy = true;
   const key = secret();
   try {
     const known = await proven(key);
     if (key !== secret()) return;
-    S.locked = known === false;
+    if (known !== null) S.locked = !known;
     if (known) S.lockedAt = 0;
     if (!known) throw new Error('no server to give the key to');
     const [live, away, updates] = await Promise.allSettled(['/api/stages', '/api/archive', '/api/now?updates=1'].map(path => get(path, undefined, key)));
     if (key !== secret()) return;
-    if (live.status !== 'fulfilled' || away.status !== 'fulfilled') throw new Error('session list unavailable');
+    if (live.status !== 'fulfilled' || (S.shelved && away.status !== 'fulfilled')) throw new Error('session list unavailable');
     S.opened = true;
     S.online = true;
     S.stages = live.value;
-    S.away = away.value;
+    if (away.status === 'fulfilled') S.away = away.value;
     if (updates.status === 'fulfilled') {
       S.now = updates.value;
       S.summaries = new Map(updates.value.stages.map(stage => [stage.name, stage]));
@@ -1341,20 +2056,26 @@ async function tick() {
     if (!S.stage && mode() === 'map' && S.now?.look) choose(S.now.look);
     // A session you did not pick that has ended while another runs: the map goes to the running one.
     const look = S.now?.look;
-    if (mode() === 'map' && !S.picked && S.summaries?.get(S.stage)?.ended && look && look !== S.stage && S.summaries.get(look) && !S.summaries.get(look).ended) { choose(look); tell('focus', look); }
+    if (mode() === 'map' && !S.picked && canFold(S.summaries?.get(S.stage)) && look && look !== S.stage && S.summaries.get(look) && !S.summaries.get(look).ended) { choose(look); tell('focus', look); }
     if (S.shelf && !S.away.length) S.shelf = false;
-    if (S.events.length && !(S.shelved ? S.away : S.stages).some(stage => stage.name === S.stage)) choose(null);
+    if (S.events.length && !(S.shelved ? S.away : S.stages).some(stage => stage.name === S.stage)) {
+      // One incomplete list during a handoff cannot redirect a draft to a different stage.
+      S.missingSince ||= Date.now();
+      if (Date.now()-S.missingSince < 4000) throw new Error('stage temporarily missing');
+      choose(null);
+    } else S.missingSince = null;
     if (!S.stage) choose((S.shelf ? S.away : S.stages)[0]?.name || null, S.shelf);
     const {stage, shelved, phase} = S;
     if (stage) {
       // A stage put away is only looked at: nothing waits for an answer there. Its journal is followed apart.
       const asks = shelved ? [] : await get(`/api/${where()}/asks?receipts=1`, undefined, key);
       if (phase === S.phase && key === secret()) {
-        if (S.review && asks.find(a => a.id === S.review)?.said?.length > (S.asks.find(a => a.id === S.review)?.said?.length || 0)) clearPreview();
+        const review = S.review && asks.find(a => a.id === S.review);
+        if (review && (review.status || (review.said?.length || 0) > (S.asks.find(a => a.id === S.review)?.said?.length || 0))) clearPreview();
         S.asks = asks;
         for (const ask of asks) {
           const request = stored('draft', stage, ask.id).retry?.request;
-          if (request && ask.messages?.some(reply => reply.request === request)) confirmReply(stage, ask.id, request);
+          if (request && (ask.messages?.some(reply => reply.request === request) || ask.control === request)) confirmReply(stage, ask.id, request);
         }
       }
     }
@@ -1363,6 +2084,8 @@ async function tick() {
   } finally {
     busy = false;
     render();
+    if (!$('usage').hidden && Date.now() - (S.lastCount||0) > 2400) { S.lastCount = Date.now(); refreshUsage(); }
+    if (refreshAgain) { refreshAgain = false; queueMicrotask(tick); }
   }
 }
 
@@ -1375,17 +2098,28 @@ const nap = ms => new Promise(go => setTimeout(go, ms));
 function took(read, next = S.next, generation = S.generation) {
   const identity = read.generation ?? String(read.id ?? ''), restarted = read.next < next || (generation && identity !== generation);
   S.generation = identity;
+  S.catching = !!read.more;
+  S.streamDown = false;
   if (Number.isFinite(read.now)) S.skew = read.now - Date.now();
   if (restarted) {
     hideHistory();
-    Object.assign(S, {events: [], next: 0, fold: null, folded: 0, cursor: null, inside: '', sel: null, asks: [], review: null, pin: null});
+    resetNavigation();
+    Object.assign(S, {lens:'follow', subject:null, events: [], next: 0, fold: null, folded: 0, cursor: null, inside: '', sel: null, asks: [], review: null, pin: null});
     S.open.clear();
     place();
   } else {
-    for (const event of read.events) S.events.push(event);
+    for (const event of read.events) {
+      event.index = S.events.length;
+      S.events.push(event);
+    }
     S.next = read.next;
+    if (read.more && S.cursor == null) {
+      // Spread catch-up work across network turns, even while painting is deferred.
+      S.fold = fold(S.events,S.events.length,S.fold,S.folded);
+      S.folded = S.events.length;
+    }
   }
-  if (restarted || read.events.length || S.next !== next) render();
+  if (!S.catching && (restarted || read.events.length || S.next !== next || $('connection').textContent)) render();
   return restarted;
 }
 
@@ -1399,15 +2133,26 @@ async function pull() {
       readAgain = false;
       const {stage, phase, next, generation} = S, key = secret();
       if (!stage || !S.started) return;
-      if (!(await proven(key)) || phase !== S.phase || key !== secret()) continue;
-      const read = await get(`/api/${where()}/journal?from=${next}&generation=${encodeURIComponent(generation)}`, undefined, key);
-      if (phase === S.phase && key === secret() && took(read, next, generation)) readAgain = true;
+      const known = await proven(key);
+      if (phase !== S.phase || key !== secret()) continue;
+      if (!known) {
+        if (known === false) S.locked = true;
+        S.streamDown = true;
+        render();
+        continue;
+      }
+      const read = await get(`/api/${where()}/journal?batch=1&from=${next}&generation=${encodeURIComponent(generation)}`, undefined, key);
+      if (phase === S.phase && key === secret() && (took(read,next,generation) || read.more)) readAgain = true;
     } while (readAgain);
-  } catch (fault) { /* the host can request another read */ }
-  finally { reading = false; }
+  } catch (fault) { S.streamDown = true; render(); }
+  finally {
+    reading = false;
+    if (readAgain) queueMicrotask(pull);
+  }
 }
 async function follow() {
   if (APP) return;
+  let failures = 0;
   for (;;) {
     const {stage, phase, next, generation} = S, key = secret();
     if (!stage || S.locked || !S.opened) { await nap(200); continue; }
@@ -1416,11 +2161,16 @@ async function follow() {
     try {
       if (!(await proven(key))) throw new Error('no server to give the key to');
       if (phase !== S.phase || key !== secret()) continue;
-      const read = await get(`/api/${route}/journal?from=${next}&wait=20&generation=${encodeURIComponent(generation)}`, pull.signal, key);
+      const read = await get(`/api/${route}/journal?batch=1&from=${next}&wait=20&generation=${encodeURIComponent(generation)}`, pull.signal, key);
       if (phase !== S.phase || key !== secret()) continue;
+      failures = 0;
       took(read, next, generation);
     } catch (fault) {
-      if (phase === S.phase) await nap(1000);
+      if (phase === S.phase) {
+        S.streamDown = true;
+        render();
+        await nap(Math.min(4000, 250*2**Math.min(failures++,4)));
+      }
     } finally {
       clearTimeout(cancel);
     }
@@ -1551,13 +2301,19 @@ async function sendReply(stage, id, content) {
     }
     const sent = await fetch(`/api/${encodeURIComponent(stage)}/answer`, {
       method: 'POST', headers: headed({'Content-Type': 'application/json'}, key), body: JSON.stringify(reply),
-      signal: AbortSignal.timeout?.(8000),
+      signal: timeoutAfter(8000),
     });
     if (sent.ok) {
       confirmReply(stage, id, reply.request);
       const current = stage === S.stage && S.asks.find(a => a.id === id);
       if (current && !current.answered && !current.messages?.some(m => m.request === reply.request)) {
-        if (reply.choice) current.answered = reply.choice;
+        current.needsReply = reply.action === 'reopen';
+        if (reply.action === 'dismiss') current.status = 'dismissed';
+        else if (reply.action === 'reopen') {
+          Object.assign(current,{status:null,reply:null});
+          Object.assign(S,{review:id,jumpAsk:id,inside:current.inside||'',lens:'follow',subject:null,mode:'now'});
+        }
+        else if (reply.choice) current.answered = reply.choice;
         else {
           current.reply = 'queued';
           current.said = [...(current.said || []), reply.says];
@@ -1581,6 +2337,23 @@ document.addEventListener('click', async event => {
   let at;
   const menu = S.menu;
   S.menu = null;
+  if (hit('reload')) return location.reload();
+  if (at = hit('at')) {
+    $('replay').hidden = false;
+    $('history').setAttribute('aria-expanded','true');
+    if (at.dataset.target != null) {
+      rememberLive();
+      const part = at.dataset.target;
+      Object.assign(S, {mode:'now', inside:at.dataset.scope, lens:part?'pin':'follow', subject:part || null, sel:null});
+    }
+    seek(Number(at.dataset.at));
+    $('scrub').focus({preventScroll:true});
+    return;
+  }
+  if (at = hit('alert')) {
+    S.inside = at.dataset.scope;
+    return setLens('pin',at.dataset.alert);
+  }
   if (at = hit('interval')) {
     const box = at.closest('.timeline'), i = Number(at.dataset.interval);
     const r = JSON.parse(box.dataset.time), form = box.closest('.ask')?.querySelector('.say');
@@ -1593,12 +2366,15 @@ document.addEventListener('click', async event => {
   else if (at = hit('act')) { render(); return act(at.dataset.act, at.dataset.on, at.dataset.named); }
   else if (at = hit('shelf')) { S.shelf = !!at.dataset.shelf; choose((S.shelf ? S.away : S.stages)[0]?.name || null, S.shelf); }
   else if (at = hit('stage')) choose(at.dataset.stage, S.shelf);
-  else if ((at = hit('tile')) && at.dataset.tile) { S.picked = true; choose(at.dataset.tile); tell('focus', at.dataset.tile); if (APP) pull(); }
+  else if ((at = hit('tile')) && at.dataset.tile) { S.picked = true; choose(at.dataset.tile); tell('focus', at.dataset.tile); }
   else if (at = hit('close')) { if (APP) return tell('closePart'); history.replaceState(null, '', '#' + new URLSearchParams({key: named('key'), stage: S.stage})); return render(); }
   else if (at = hit('pack')) return speak(at.dataset.pack, true);
   else if (at = hit('listen')) return speak(at.dataset.listen);
+  else if (at = hit('dismiss')) return sendReply(S.stage,at.dataset.dismiss,{action:'dismiss'});
+  else if (at = hit('resume')) return sendReply(S.stage,at.dataset.resume,{action:'reopen'});
   else if (at = hit('review')) {
     clearPreview();
+    Object.assign(S,{lens:'follow',subject:null});
     S.review = at.dataset.review;
     S.inside = S.asks.find(a => a.id === S.review)?.inside || '';
     S.jumpAsk = S.review;
@@ -1614,7 +2390,7 @@ document.addEventListener('click', async event => {
     if (at.dataset.need) choose(at.dataset.need);
     hideHistory();
     clearPreview();
-    Object.assign(S, {cursor: null, mode: 'now', jumpAsk: at.dataset.jumpAsk, review:at.dataset.jumpAsk});
+    Object.assign(S, {cursor: null, lens:'follow', subject:null, mode: 'now', jumpAsk: at.dataset.jumpAsk, review:at.dataset.jumpAsk});
   }
   else if (at = hit('mode')) S.mode = at.dataset.mode;
   else if (at = hit('into')) return enter(at.dataset.into);
@@ -1628,9 +2404,14 @@ document.addEventListener('click', async event => {
     // A map before the last: the session as it was when the next map began. The last: live again.
     const i = +at.dataset.tab, last = i === S.maps.length - 1;
     stop();
-    if (last && $('replay').hidden) hideHistory();
-    else S.cursor = last ? S.events.length : S.maps[i].end;
-    setInside('');
+    if (last) hideHistory();
+    else {
+      rememberLive();
+      S.cursor = S.maps[i].end;
+      S.views = {};
+      S.mode = 'now';
+      setInside('');
+    }
   }
   else if (at = hit('zoom')) {
     const what = at.dataset.zoom, map = $('map');
@@ -1638,7 +2419,15 @@ document.addEventListener('click', async event => {
     else if (what === 'fit') { S.views[S.stage + '\u0000' + S.inside] = {z: 1, x: 0, y: 0}; map.scrollLeft = 0; return applyView('glide'); }
     else { pauseFollow(); return zoomAt(map.clientWidth / 2, map.clientHeight / 2, view().z * (what === 'in' ? 1.25 : 0.8)); }
   }
-  else if (at = hit('id')) S.sel = S.sel === at.dataset.id ? null : at.dataset.id;
+  else if (at = hit('id')) {
+    S.sel = S.sel === at.dataset.id ? null : at.dataset.id;
+    if (!mode() && S.lens === 'pin' && S.sel) S.subject = S.sel;
+  }
+  else if (at = hit('more-files')) {
+    const scope = at.dataset.moreFiles;
+    S.fileLimit ??= {};
+    S.fileLimit[scope] = (S.fileLimit[scope] || 40) + 40;
+  }
   else if (at = hit('earlier') || hit('file')) { const what = at.dataset.earlier || at.dataset.file; S.open.has(what) ? S.open.delete(what) : S.open.add(what); S.still = true; }
   else if (at = hit('ask')) {
     return sendReply(S.stage, at.dataset.ask, {choice: at.dataset.choice});
@@ -1773,6 +2562,8 @@ function stop() { clearInterval(S.timer); S.timer = null; }
 // Scrubbing backwards starts a fresh fold. Repeated refreshes and forward
 // steps reuse a separate snapshot so replay never mutates the live map.
 function historyAt(n) {
+  // At the live boundary the existing fold is already a read-only view of this prefix.
+  if (S.fold && n === S.folded) return S.fold;
   const past = S.past;
   if (!past || n < past.n) S.past = {n, frame:fold(S.events, n)};
   else if (n > past.n) {
@@ -1790,10 +2581,34 @@ function eventLabel(e) {
     write: () => `Edit · ${short(e.path)}`,
     result: () => `${e.part} · ${e.result.caption || e.result.type}`,
     proof: () => `${e.ok ? 'Passed' : 'Failed'} · ${e.line || e.what || 'Check'}`,
+    metric: () => `${e.label} · ${e.value} ${e.unit}`,
+    progress: () => `Progress · ${e.done} of ${e.total}`,
+    finish: () => 'Command returned',
     placed: () => `Linked · ${short(e.path)}`,
   };
   return clock + '   ' + (Object.hasOwn(detail, e.kind) ? detail[e.kind]() : e.kind);
 }
+function drawReview(position) {
+  const summary = S.summaries.get(S.stage);
+  const available = !S.shelved && S.generation && summary?.review?.generation === S.generation && !!summary.review.count;
+  const button = $('reviewPoint');
+  button.hidden = !available;
+  const {parts, count} = available ? sinceReview(summary) : {};
+  const here = count === position;
+  setIcon(button, 'bookmark', here ? 'Clear review point' : 'Mark reviewed through this event');
+  button.setAttribute('aria-pressed',String(here));
+  const jumps = (parts || []).filter(p => p.latest <= S.events.length).map(p =>
+    `<button data-at="${p.latest}" data-scope="${esc(p.inside)}" data-target="${esc(p.part)}" title="Jump to event ${p.latest}">${esc(p.label || p.part || 'Session')}</button>`);
+  const html = !count ? '' : `<span>Reviewed through ${count}</span>${jumps.length ? ' · Changed '+jumps.join('') : ''}`;
+  if ($('since').innerHTML !== html) $('since').innerHTML = html;
+}
+$('reviewPoint').onclick = () => {
+  if (!S.stage || !S.generation || S.cursor == null || S.shelved) return;
+  stop();
+  const here = sinceReview(S.summaries.get(S.stage)).count === S.cursor;
+  keep('reviewed', S.stage, '', here ? {} : {generation:S.generation, count:S.cursor});
+  render();
+};
 function drawHistory(n) {
   const total = S.events.length, open = !$('replay').hidden;
   $('history').disabled = !total || S.locked;
@@ -1801,6 +2616,7 @@ function drawHistory(n) {
   if (!open) return;
   if (!total || S.locked) return hideHistory();
   const position = Math.max(1, n);
+  drawReview(position);
   const label = eventLabel(S.events[position - 1]);
   $('moment').textContent = `${position} / ${total}`;
   $('scrub').max = total;
@@ -1834,8 +2650,19 @@ function drawHistory(n) {
     S.drawn.history = total;
   }
 }
+function rememberLive() {
+  if (S.comeback) return;
+  const {lens,subject,inside,sel,mode,views,follow} = S;
+  S.comeback = {lens,subject,inside,sel,mode,views,follow};
+  S.views = {};
+}
 function hideHistory() {
   stop();
+  if (S.comeback) {
+    Object.assign(S, S.comeback);
+    S.followed = '';
+    S.comeback = null;
+  }
   S.cursor = S.past = null;
   $('replay').hidden = true;
   $('history').setAttribute('aria-expanded','false');
@@ -1847,6 +2674,7 @@ function closeHistory() {
 }
 function seek(n) {
   stop();
+  rememberLive();
   S.cursor = Math.max(1, Math.min(n, S.events.length));
   render();
 }
@@ -1854,7 +2682,7 @@ $('history').onclick = () => {
   if (!$('replay').hidden) return closeHistory();
   $('replay').hidden = false;
   $('history').setAttribute('aria-expanded','true');
-  seek(S.events.length);
+  seek(S.cursor ?? S.events.length);
 };
 $('previous').onclick = () => seek(S.cursor - 1);
 $('next').onclick = () => seek(S.cursor + 1);
@@ -1865,7 +2693,8 @@ $('play').onclick = () => {
   if (S.timer) { stop(); return render(); }
   if (S.cursor >= S.events.length) S.cursor = 1;
   S.timer = setInterval(() => {
-    if (++S.cursor >= S.events.length) stop();
+    S.cursor = nextFrame(S.events,S.cursor);
+    if (S.cursor >= S.events.length) stop();
     render();
   }, 700);
   render();
@@ -1875,7 +2704,6 @@ window.addEventListener('hashchange', () => {
   if (!APP && !mode()) { S.wantInside = named('inside'); render(); }
   tick();
 });
-if (!APP && !mode() && named('inside')) S.wantInside = named('inside');
 window.addEventListener('storage', event => {
   if (event.key?.startsWith('aiviz:')) { memory.delete(event.key); render(); }
 });
@@ -1885,11 +2713,12 @@ window.aiviz = {
   start(given) {
     const start = typeof given === 'string' ? JSON.parse(given) : given;
     Object.assign(S, {key: start.key || '', view: start.view || '', started: true});
-    if (start.stage) choose(start.stage);
+    const changed = start.stage && start.stage !== S.stage;
+    if (changed) choose(start.stage);
     Object.assign(S, {partView: start.part || null, partInside: start.inside || ''});
     place();
     tick();
-    pull();
+    if (!changed) pull();
   },
   rekey(key) { S.key = key; tick(); pull(); },
   changed(token, now) { if (now) S.skew = now - Date.now(); tick(); pull(); },
@@ -1902,12 +2731,19 @@ window.aiviz = {
     render();
   },
   say(ask, text) {
-    if (!S.asks.some(a => a.id === ask && !a.answered)) return;
+    if (!S.asks.some(a => a.id === ask && !a.answered && !settled(a) && !a.status)) return;
     keep('draft', S.stage, ask, {...stored('draft', S.stage, ask), text});
     render();
   },
 };
-setInterval(() => APP || tick(), 1000);  // in the app, the app says when something changed
+setInterval(() => APP || tick(), 1000);
+setInterval(() => {
+  // A native host need only push genuine changes. Recover a missed read independently.
+  if (APP && S.started && (S.streamDown || S.online === false)) { tick(); pull(); }
+  if (S.cursor == null && S.fold?.running.size) render();
+}, 2000);
+window.addEventListener('online', () => { tick(); if (APP) pull(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); if (APP) pull(); } });
 tick();
 follow();
 if (APP) tell('ready', named('view'), String(BRIDGE));

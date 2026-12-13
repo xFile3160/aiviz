@@ -51,8 +51,8 @@ class Stage(unittest.TestCase):
         self.again, self.opened = aiviz_page.again, []
         self.enterContext(mock.patch.object(aiviz_page, "again", lambda *given: self.opened.append(given)))
 
-    def call(self, tool, patience=0.0, **given):
-        return aiviz_mcp.call(tool, given, live=self.live, name="s", wait=patience)
+    def call(self, tool, patience=0.0, scope="", **given):
+        return aiviz_mcp.call(tool, given, live=self.live, name="s", wait=patience, scope=scope)
 
     def view(self, inside=None):
         return json.loads(aiviz_stage.picture(self.stage, inside).read_text())
@@ -289,7 +289,7 @@ class ServerTest(Stage):
         # What one looks at is shown as it looks: a page or a game as a preview, before any words.
         self.assertIn("as it looks", first["instructions"])
         self.assertIn("preview", first["instructions"])
-        self.assertEqual([t["name"] for t in aiviz_mcp.answer({"id": 2, "method": "tools/list"})["tools"]], ["show", "update", "ask"])
+        self.assertEqual([t["name"] for t in aiviz_mcp.answer({"id": 2, "method": "tools/list"})["tools"]], ["show", "update", "ask", "resolve"])
         self.assertIsNone(aiviz_mcp.answer({"id": 3, "method": "nothing/known"}))
 
 
@@ -412,6 +412,116 @@ class AliveTest(Stage):
 
 
 class HookTest(Stage):
+    def test_chat_quiets_only_its_own_decision_and_delivers_a_late_answer_once(self):
+        os.environ["AIVIZ_NAME"] = "s"
+        session = "session1-1000"
+        self.assertEqual(aiviz_mcp.call("show", dict(title="Mix", parts=PARTS), self.live, "s"), ("Drawn.", False))
+        waiting = dict(question="Which tone?", recommend="Bright", wait=False, options=[
+            {"label": "Bright", "why": "Clearer", "shows": {"type": "case", "in": "note", "out": "ring"}},
+            {"label": "Warm", "why": "Softer", "shows": {"type": "case", "in": "note", "out": "glow"}},
+        ])
+        with mock.patch.object(aiviz_mcp, "LIVE", self.live), mock.patch.object(aiviz_mcp, "STAGES", set()):
+            result = aiviz_mcp.answer(dict(method="tools/call", params=dict(name="ask", arguments={**waiting, "session":session})))
+            self.assertFalse(result["isError"])
+        name = aiviz_choices.listed(self.stage)[0]["id"]
+        def question():
+            active = aiviz_choices.listed(self.stage)
+            self.assertEqual(len(active), 1, "chat alone must never finalize an answer")
+            return active[0]
+        self.hook("prompt", session_id="session1-2000", prompt="Another session")
+        self.hook("prompt", session_id=session, agent_id="helper", prompt="Child")
+        self.assertFalse(question().get("status"))
+        self.hook("prompt", session_id=session, prompt="Can you explain the difference?")
+        self.assertEqual(question().get("status"), "chat")
+        self.assertFalse(question().get("needsReply"))
+        self.assertIsNone(question().get("answered"))
+        self.assertTrue(aiviz_choices.submit(self.stage, dict(id=name, choice="Warm", request="late")))
+        self.assertNotIn("Warm", self.hook("prompt", session_id="session1-2000", prompt="Continue"))
+        self.assertIn("Warm", self.hook("prompt", session_id=session, prompt="Continue"))
+        self.assertNotIn("Warm", self.hook("stop", session_id=session))
+
+    def test_measures_use_the_command_target_and_never_store_command_text(self):
+        self.draws("show", title="Mix", parts=PARTS)
+        def run(cmd, value, **response):
+            fields = dict(tool_name="exec_command", tool_use_id="a" + str(value), tool_input={"cmd": cmd})
+            self.hook("before", **fields)
+            self.hook("changed", tool_response={"output": f"latency: {value} ms", **response}, **fields)
+        command = "bench tests/parse_test.py --secret=never-store"
+        run(command, 22)
+        self.hook("changed", **edit("/w/s/lib/parse.py"))
+        run(command, 18)
+        self.assertNotIn("look at", self.said("stop"))
+        run(command + " -v", 44)
+        run(command, 1, exit_code=1)
+        one, two, other = self.journal("metric")
+        self.assertEqual(one["part"], "a")
+        self.assertEqual(one["check"], two["check"])
+        self.assertNotEqual(one["check"], other["check"])
+        self.assertNotIn("never-store", json.dumps(self.journal()))
+        self.assertEqual(len(self.journal("finish")), 4)
+
+    def test_only_a_real_rerun_after_the_edit_satisfies_the_reminder(self):
+        self.draws("show", title="Mix", parts=PARTS)
+        def run(cmd, output):
+            shell = dict(tool_name="Bash", tool_use_id="r", tool_input={"command": cmd})
+            self.hook("before", **shell)
+            self.hook("changed", **shell, tool_response=output)
+        command = "pytest tests/parse_test.py"
+        run(command, "FAILED (failures=1)")
+        self.hook("changed", **edit("/w/s/lib/parse.py"))
+        run(command + " -k other", PASSED["tool_response"])
+        self.assertEqual(aiviz_hook.bare(self.stage, "main"), [("", "a")])
+        run(command, PASSED["tool_response"])
+        self.assertFalse(aiviz_hook.bare(self.stage, "main"))
+        self.assertNotIn("look at", self.said("stop"))
+
+    def test_reading_an_old_log_does_not_verify_the_work(self):
+        for command in ("cat bench.log", "/bin/grep tests out", "rg 'passed' data", "git diff", "echo test"):
+            self.assertEqual(aiviz_hook.did("Bash", dict(command=command),
+                "Ran 4 tests in 0.01s\n\nOK\naiviz metric latency 1 ms", "/"), [], command)
+
+    def test_wait_settings_are_finite_and_a_zero_wait_returns_immediately(self):
+        for value in (None, "-2", "nan", "inf", "invalid"):
+            self.assertEqual(aiviz_mcp.wait_seconds(value), 25)
+        self.assertEqual(aiviz_mcp.wait_seconds("0"), 0)
+        self.assertEqual(aiviz_mcp.wait_seconds("1.5"), 1.5)
+
+    def test_overlapping_checks_different_commands_and_stale_results(self):
+        self.draws("show", title="Mix", parts=PARTS)
+        shell = dict(tool_name="Bash", tool_use_id="r", tool_input={"command": "pytest tests/parse_test.py"})
+        self.hook("before", **shell)
+        self.hook("changed", **edit("/w/s/lib/parse.py"))
+        self.hook("changed", **shell, tool_response=PASSED["tool_response"])
+        result = dict(type="same", caption="Identical")
+        self.assertTrue(self.call("update", id="a", result=result)[1])
+        self.hook("changed", **shell, tool_response="FAILED (failures=1)")
+        self.hook("changed", **{**PASSED, "tool_input": {"command": "pytest tests/parse_test.py -k other"}})
+        self.assertTrue(self.call("update", id="a", result=result)[1])
+        summary = lambda: aiviz_now.summary(self.live, int(time.time() * 1000), {})["stages"][0]
+        self.assertEqual(summary()["state"], "tests failing")
+        self.hook("changed", **shell, tool_response=PASSED["tool_response"])
+        self.assertFalse(self.call("update", id="a", result=result)[1])
+        self.assertEqual(len(self.journal("picture")), 1)
+        self.assertNotEqual(summary()["state"], "tests failing")
+        self.hook("changed", **edit("/w/s/lib/parse.py"))
+        self.assertNotIn("tests", summary()["results"])
+
+    def test_bulk_patch_keeps_every_file_but_only_one_short_reminder(self):
+        self.draws("show", title="Mix", parts=PARTS)
+        patch = "*** Begin Patch\n" + "".join(
+            f"*** Add File: samples/track_{i}.txt\n+track {i}\n" for i in range(120)
+        ) + "*** End Patch"
+        told = self.said("changed", tool_name="apply_patch", tool_input={"patch": patch})
+        self.assertEqual(len(self.journal("write")), 120)
+        for text in (told, self.said("before"), self.said("stop")):
+            self.assertEqual(text.count("on no part"), 1)
+            self.assertIn("120 files", text)
+            self.assertIn("track_119.txt", text)
+            self.assertIn("+117 more", text)
+            self.assertLess(len(text), 450)
+        self.draws("update", id="clips", label="Samples", files=["samples"])
+        self.assertEqual(len(self.journal("placed")), 120)
+
     def test_the_hooks_ask_for_a_map_first_and_for_the_files_on_no_part(self):
         with socket.socket() as free:
             free.bind(("127.0.0.1", 0))
@@ -707,7 +817,10 @@ class HookTest(Stage):
         self.draws("update", id="a", result={"type": "case", "in": "1h", "out": "3600"})
         self.assertIn("look at: b.", self.said("stop"))
         self.hook("changed", **PASSED)
-        self.draws("update", id="b", result={"type": "same", "caption": "formats as before"})
+        result = {"type": "same", "caption": "formats as before"}
+        self.assertTrue(self.call("update", id="b", result=result)[1])  # a's test cannot verify b
+        self.hook("changed", **{**PASSED, "tool_input": {"command": "pytest lib/fmt/units.py"}})
+        self.assertFalse(self.draws("update", id="b", result=result)[1])
         self.assertEqual(self.hook("stop"), "")
 
 
@@ -728,6 +841,40 @@ class PageTest(Stage):
                 return answer.status, answer.read()
         except urllib.error.HTTPError as fault:
             return fault.code, b""
+
+    def test_reconnection_reads_boundaries_once_with_a_large_line_and_partial_tail(self):
+        self.call("show", title="Map", parts=PARTS)
+        for size in (1, 99, 580, 333, 111):
+            aiviz_stage.record(self.stage, dict(kind="focus", what="x" * size))
+        expected = self.journal()
+        with (self.stage / "journal.jsonl").open("ab") as f:
+            f.write(b'{"kind":"idle"')
+        actual, pos, generation = [], 0, ""
+        with mock.patch.object(aiviz_page, "BATCH", 256):
+            for _ in range(10):
+                status, data = self.get(f"/api/s/journal?batch=1&from={pos}&generation={generation}")
+                self.assertEqual(status, 200)
+                result = json.loads(data)
+                actual.extend(result["events"])
+                pos, generation = result["next"], result["generation"]
+                if not result.get("more"):
+                    break
+            self.assertFalse(result.get("more"))
+            self.assertEqual(actual, expected)
+            with (self.stage / "journal.jsonl").open("ab") as f:
+                f.write(b'}\n')
+            self.assertEqual(aiviz_page.since(self.stage, pos, prior=generation, batch=True)["events"], [{"kind":"idle"}])
+            self.assertEqual(aiviz_page.since(self.stage, pos, prior="another", batch=True)["next"], 0)
+
+    def test_usage_requires_the_page_key_and_does_not_move_the_cursor(self):
+        self.call("show", title="Mix", parts=PARTS)
+        before = self.journal()
+        self.assertEqual(self.get("/api/s/usage", **{"X-Aiviz-Key": ""})[0], 403)
+        code, body = self.get("/api/s/usage")
+        self.assertEqual(code, 200)
+        self.assertEqual(json.loads(body)["totals"]["show"]["count"], 1)
+        self.assertNotIn(b"Mix", body)
+        self.assertEqual(self.journal(), before)
 
     def test_the_page_reads_a_stage_and_answers_a_choice(self):
         self.assertIn(b"<title>aiviz</title>", self.get("/")[1])
@@ -877,6 +1024,7 @@ class PageTest(Stage):
 
         threading.Thread(target=person).start()
         told, refused = self.call("ask", patience=5, question="Split it?", options=options, recommend="Keep")
+        self.assertIn(next((self.stage / "asks").glob("*.json")).stem, told)
         self.assertIn('The person has not chosen. They wrote on the page: "Why not both?"', told)
         self.assertFalse(refused)
         # The choice stays open, with what was written; from here the hooks hand over what comes.
@@ -998,6 +1146,28 @@ class PageTest(Stage):
         self.assertIn("Split.", self.said("stop", cwd="/scratch/child", session_id=session, agent_id="child"))
         self.assertEqual(self.said("stop", cwd="/scratch/child", session_id=session, agent_id="child", stop_hook_active=True), "")
         self.assertTrue(self.read(route + "/asks?receipts=1")[0]["messages"][0]["received"])
+
+    def test_bulk_archive_rechecks_the_session_and_the_inbox(self):
+        self.call("show", title="Parser", parts=PARTS)
+        def bulk():
+            return self.get("/api/s/archive", "POST", {"ifEnded": True}, **{"Content-Type": "application/json"})[0]
+
+        self.assertEqual(bulk(), 409)
+        alive = self.stage / "alive"
+        alive.touch()
+        os.utime(alive, (1, 1))
+        options = [dict(label=label, why=label, parts=[dict(id=part)]) for label, part in (("Keep", "a"), ("Split", "b"))]
+        self.assertFalse(self.call("ask", question="Split?", options=options, recommend="Keep", wait=False)[1])
+        ask, = self.read("/api/s/asks")
+        self.assertEqual(bulk(), 409)
+        for field, value in (("says", "Explain first"), ("choice", "Split")):
+            self.assertTrue(aiviz_choices.submit(self.stage, {"id": ask["id"], field: value}))
+            self.assertEqual(bulk(), 409)
+            self.assertIn(value, self.said("stop"))
+        alive.touch()
+        self.assertEqual(bulk(), 409)
+        os.utime(alive, (1, 1))
+        self.assertEqual(bulk(), 200)
 
     def test_a_stage_is_put_away_brought_back_and_removed(self):
         post = {"method": "POST", "body": {"by": "the page"}, "Content-Type": "application/json"}
@@ -1142,7 +1312,11 @@ class PageTest(Stage):
         port, key = self.server.server_address[1], aiviz_stage.key(self.live)
         # Each says which version of the plugin it is: the one its manifest gives.
         said = json.loads(self.get("/api/proof?nonce=n")[1])["version"]
-        self.assertEqual(said, json.loads((pathlib.Path(aiviz_page.__file__).parent.parent / ".claude-plugin" / "plugin.json").read_text())["version"])
+        plugin = pathlib.Path(aiviz_page.__file__).parent.parent
+        for manifest in (".claude-plugin", ".codex-plugin"):
+            self.assertEqual(said, json.loads((plugin / manifest / "plugin.json").read_text())["version"])
+        self.assertIn(f'<meta name="aiviz-version" content="{said}">', aiviz_page.PAGE.read_text())
+        self.assertEqual(said, aiviz_mcp.answer({"method": "initialize"})["serverInfo"]["version"])
         self.assertTrue(aiviz_page.newer("0.10.0", "0.9.9") and aiviz_page.newer("0.4.1", "") and not aiviz_page.newer("0.4", "0.4"))
         if not aiviz_page.SHARED:
             self.skipTest("one server at a time holds the port on this system")
@@ -1203,7 +1377,7 @@ class PageTest(Stage):
         ask = lambda tool, **given: aiviz_mcp.answer({"method": "tools/call", "params": {"name": tool, "arguments": given}})
         drawn = iter([("refused", True), ("Drawn.", False), ("Drawn.", False), ("Drawn.", False)])
         self.addCleanup(aiviz_mcp.SHOWN.clear)
-        with mock.patch.object(aiviz_mcp, "call", lambda *_: next(drawn)), mock.patch.object(aiviz_page, "shows") as shows:
+        with mock.patch.object(aiviz_mcp, "call", lambda *_, **kw: next(drawn)), mock.patch.object(aiviz_page, "shows") as shows:
             ask("show", title="t", parts=[])  # refused: no map yet
             ask("update", id="a")
             shows.assert_not_called()
