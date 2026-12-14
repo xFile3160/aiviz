@@ -2,8 +2,8 @@
 import argparse
 import base64
 import datetime
-import math
 import json
+import math
 import sys
 import tempfile
 import time
@@ -18,6 +18,27 @@ import aiviz_mcp
 import aiviz_now
 import aiviz_page
 import aiviz_stage
+
+
+def storefront(live):
+    """Use both versions of the same shop code for the preview and the diff."""
+    name = "ClayLane"
+    call(live, name, "show", title="Fix the cart subtotal when quantity changes", parts=[
+        {"id": "quantity", "label": "Quantity picker", "note": "Change the number of mugs", "to": ["cart"]},
+        {"id": "cart", "label": "Cart subtotal", "note": "Include each item’s quantity",
+         "files": ["cart.js"], "to": ["checkout"]},
+        {"id": "checkout", "label": "Checkout", "note": "Show the updated subtotal"},
+    ])
+    fixtures = Path(__file__).parent / "fixtures"
+    after = (fixtures / "cart.js").read_text()
+    before = after.replace(" * item.quantity", "")
+    preview = (fixtures / "cart.html").read_text().replace("/* BEFORE */", before).replace("/* AFTER */", after)
+    check = dict(kind="proof", who="main", part="cart", what="tests", check="cart.test.js")
+    line(live, name, **check, ok=False, line="1 failed · Two mugs")
+    line(live, name, who="main", part="cart", **aiviz_changes.change("cart.js", before, after, False))
+    line(live, name, **check, ok=True, line="3 passed", started=aiviz_stage.timestamp())
+    call(live, name, "update", id="checkout", result={"type": "preview", "html": preview, "height": 242})
+    line(live, name, kind="idle", who="main")
 
 
 def sampler():
@@ -301,7 +322,7 @@ S.summaries = new Map(S.stages.map(stage => [stage.name, stage]));
 S.opened = S.online = true;
 $('build').textContent = 'Demo vVERSION';
 $('rail').insertAdjacentHTML('beforebegin', '<style>#rail .dots{display:none}#demo{display:flex;gap:10px;align-items:center;max-width:980px;margin:0 0 14px;font-size:12px;color:var(--soft)}#demo span{flex:1}body:has(#replay:not([hidden])) #chat{display:none}#demo button{padding:4px 8px}#demo .icon{width:30px;height:30px}#demo .icon svg{width:16px}</style>');
-$('session').insertAdjacentHTML('beforebegin', '<div id="demo"><span>Offline examples · Simulated replies</span><button id="chat">Reply in chat</button><button id="reset" class="icon"></button></div>');
+$('session').insertAdjacentHTML('beforebegin', '<div id="demo"><span>DEMO_HINT</span><button id="chat">Reply in chat</button><button id="reset" class="icon"></button></div>');
 setIcon($('reset'), 'reset', 'Reset examples');
 $('reset').onclick = () => location.reload();
 stored = (kind, stage, id) => memory.get(JSON.stringify([kind,stage,id])) || {};
@@ -345,14 +366,15 @@ $('chat').onclick = () => {
   const a = S.asks.find(needsReply);
   if (a && S.cursor == null) sendReply(S.stage,a.id,{action:'chat'});
 };
-choose(Object.hasOwn(cases, named('stage')) ? named('stage') : (cases.Sampler ? 'Sampler' : 'Automatic'));
+const first = cases.Sampler ? 'Sampler' : Object.keys(cases)[0];
+choose(Object.hasOwn(cases, named('stage')) ? named('stage') : first);
 """
 
 
-def export(*, gallery=False):
+def export(*, gallery=False, demo=False):
     with tempfile.TemporaryDirectory() as folder:
         live = Path(folder)
-        (views if gallery else populate)(live)
+        (storefront if demo else views if gallery else populate)(live)
         stages = aiviz_now.summary(live, int(time.time()*1000), {}, updates=True)["stages"]
         data = {}
         for stage in stages:
@@ -373,13 +395,15 @@ def export(*, gallery=False):
             data[name] = {"summary": stage, "events": events, "asks": aiviz_choices.listed(live / name),
                           "usage": aiviz_usage.summary(live/name), "images": images}
     boot = OFFLINE.replace("VERSION", aiviz_stage.VERSION).replace("EXAMPLES", json.dumps(data).replace("<", "\\u003c"))
+    hint = "Offline demo · Change the quantity, then inspect Cart subtotal." if demo else "Offline examples · Simulated replies"
+    boot = boot.replace("DEMO_HINT", hint)
     page, marker, rest = aiviz_page.PAGE.read_text().partition("setInterval(() => APP || tick(),")
     if not marker or "</script>" not in rest:
         raise RuntimeError("Page bootstrap changed")
     return page + boot + "</script></body></html>\n"
 
 
-def illustrate(file, destination, icon=None):
+def illustrate(file, destination, icon=None, *, demo=False):
     """Capture the documentation illustrations in an isolated browser."""
     from playwright.sync_api import sync_playwright
 
@@ -390,24 +414,17 @@ def illustrate(file, destination, icon=None):
                                 reduced_motion="reduce", timezone_id="UTC", locale="en-US")
         page.route("http*://**/*", lambda route: route.abort())
         page.goto(file.resolve().as_uri())
-        page.locator('[data-interval="1"]').click()
-        page.screenshot(path=destination / "sampler.png", animations="disabled", full_page=True)
-        page.locator("#history").click()
-        page.locator("#eventList").select_option("6")
-        page.locator('[data-id="hits"]').first.click()
-        page.locator("[data-file]").first.click()
-        page.screenshot(path=destination / "history.png", animations="disabled", full_page=True)
-        page.locator("#live").click()
-        for stage in ("Timing", "Limiter", "Recovery"):
-            page.locator(f'[data-stage="{stage}"]').click()
-            page.locator("#spot .evidence").wait_for()
-            if stage == "Limiter":
-                page.locator(".pics.matched").wait_for()
-            page.screenshot(path=destination / (stage.lower() + ".png"), animations="disabled", full_page=True)
-        page.locator('[data-stage="Tickets"]').click()
-        page.emulate_media(color_scheme="light")
-        page.set_viewport_size({"width": 1160, "height": 700})
-        page.screenshot(path=destination / "tickets.png", animations="disabled", full_page=True)
+        if demo:
+            page.set_viewport_size({"width": 1110, "height": 960})
+            page.frame_locator("#spot iframe").get_by_text("$48.00").wait_for()
+            page.locator('[data-id="cart"]').first.click()
+            page.locator("[data-file]").first.click()
+            page.locator("main").screenshot(path=destination / "cart.png", animations="disabled")
+        else:
+            page.locator('[data-stage="Tickets"]').click()
+            page.emulate_media(color_scheme="light")
+            page.set_viewport_size({"width": 1160, "height": 700})
+            page.screenshot(path=destination / "tickets.png", animations="disabled", full_page=True)
         if icon:
             page.set_viewport_size({"width": 512, "height": 512})
             page.goto(page.locator('link[rel="icon"]').evaluate("link => link.href"))
@@ -418,13 +435,16 @@ def illustrate(file, destination, icon=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--images", type=Path, help="Write documentation screenshots in this directory")
     output = parser.add_mutually_exclusive_group()
-    output.add_argument("--images", type=Path, help="Also illustrate the examples in this directory")
+    output.add_argument("--demo", action="store_true", help="Show only the Clay Lane storefront")
     output.add_argument("--views", action="store_true", help="Review every automatic view and agent result by map")
     parser.add_argument("--icon", type=Path, help="With --images, render the tab icon for a plugin listing")
     args = parser.parse_args()
+    if args.views and args.images:
+        parser.error("--images is unavailable for the gallery")
     if args.icon and not args.images:
         parser.error("--icon requires --images")
-    args.output.write_text(export(gallery=args.views))
+    args.output.write_text(export(gallery=args.views, demo=args.demo))
     if args.images:
-        illustrate(args.output, args.images, args.icon)
+        illustrate(args.output, args.images, args.icon, demo=args.demo)

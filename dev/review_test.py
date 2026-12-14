@@ -825,6 +825,50 @@ class ReviewTest(unittest.TestCase):
         p.locator("#spot .checkpoint").wait_for()
         self.assertIn("Session",p.locator("#spot").inner_text())
 
+    def test_readme_storefront_runs_the_same_code_it_shows(self):
+        file = self.live / "cart.html"
+        file.write_text(export(demo=True))
+        page = self.page
+        network = []
+        page.on("request", lambda r: network.append(r.url) if r.url.startswith("http") else None)
+        for width in (1110, 360):
+            page.goto("about:blank")  # Start each width without the previous replay scroll position.
+            page.set_viewport_size({"width": width, "height": 720})
+            page.goto(file.as_uri())
+            self.assertEqual(page.evaluate("Object.keys(cases)"), ["ClayLane"])
+            self.assertFalse(page.locator("#chat").is_visible())
+            cart = page.frame_locator("#spot iframe")
+            cart.get_by_text("$48.00").wait_for()
+            self.assertTrue(page.evaluate("document.body.scrollWidth <= innerWidth"))
+            self.assertTrue(cart.locator("body").evaluate(
+                "b => b.scrollWidth <= innerWidth && b.scrollHeight <= innerHeight"))
+            # Replay the three cases behind the recorded test summary in both builds.
+            for count, expected in [(0, 0), (1, 2400), (2, 4800)]:
+                prices = cart.locator("body").evaluate("""(_, quantity) => {
+                    const items = quantity ? [{price: 2400, quantity}] : [];
+                    return [originalCart(items), fixedCart(items)];
+                }""", count)
+                self.assertEqual(prices, [2400 if count == 2 else expected, expected])
+            for action, expected in [(None, "$48.00"), ("#more", "$72.00"),
+                                     ("#less", "$48.00"), ("#less", "$24.00")]:
+                if action:
+                    cart.locator(action).click()
+                self.assertEqual(cart.locator("#before").inner_text(), "$24.00")
+                self.assertEqual(cart.locator("#after").inner_text(), expected)
+            self.assertTrue(cart.locator("#less").is_disabled())
+            page.locator('[data-id="cart"]').first.click()
+            steps = page.locator("#panel .checkpoint")
+            self.assertEqual(steps.locator("b").all_text_contents(),
+                             ["1 failed · Two mugs", "cart.js", "3 passed"])
+            steps.nth(1).click()
+            self.assertIn("return item.price;", page.locator(".patch .del").inner_text())
+            self.assertIn("return item.price * item.quantity;", page.locator(".patch .add").inner_text())
+            page.locator("#previous").click()
+            self.assertIn("Check failed", page.locator("#spot").inner_text())
+            page.locator("#live").click()
+            cart.get_by_text("$48.00").wait_for()
+        self.assertFalse(network)
+
     def test_offline_examples_fit_and_do_not_call_a_server(self):
         page = self.live / "review.html"
         page.write_text(export())
