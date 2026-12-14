@@ -96,12 +96,13 @@ available, the latest observed tool and hook versions for this picture.
     their new place as the work moves on.
   - A part that a choice is about says *your choice*.
 - **Maps in the session list.** A change in the top-level title starts a
-  new map. The list shows earlier maps under the open session. On narrow
-  screens they have a separate row that scrolls horizontally.
-  A red dot marks the live map. Select an earlier map to
-  see its results at the last event before the next map began. The bar
-  above the map gives the time. Open History to replay from that point.
-  *Back to live* or Escape restores the live pin and zoom.
+  new map. When a session has multiple maps, its **Live** row shows the
+  number of earlier maps. Click the row to unfold them, newest first.
+  On narrow screens the titles scroll horizontally. Opening the list
+  keeps live updates running and leaves the replay bar closed.
+  Select an earlier map to see its last event before the next map began.
+  Use the clock beside the title to replay events from that point.
+  **Back to live** or Escape restores the live pin and zoom and folds the list.
 - **Zoom and pan.** Ctrl or ⌘ with the wheel, or a pinch, zooms about the
   pointer from 30% to 300%. Drag to pan. The buttons below the map, or
   `+`, `-` and `0`, zoom in, out and back to fit. Double-click a part with a

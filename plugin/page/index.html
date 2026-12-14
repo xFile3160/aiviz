@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="aiviz-version" content="0.12.1">
+<meta name="aiviz-version" content="0.12.2">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>aiviz</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2214%22%20fill%3D%22%23191920%22%2F%3E%3Cpath%20d%3D%22M14%2022%2028%2046%2050%2016%22%20fill%3D%22none%22%20stroke%3D%22%23ac9aff%22%20stroke-width%3D%227%22%20stroke-linejoin%3D%22round%22%2F%3E%3Ccircle%20cx%3D%2214%22%20cy%3D%2222%22%20r%3D%227%22%20fill%3D%22%23ac9aff%22%2F%3E%3Ccircle%20cx%3D%2228%22%20cy%3D%2246%22%20r%3D%227%22%20fill%3D%22%23ac9aff%22%2F%3E%3Ccircle%20cx%3D%2250%22%20cy%3D%2216%22%20r%3D%2210%22%20fill%3D%22%2348d2aa%22%20stroke%3D%22%23191920%22%20stroke-width%3D%223%22%2F%3E%3C%2Fsvg%3E">
@@ -168,11 +168,19 @@ html[data-app] :focus-visible{outline:2px solid var(--change);outline-offset:2px
 .who{--a:var(--change);position:absolute;left:0;top:0;z-index:2;font-size:11px;font-weight:600;line-height:18px;padding:0 8px;border-radius:9px;background:var(--a);color:var(--chip-ink);border:1px solid var(--a);white-space:nowrap;transition:transform .45s cubic-bezier(.3,.7,.2,1),opacity .3s;will-change:transform}
 .who.done{background:var(--card);color:var(--a);animation:done var(--life) linear forwards}
 @keyframes done{0%,60%{opacity:1}100%{opacity:0}}
-#rail .maps{margin:2px 0 8px 12px;padding-left:8px;border-left:2px solid var(--line)}
-#rail .maps button{position:relative;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere;font-size:12px;padding:4px 8px;color:var(--soft)}
-#rail .maps button:last-child{padding-right:20px}
-#rail .maps button[aria-current=true]{color:var(--ink);background:var(--card);border-color:var(--line);font-weight:600}
-#rail .maps .live{position:absolute;top:9px;right:7px;width:7px;height:7px;border-radius:50%;background:var(--remove)}
+#rail .maps{margin:2px 0 8px 10px;padding-left:7px;border-left:2px solid var(--line)}
+#rail .maps button{font-size:12px;color:var(--soft);margin:0;padding:5px 7px}
+#rail .map-head,#rail .map-head button,#rail .map-count,#rail .live-label{display:flex;align-items:center;gap:6px}
+#rail .map-head button{min-height:32px;justify-content:space-between}
+#rail .map-head button:hover,#rail .map-head [aria-expanded=true]{background:var(--card);color:var(--ink)}
+#rail .map-head button+button{width:auto;flex:none;margin-left:auto}
+#rail .live-label{color:var(--ink);font-weight:600}
+#rail .live{width:7px;height:7px;border-radius:50%;background:var(--new)}
+#rail .map-count{font-variant-numeric:tabular-nums;gap:4px}
+#rail .map-count svg{width:15px;height:15px}
+#rail [data-map-history][aria-expanded=true] .map-count svg:last-child{transform:rotate(180deg)}
+#rail #earlierMaps button{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere}
+#rail #earlierMaps button[aria-current=true]{color:var(--ink);background:var(--card);border-color:var(--line);font-weight:600}
 #past:empty{display:none}
 #past{position:sticky;top:0;z-index:6;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:0 0 12px;padding:8px 8px 8px 14px;border:1px solid var(--change);border-radius:10px;background:color-mix(in srgb,var(--change) 14%,var(--bg))}
 #past span{flex:1;min-width:0;overflow-wrap:anywhere}#past b{font-weight:600}
@@ -311,10 +319,10 @@ body[data-view="choice"] #top,body[data-view="choice"] #map,body[data-view="choi
 #note{margin:12px 0;padding:10px 14px;border:1px solid var(--remove);border-radius:10px;color:var(--remove)}
 form.say button{min-height:36px}
 @media(max-width:700px){
-#sessions,#rail .maps{position:relative;display:flex;gap:4px;overflow:auto;padding:6px;align-items:center}
-#rail .maps{margin:0;border-left:0;border-top:1px solid var(--line)}
-#rail .maps button{flex:1 0 145px;min-height:40px;margin:0}
-#rail .maps .live{top:calc(50% - 3.5px)}
+#sessions,#earlierMaps:not([hidden]){position:relative;display:flex;gap:4px;overflow:auto;padding:6px;align-items:center}
+#rail .maps{margin:0;padding:0 6px;border-left:0;border-top:1px solid var(--line)}
+#rail .map-head button{min-height:40px;font-size:13px}
+#rail #earlierMaps button{flex:1 0 145px;min-height:40px}
 #rail .row{flex:0 0 145px}#rail .row small:not(.queued){display:none}#rail .row button{padding-left:7px}#rail .pending{font-size:11px}
 #rail .row.open{padding-bottom:95px}#rail .row.open .menu{top:30px}
 
@@ -482,6 +490,7 @@ const glyphs = {
   info: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 11v5m0-9v.5',
   resume: 'M5 12h14m-6-6 6 6-6 6',
   bookmark: 'M5 21V4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v17l-7-4-7 4zM9 9l2 2 4-4',
+  chevron: 'M6 9l6 6 6-6',
   history: 'M3 11a9 9 0 1 1 2.5 7M3 5v6h6M12 7v5l3 2',
   previous: 'M6 5v14M18 5l-9 7 9 7z', next: 'M18 5v14M6 5l9 7-9 7z',
   play: 'M6 4v16l13-8z', pause: 'M8 5v14m8-14v14',
@@ -1255,13 +1264,29 @@ function mapsNow(n) {
   S.mapAt = maps.findLastIndex(m => m.start < n);
 }
 const when = t => new Date(t).toLocaleString([], {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
-// The maps of the open session, under it in the rail, once there are two.
+// Browsing map titles leaves the live stream and event replay alone.
 function railMaps() {
-  if (S.maps.length < 2 || mode()) return '';
-  return '<div class="maps" role="group" aria-label="Maps of this session">' + S.maps.map((m, i) => {
-    const last = i === S.maps.length - 1;
-    return `<button data-tab="${i}" aria-current="${i === S.mapAt}" title="${esc(m.title)} · ${esc(when(m.t))}${last ? ' · live' : ''}">${esc(m.title || 'Map ' + (i + 1))}${last ? '<span class="live" aria-label="live"></span>' : ''}</button>`;
-  }).join('') + '</div>';
+  const last = S.maps.length - 1;
+  if (last < 1 || mode()) return '';
+  const live = '<span class="live-label"><span class="live"></span>Live</span>';
+  const action = S.mapsOpen ? 'Hide' : 'Show';
+  const label = `${action} map history · ${last} earlier ${last === 1 ? 'map' : 'maps'}`;
+  const now = S.cursor == null;
+  const latest = `data-tab="${last}" aria-current="${now}"`;
+  const head = `<div class="map-head">
+    ${now ? '' : `<button ${latest} aria-label="Back to live" title="Back to live">${live}</button>`}
+    <button data-map-history aria-expanded="${!!S.mapsOpen}" aria-controls="earlierMaps" title="${label}"
+      aria-label="${now ? 'Live · ' : ''}${label}" ${now ? latest : ''}>
+      ${now ? live : ''}<span class="map-count">${icon('history')}${last}${icon('chevron')}</span>
+    </button></div>`;
+  let earlier = '';
+  if (S.mapsOpen) {
+    for (let i = last - 1; i >= 0; i--) {
+      const m = S.maps[i], title = esc(m.title || 'Map ' + (i + 1));
+      earlier += `<button data-tab="${i}" aria-current="${i === S.mapAt}" title="${title} · ${esc(when(m.t))}">${title}</button>`;
+    }
+  }
+  return `<div class="maps" role="group" aria-label="Maps of this session">${head}<div id="earlierMaps"${S.mapsOpen ? '' : ' hidden'}>${earlier}</div></div>`;
 }
 // While the map shows the past, a bar above it says when, with the way back to live.
 function drawPast(n) {
@@ -1742,13 +1767,18 @@ function drawRail() {
   const reveal = el => {
     if (el) el.parentElement.scrollLeft = el.offsetLeft - 6;
   };
+  const focused = document.activeElement?.closest('.maps button');
   if (S.rail !== rows) $('sessions').innerHTML = S.rail = rows;
   const active = narrow ? $('sessions').querySelector('[data-stage].on') : null;
   if (active && active.dataset.stage !== S.visibleStage) reveal(active.parentElement);
   S.visibleStage = active?.dataset.stage;
   if (S.strip !== strip) {
     $('phoneMaps').innerHTML = S.strip = strip;
-    if (strip) reveal($('phoneMaps').querySelector('[aria-current=true]'));
+    if (strip) reveal($('phoneMaps').querySelector('#earlierMaps [aria-current=true]'));
+  }
+  if (focused && !focused.isConnected) {
+    const selector = focused.hasAttribute('data-map-history') ? '[data-map-history]' : `[data-tab="${focused.dataset.tab}"]`;
+    ($('rail').querySelector(selector) || $('rail').querySelector('[data-map-history]'))?.focus({preventScroll:true});
   }
 }
 // Asks before what cannot be undone; with no action to offer, it only tells.
@@ -1942,7 +1972,7 @@ function place() {
   if (mode() === 'part') Object.assign(S, {sel: APP ? S.partView : named('part'), inside: APP ? S.partInside : named('inside')});
 }
 function resetNavigation() {
-  Object.assign(S, {views:{}, maps:[], mapsAt:0, followed:'', geo:null, wantInside:null});
+  Object.assign(S, {views:{}, maps:[], mapsAt:0, mapsOpen:false, followed:'', geo:null, wantInside:null});
   $('map').scrollLeft = 0;
 }
 function choose(stage, shelved = false) {
@@ -2400,6 +2430,10 @@ document.addEventListener('click', async event => {
     hideHistory();
     if (back) $('history').focus({preventScroll: true});
   }
+  else if (hit('map-history')) {
+    S.mapsOpen = !S.mapsOpen;
+    return drawRail();
+  }
   else if (at = hit('tab')) {
     // A map before the last: the session as it was when the next map began. The last: live again.
     const i = +at.dataset.tab, last = i === S.maps.length - 1;
@@ -2476,6 +2510,7 @@ document.addEventListener('keydown', event => {
   else if (S.menu) { S.menu = null; render(); }
   else if (!$('replay').hidden) closeHistory();
   else if (S.cursor != null) { hideHistory(); render(); }
+  else if (S.mapsOpen) { S.mapsOpen = false; drawRail(); }
 });
 // Zoom and pan: ctrl or ⌘ with the wheel, or a pinch, zooms about the pointer; a drag pans. + − 0 and F from the keyboard.
 document.addEventListener('keydown', event => {
@@ -2657,6 +2692,7 @@ function rememberLive() {
   S.views = {};
 }
 function hideHistory() {
+  S.mapsOpen = false;
   stop();
   if (S.comeback) {
     Object.assign(S, S.comeback);

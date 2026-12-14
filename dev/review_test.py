@@ -547,6 +547,15 @@ class ReviewTest(unittest.TestCase):
         self.start(stage="Routing", ready=".routes")
         p = self.page
         p.emulate_media(reduced_motion="reduce")
+        toggle = p.locator("[data-map-history]")
+        self.assertEqual(p.locator("#rail [data-tab]").count(), 1)
+        self.assertEqual(toggle.get_attribute("aria-expanded"), "false")
+        self.assertEqual(toggle.locator(".map-count").inner_text(), "1")
+        toggle.press("Enter")
+        self.assertEqual(toggle.get_attribute("aria-expanded"), "true")
+        self.assertTrue(toggle.evaluate("el => document.activeElement === el"))
+        self.assertIsNone(p.evaluate("S.cursor"))
+        self.assertFalse(p.is_visible("#replay"))
         self.assertEqual(p.locator("#rail [data-tab]").count(), 2)
         self.assertTrue(p.locator("#rail .maps .live").evaluate("""dot =>
             dot.getBoundingClientRect().right <= dot.parentElement.getBoundingClientRect().right"""))
@@ -568,9 +577,51 @@ class ReviewTest(unittest.TestCase):
         self.assertEqual(p.evaluate("[S.cursor,S.lens,S.subject]"), [None,"pin","wet"])
         self.assertEqual(p.locator("#zoomlevel").inner_text(), "125%")
         self.assertIn("Updated hall", p.locator("#map").inner_text())
+        self.assertEqual(toggle.get_attribute("aria-expanded"), "false")
+        toggle.click()
         p.locator('[data-tab="0"]').click()
         p.keyboard.press("Escape")
         self.assertEqual(p.evaluate("[S.cursor,S.lens,S.subject]"), [None,"pin","wet"])
+
+    def test_map_history_follows_new_titles_without_interrupting_navigation(self):
+        self.start(stage="Routing", ready=".routes")
+        p = self.page
+        toggle = p.locator("[data-map-history]")
+        earlier = p.locator("#earlierMaps [data-tab]")
+        def draw(title):
+            count = p.evaluate("S.maps.length")
+            _, refused = aiviz_mcp.call("show", dict(title=title, parts=[{"id":"cart", "label":"Cart"}]),
+                                         live=self.live, name="Routing")
+            self.assertFalse(refused)
+            p.wait_for_function("n => S.maps.length > n", arg=count)
+        draw("Third map")
+        self.assertEqual(earlier.count(), 0)
+        self.assertEqual(toggle.locator(".map-count").inner_text(), "2")
+        toggle.click()
+        self.assertIn("Dry path", earlier.last.inner_text())
+        p.keyboard.press("Escape")
+        self.assertEqual(earlier.count(), 0)
+        toggle.click()
+        earlier.last.click()
+        self.assertIn("Dry path", p.inner_text("#past"))
+        draw("Fourth map")
+        self.assertEqual(earlier.first.inner_text(), "Third map")
+        self.assertIn("Dry path", p.inner_text("#past"))
+        toggle.click()
+        self.assertEqual(earlier.count(), 0)
+        self.assertIn("Dry path", p.inner_text("#past"))
+        p.locator("#rail .live-label").click()
+        self.assertIsNone(p.evaluate("S.cursor"))
+        self.assertEqual(p.inner_text("#title"), "Fourth map")
+        self.assertEqual(earlier.count(), 0)
+        toggle.click()
+        p.locator('[data-stage="Workers"]').click()
+        p.locator(".lane").first.wait_for()
+        self.assertEqual(toggle.count(), 0)
+        p.locator('[data-stage="Routing"]').click()
+        toggle.wait_for()
+        self.assertEqual(toggle.get_attribute("aria-expanded"), "false")
+        self.assertFalse(self.posts)
 
     def test_phone_keeps_the_current_session_and_its_maps_in_reach(self):
         p = self.page
@@ -583,6 +634,8 @@ class ReviewTest(unittest.TestCase):
         for width in (320, 700, 780, 360):
             p.set_viewport_size(dict(width=width, height=760))
             p.evaluate("render()")
+            self.assertEqual(p.locator("#rail [data-tab]").count(), 1)
+            p.locator("[data-map-history]").click()
             self.assertEqual(p.locator("#rail [data-tab]").count(), 2)
             for selector in ('[data-stage="Routing"]', '[data-tab="0"]', '[data-tab="1"]'):
                 self.assertTrue(p.locator(selector).evaluate(visible), (width, selector))
@@ -688,6 +741,8 @@ class ReviewTest(unittest.TestCase):
             p.set_viewport_size(dict(width=width, height=760))
             for stage, cases in (("Automatic", automatic), ("Agent", agent)):
                 p.locator(f'[data-stage="{stage}"]').click()
+                self.assertEqual(p.locator("[data-tab]").count(), 1)
+                p.locator("[data-map-history]").click()
                 self.assertEqual(p.locator("[data-tab]").count(), len(cases))
                 for i, (kind, selector) in enumerate(cases.items()):
                     with self.subTest(width=width, kind=kind):

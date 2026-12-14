@@ -10,6 +10,7 @@ session of its own in a temporary live folder (three maps, the last wide,
 with a map inside one of its parts): a page you have open, and its key, are
 not touched. Printed for each page, as JSON:
 
+  history_one_click    a single click reveals earlier maps without pausing live updates
   clicks_to_past_map   clicks from the live map to the session's first map
   zoom_handler_p95_ms  time the page takes for one zoom or pan step
   frame_p95_ms         time between frames while zooming and panning
@@ -31,7 +32,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import page_latency  # noqa: E402  the DevTools client
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
-TARGETS = {"clicks_to_past_map": 1, "zoom_handler_p95_ms": 8, "back_works": True, "live_one_click": True, "follow_to_view_p95_ms": 500, "follow_in_view": 0.9, "done_p95_ms": 1000, "agent_colours": 4, "errors": 0}
+TARGETS = {"history_one_click": True, "clicks_to_past_map": 2, "zoom_handler_p95_ms": 8, "back_works": True, "live_one_click": True, "follow_to_view_p95_ms": 500, "follow_in_view": 0.9, "done_p95_ms": 1000, "agent_colours": 4, "errors": 0}
 SMALL = [{"id": f"s{i}", "label": f"Step {i}", "to": [f"s{i + 1}"] if i < 4 else []} for i in range(5)]
 WIDE = [{"id": f"p{i}", "label": f"Part {i}", "note": "a part of the wide map", "to": [f"p{i + 1}"] if i < 13 else []} for i in range(14)]
 INNER = [{"id": f"in{i}", "label": f"Inner {i}", "to": [f"in{i + 1}"] if i < 3 else []} for i in range(4)]
@@ -115,15 +116,20 @@ def measure(name, tools, port, cdp, out):
     got = {"page": name}
     shot = lambda what: (out / f"{name.replace('/', '-')}-{what}.png").write_bytes(base64.b64decode(ws.call("Page.captureScreenshot", format="png")["data"]))
     title = lambda: ws.js("document.getElementById('title').textContent")
-    # Past maps: one click on the map's name (a tab before, the session list now), and one click back to live.
-    maps = "#tabs [data-tab], #rail .maps [data-tab]"
+    # Measure the disclosure separately from selecting an earlier map.
     got["map_top_px"] = round(ws.js("document.getElementById('map').getBoundingClientRect().top"))
+    folded = ws.js("!!document.querySelector('[data-map-history][aria-expanded=false]')")
+    if folded:
+        ws.js("document.querySelector('[data-map-history]').click(); true")
+    got["history_one_click"] = bool(folded and ws.js(
+        "!!document.querySelector('#earlierMaps [data-tab]') && S.cursor == null && document.getElementById('replay').hidden"))
+    maps = "#tabs [data-tab], #rail .maps [data-tab]"
     tabs = ws.js(f"document.querySelectorAll('{maps}').length") or 0
     got["tabs"] = tabs
     if tabs:
-        ws.js(f"document.querySelectorAll('{maps}')[0].click(); true")
+        ws.js("""document.querySelector('#tabs [data-tab="0"], #rail .maps [data-tab="0"]').click(); true""")
         time.sleep(0.4)
-        got["clicks_to_past_map"] = 1 if title() == "Research: options" else None
+        got["clicks_to_past_map"] = 1 + int(folded) if title() == "Research: options" else None
         shot("past-map")
         bar = ws.js("(() => { const b = document.querySelector('#past [data-live], #tabs .then button'); if (!b) return null; const r = b.getBoundingClientRect(); return {seen: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth, w: r.width, h: r.height}; })()")
         got["live_button"] = bar
@@ -131,7 +137,8 @@ def measure(name, tools, port, cdp, out):
             ws.js("document.querySelector('#past [data-live], #tabs .then button').click(); true")
             time.sleep(0.4)
         got["live_one_click"] = bool(bar and bar["seen"]) and title() == "Build phase 0" and not ws.js("document.querySelector('#past [data-live], #tabs .then button')")
-        ws.js(f"(q => q[q.length - 1]?.click())(document.querySelectorAll('{maps}')); true")
+        if not folded:
+            ws.js(f"(q => q[q.length - 1]?.click())(document.querySelectorAll('{maps}')); true")
         time.sleep(0.4)
     else:
         got["clicks_to_past_map"] = None

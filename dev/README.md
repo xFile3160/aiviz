@@ -38,8 +38,9 @@ python3 dev/page_latency.py --base main   # in headless Chrome: line written -> 
 python3 dev/page_nav.py --base main       # maps list, zoom, Back, follow, agent ✓ and colours, old page vs new
 ```
 
-`page_nav.py` checks for one click to an earlier map and one visible
-click back to live, working browser Back, four agent colours and no
+`page_nav.py` checks for one click to expand history while staying live,
+one click to select an earlier map and one visible click back to live.
+It also checks for working browser Back, four agent colours and no
 script errors. At the 95th percentile, a zoom or pan step must take
 at most 8 ms, a move must bring the part into view within 500 ms,
 and a completion mark must appear within 1 s. The active part must
