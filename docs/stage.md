@@ -21,8 +21,15 @@ map when they start in different directories. Claude Code tells the server
 its session as `CLAUDE_CODE_SESSION_ID`, so the call is left as it is (auto
 mode refuses a call a hook changed); a subagent’s `ask` or `resolve` still gets
 `session` and `agent` added. For other clients that use the hook-supplied ID,
-`PreToolUse` adds `session` to the aiviz tool call. A client
-that supplies neither uses the folder's stage, recorded by an `unsent` file.
+`PreToolUse` adds `session` to the aiviz tool call.
+
+A successful `show` or `update` names its destination in the reply, for
+example `Drawn. Stage: "invoice~12345678"`. The post-tool hook checks that
+the map exists and remembers the destination for that hook session. Its
+next edits and checks follow the drawing, even when the host and the
+server use different session IDs. A later draw can switch the destination.
+An explicit `AIVIZ_NAME` takes precedence. A folder map is used when the
+server reports drawing there. A missing session map alone cannot select it.
 
 What a session leaves without ever drawing a map is its hooks' notes only.
 They are removed at a later session's start, once a day old. A stage with a
@@ -33,6 +40,7 @@ one the agent works in; a changed file lands on the part either way.
 
 ```
 ~/.aiviz/live/         opened to your user only
+  .sessions/<hash>.stage  last confirmed stage for a hook session
   .key                 the key the page's address carries
   open.html            leads a browser to the page as it is served now
   .seen                touched when a page asks for news: one is open
@@ -48,7 +56,6 @@ one the agent works in; a changed file lands on the part either way.
   seen.json            the files of the map as they were when last looked at
   alive                touched every minute by the session's own server: a stage
                        whose `alive` is three minutes old, or missing, has ended
-  unsent               the app did not hand the session to the server
   asks/<id>.json       a choice and the person's queued replies
   receipts/<id>.json   a settled decision and accepted request IDs
   answers/<id>.json   replies for choices opened by an older plugin

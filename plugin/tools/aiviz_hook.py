@@ -369,6 +369,60 @@ def sweep(live: pathlib.Path) -> None:
             shutil.rmtree(stage, ignore_errors=True)
 
 
+def drawing(response):
+    """Read one successful MCP text block, including hosts that serialize the envelope."""
+    for _ in range(8):  # Bound nested JSON wrappers.
+        if isinstance(response, dict):
+            if response.get("isError") or response.get("error") or response.get("success") is False:
+                return None
+            response = next((response[k] for k in ("result", "content", "text", "output") if k in response), None)
+        elif isinstance(response, list) and len(response) == 1:
+            response = response[0]
+        elif isinstance(response, str):
+            text = response.strip()
+            if text == "Drawn.":
+                return ""  # Older server, no stage in its reply.
+            try:
+                if text.startswith("Drawn. Stage: "):
+                    name = json.loads(text.removeprefix("Drawn. Stage: "))
+                    return name if isinstance(name, str) and name else None
+                response = json.loads(text)
+            except ValueError:
+                return None
+        else:
+            return None
+    return None
+
+
+def drawing_stage(project, session, receipt, inside):
+    """Remember the actual drawing per full hook session, never per working folder."""
+    own = LIVE / aiviz_stage.name(project, session)
+    route = LIVE / ".sessions" / (aiviz_stage.file_id(session) + ".stage") if session else None
+
+    def existing(name, part=""):
+        if (not isinstance(name, str) or not name or name.startswith(".") or len(name.encode("utf-8", "replace")) > 255
+                or any(c in name for c in ("/", "\\", "\0")) or not name.isprintable()):
+            return None
+        path = LIVE / name
+        if path.is_symlink() or (path / "view.json").is_symlink() or not (path / "view.json").is_file():
+            return None
+        return path if not part or aiviz_stage.picture(path, part).is_file() else None
+
+    previous = aiviz_stage.read(route) if route else None
+    fixed = os.environ.get("AIVIZ_NAME")
+    if receipt == "":
+        # A legacy reply gives no reason to switch to the folder's old map.
+        receipt = own.name if fixed else previous or own.name
+    target = existing(receipt, inside) if receipt and (not fixed or receipt == own.name) else None
+    if target:
+        if route and not fixed and previous != target.name:
+            aiviz_stage.write(route, target.name)
+        (own / "unsent").unlink(missing_ok=True)
+        return target, True
+    remembered = existing(previous) if previous and not fixed else None
+    return remembered or own, False
+
+
 def main(argv: list[str]) -> int:
     given = json.load(sys.stdin)
     # The folder the agent is in now, which may not be the one the session started in: the
@@ -385,13 +439,11 @@ def main(argv: list[str]) -> int:
     working = args.get("workdir") if tool == "Bash" else None
     root = os.path.abspath(os.path.join(root, working)) if isinstance(working, str) and working else root
     roots = (project, root)
-    own = LIVE / aiviz_stage.name(project, session)
-    # An app that does not pass that on leaves the server drawing for the folder: the hooks follow it there.
-    drawn = argv[0] == "changed" and "aiviz" in tool and "Drawn." in json.dumps(given.get("tool_response"))
-    if drawn and not aiviz_stage.picture(own, args.get("inside") or "").exists():
-        own.mkdir(parents=True, exist_ok=True)
-        (own / "unsent").touch()
-    stage = LIVE / aiviz_stage.name(project) if (own / "unsent").exists() else own
+    receipt = None
+    if argv[0] == "changed" and tool in ("mcp__aiviz__show", "mcp__aiviz__update",
+                                         "mcp__plugin_aiviz_aiviz__show", "mcp__plugin_aiviz_aiviz__update"):
+        receipt = drawing(given.get("tool_response"))
+    stage, drawn = drawing_stage(project, session, receipt, args.get("inside") or "")
     name = stage.name
     who = given.get("agent_id") or "main"
     scope = aiviz_stage.file_id(session) if session else ""

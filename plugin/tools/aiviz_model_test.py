@@ -195,7 +195,7 @@ class ModelTest(Stage):
     def drawn(self, tool, **given):
         text, refused = self.draws(tool, **given)
         # The model asks only for what the server draws: a refusal is a fault of this test, not of the hooks.
-        if refused or text != "Drawn.":
+        if refused or text != 'Drawn. Stage: "s"':
             raise RuntimeError(f"the test asked for a drawing the server refused: {tool} {given}: {text}")
 
     def check(self, what: str, step: str):

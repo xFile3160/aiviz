@@ -81,14 +81,14 @@ class Stage(unittest.TestCase):
 
 class ServerTest(Stage):
     def test_show_draws_the_map_and_update_changes_adds_and_takes_off_a_part(self):
-        self.assertEqual(self.call("show", title="Fix the parser", parts=PARTS), ("Drawn.", False))
-        self.assertEqual(self.call("update", id="a", note="reads units once"), ("Drawn.", False))
+        self.assertEqual(self.call("show", title="Fix the parser", parts=PARTS), ('Drawn. Stage: "s"', False))
+        self.assertEqual(self.call("update", id="a", note="reads units once"), ('Drawn. Stage: "s"', False))
         self.assertEqual(self.view()["parts"][0], {**PARTS[0], "note": "reads units once"})
         # A part is not there until it is given a label; then it is on the map.
         text, refused = self.call("update", id="c", note="x")
         self.assertTrue(refused)
         self.assertIn("a, b. To add one", text)
-        self.assertEqual(self.call("update", id="c", label="Units", files=["lib/units.py"], plan="new", to=["a"])[0], "Drawn.")
+        self.assertEqual(self.call("update", id="c", label="Units", files=["lib/units.py"], plan="new", to=["a"])[0], 'Drawn. Stage: "s"')
         self.call("update", id="b", to=["c"])
         self.assertEqual([part["id"] for part in self.view()["parts"]], ["a", "b", "c"])
         # Taken off, nothing leads to it any more.
@@ -120,10 +120,10 @@ class ServerTest(Stage):
     def test_a_part_is_shown_working_with_a_result(self):
         self.call("show", title="t", parts=PARTS)
         case = {"type": "case", "in": "1h30m", "out": "5400", "was": "error"}
-        self.assertEqual(self.call("update", id="a", result=case)[0], "Drawn.")
+        self.assertEqual(self.call("update", id="a", result=case)[0], 'Drawn. Stage: "s"')
         image = self.live / "out.png"
         image.write_bytes(PNG)
-        self.assertEqual(self.call("update", id="b", result={"type": "pictures", "after": str(image), "caption": "The render"})[0], "Drawn.")
+        self.assertEqual(self.call("update", id="b", result={"type": "pictures", "after": str(image), "caption": "The render"})[0], 'Drawn. Stage: "s"')
         first, second = self.journal("result")
         self.assertEqual((first["part"], first["result"], second["part"]), ("a", case, "b"))
         # The picture is kept in the stage, as it was when it was shown.
@@ -158,7 +158,7 @@ class ServerTest(Stage):
         self.hook("changed", **edit("/w/s/lib/parse.py"))
         self.assertIn("no passing test result is recorded since a last changed", self.call("update", id="a", result=same)[0])
         self.hook("changed", **PASSED)
-        self.assertEqual(self.call("update", id="a", result=same), ("Drawn.", False))
+        self.assertEqual(self.call("update", id="a", result=same), ('Drawn. Stage: "s"', False))
 
     def test_a_choice_waits_for_the_person_or_goes_ahead(self):
         self.call("show", title="t", parts=PARTS)
@@ -261,7 +261,7 @@ class ServerTest(Stage):
     def test_timeline_and_trace_accept_only_drawable_facts(self):
         self.call("show", title="t", parts=PARTS)
         trace = {"type": "trace", "steps": [["Input", "v2", "ok"], ["Tab", "?", "unknown"]]}
-        self.assertEqual(self.call("update", id="a", result=trace), ("Drawn.", False))
+        self.assertEqual(self.call("update", id="a", result=trace), ('Drawn. Stage: "s"', False))
         for edges in ([], [0], [1, 1], [1, 0], [0, True], [0, float("inf")], [0, float("nan")], list(range(34))):
             self.assertTrue(self.call("update", id="a", result={"type": "timeline", "tracks": {"A": edges}})[1])
         for steps in ([], ["one", "two"], [trace["steps"][0], ["Tab", "x", "maybe"]]):
@@ -295,7 +295,7 @@ class ServerTest(Stage):
 
 class CanvasTest(Stage):
     def test_show_keeps_a_shape_and_refuses_an_unknown_one(self):
-        self.assertEqual(self.call("show", title="t", parts=PARTS, shape="board")[0], "Drawn.")
+        self.assertEqual(self.call("show", title="t", parts=PARTS, shape="board")[0], 'Drawn. Stage: "s"')
         self.assertEqual(self.view()["shape"], "board")
         self.call("update", id="a", note="changed")
         self.assertEqual(self.view()["shape"], "board")
@@ -308,7 +308,7 @@ class CanvasTest(Stage):
     def test_a_chart_is_a_result_and_a_malformed_one_is_refused(self):
         self.call("show", title="t", parts=PARTS)
         chart = {"type": "chart", "unit": "ms", "mark": 2, "series": [{"label": "before", "values": [180, 182, 905, 930]}, {"label": "after", "values": [905, 540, 190, 181]}]}
-        self.assertEqual(self.call("update", id="a", result=chart)[0], "Drawn.")
+        self.assertEqual(self.call("update", id="a", result=chart)[0], 'Drawn. Stage: "s"')
         self.assertEqual(self.journal("result")[-1]["result"], chart)
         for wrong, said in [
             ({"type": "chart"}, "series"),
@@ -324,12 +324,12 @@ class CanvasTest(Stage):
     def test_a_preview_is_a_result_drawn_as_it_looks(self):
         self.call("show", title="t", parts=PARTS)
         board = {"type": "preview", "html": "<div class=board>1 2 F</div>", "height": 180, "caption": "a 4x4 board"}
-        self.assertEqual(self.call("update", id="a", result=board)[0], "Drawn.")
+        self.assertEqual(self.call("update", id="a", result=board)[0], 'Drawn. Stage: "s"')
         self.assertEqual(self.journal("result")[-1]["result"], board)
         # A page in a file is shown as it is when it is given: its HTML, and the file's name.
         page = self.live / "index.html"
         page.write_text("<!doctype html><title>Game</title><p>board</p>")
-        self.assertEqual(self.call("update", id="a", result={"type": "preview", "file": str(page)})[0], "Drawn.")
+        self.assertEqual(self.call("update", id="a", result={"type": "preview", "file": str(page)})[0], 'Drawn. Stage: "s"')
         self.assertEqual(self.journal("result")[-1]["result"], {"type": "preview", "html": page.read_text(), "file": "index.html"})
         # An option shows one as well.
         options = [{"label": "Classic", "why": "w", "shows": board}, {"label": "Mono", "why": "w", "shows": {**board, "html": "<div>1 2</div>"}}]
@@ -384,7 +384,7 @@ class CanvasFaultsTest(Stage):
             self.assertTrue(refused, wrong)
             self.assertIn(said, text)
         ok = {"type": "chart", "mark": 1, "series": [{"label": "delta", "values": [-200, 50, 10]}]}
-        self.assertEqual(self.call("update", id="a", result=ok)[0], "Drawn.")
+        self.assertEqual(self.call("update", id="a", result=ok)[0], 'Drawn. Stage: "s"')
 
 
 class AliveTest(Stage):
@@ -415,7 +415,7 @@ class HookTest(Stage):
     def test_chat_quiets_only_its_own_decision_and_delivers_a_late_answer_once(self):
         os.environ["AIVIZ_NAME"] = "s"
         session = "session1-1000"
-        self.assertEqual(aiviz_mcp.call("show", dict(title="Mix", parts=PARTS), self.live, "s"), ("Drawn.", False))
+        self.assertEqual(aiviz_mcp.call("show", dict(title="Mix", parts=PARTS), self.live, "s"), ('Drawn. Stage: "s"', False))
         waiting = dict(question="Which tone?", recommend="Bright", wait=False, options=[
             {"label": "Bright", "why": "Clearer", "shows": {"type": "case", "in": "note", "out": "ring"}},
             {"label": "Warm", "why": "Softer", "shows": {"type": "case", "in": "note", "out": "glow"}},
@@ -611,6 +611,77 @@ class HookTest(Stage):
         self.assertIn("updatedInput", said)
         self.assertEqual(json.loads(said)["hookSpecificOutput"]["updatedInput"], {**shown, "session": session})
 
+    def test_hooks_follow_the_reported_stage_even_with_a_stale_folder_and_session_map(self):
+        session, server = "aaaaaaaa-resumed", "bbbbbbbb-original"
+        own = self.live / "s~aaaaaaaa"
+        actual = self.live / "s~bbbbbbbb"
+        shown = {"title": "Current", "parts": PARTS}
+        for stage in (self.stage, own):
+            aiviz_stage.write(stage / "view.json", {"title": "Old", "parts": [{"id": "old", "label": "Old"}]})
+        (own / "unsent").touch()
+        edit = dict(session_id=session, tool_name="apply_patch",
+                    tool_input={"patch": "*** Begin Patch\n*** Delete File: /w/s/lib/parse.py\n*** End Patch"},
+                    tool_response="Success")
+        with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": "/w/s", "CLAUDE_CODE_SESSION_ID": server}), \
+                mock.patch.object(aiviz_mcp, "LIVE", self.live), mock.patch.object(aiviz_page, "shows"), \
+                mock.patch.object(aiviz_mcp, "STAGES", set()), mock.patch.object(aiviz_mcp, "SHOWN", threading.Event()):
+            def draw(tool, args, target, wrap):
+                reply = aiviz_mcp.answer({"method": "tools/call", "params": {
+                    "name": tool, "arguments": {**args, "session": target}}})
+                self.assertFalse(reply["isError"])
+                self.hook("changed", session_id=session, tool_name="mcp__plugin_aiviz_aiviz__" + tool,
+                          tool_input=args, tool_response=wrap(reply))
+                return reply["content"][0]["text"]
+
+            reply = draw("show", shown, server, lambda r: r["content"])
+            self.hook("changed", **edit)
+            writes = lambda stage: [e["part"] for e in aiviz_stage.journal(stage) if e["kind"] == "write"]
+            self.assertEqual(writes(actual), ["a"])
+            self.assertIn(actual.name, reply)
+            self.assertEqual(writes(self.stage) + writes(own), [])
+            self.assertIn("Parser", self.said("agent", session_id=session, agent_id="sub"))
+            # An update reroutes even when it has a different reply envelope.
+            draw("update", {"id": "old", "label": "Back"}, session, lambda r: {"result": r})
+            self.hook("changed", **edit)
+            self.assertEqual(writes(own), [None])
+            draw("show", shown, server, lambda r: json.dumps(r["content"]))
+            self.hook("changed", **edit)
+            self.assertEqual(writes(actual), ["a", "a"])
+            self.assertFalse((own / "unsent").exists())
+
+    def test_legacy_reply_cannot_select_a_stale_folder_map(self):
+        self.call("show", title="Old", parts=PARTS)
+        session = "12345678-resumed"
+        own = self.live / "s~12345678"
+        own.mkdir()
+        (own / "unsent").touch()
+        self.hook("changed", session_id=session, tool_name="mcp__aiviz__show",
+                  tool_input={}, tool_response="Drawn.")
+        self.assertIn("there is no map yet", self.said("before", session_id=session, **edit("/w/s/lib/parse.py")))
+        self.assertFalse((self.stage / "agents").exists())
+
+    def test_bad_draw_replies_do_not_redirect_hooks(self):
+        session = "aaaaaaaa-isolated"
+        own = self.live / "s~aaaaaaaa"
+        aiviz_stage.write(own / "view.json", {"title":"Current", "parts":PARTS})
+        other = self.live / "s~bbbbbbbb"
+        aiviz_stage.write(other / "view.json", {"title":"Other", "parts":[{"id":"other","label":"Wrong"}]})
+        link = self.live / "alias"
+        link.symlink_to(other, target_is_directory=True)
+        valid = 'Drawn. Stage: "s~bbbbbbbb"'
+        for tool, response in [
+            ("show", {"isError":True, "content":[{"type":"text", "text":valid}]}),
+            ("show", 'Drawn. Stage: "../outside"'), ("show", 'Drawn. Stage: "alias"'),
+            ("show", "Drawn. Stage: " + json.dumps("x" * 1024)),
+            ("show", 'Drawn. Stage: "missing"'), ("show", 'Drawn. Stage: "s/../s~bbbbbbbb"'),
+            ("show", "Not drawn: " + valid), ("ask", valid), ("resolve", valid),
+        ]:
+            self.hook("changed", session_id=session, tool_name="mcp__aiviz__" + tool,
+                      tool_input={}, tool_response=response)
+            self.assertIn("Parser", self.said("agent", session_id=session, agent_id="child"))
+        self.assertFalse((other / "agents").exists())
+
+
     def test_each_session_has_its_own_picture(self):
         one, two, three = "6b895f96-ef2c-433c-8927-0bfb190d8f3b", "0a1b2c3d-0000-4000-8000-000000000000", "ffffffff-0000-4000-8000-000000000000"
         show = lambda title: {"title": title, "parts": PARTS}
@@ -644,6 +715,11 @@ class HookTest(Stage):
             draws(three, "third", sent=False)
             self.assertEqual(titles(), {"s~6b895f96": "first", "s~0a1b2c3d": "second", "s": "third"})
             self.assertEqual(self.hook("before", session_id=three, tool_name="Write", tool_input={"file_path": "/w/s/lib/fmt/a.py"}), "")
+            draws(three, "resumed", sent=True)
+            self.hook("changed", session_id=three, **edit("/w/s/lib/parse.py"))
+            writes = [e for e in aiviz_stage.journal(self.live / "s~ffffffff") if e["kind"] == "write"]
+            self.assertEqual(writes[-1]["part"], "a")
+            self.assertFalse(self.journal("write"))
             # The address a session is given at its start is its own picture's.
             with mock.patch.object(aiviz_page, "settled", return_value="ours"):
                 self.assertIn("&stage=s~6b895f96", json.loads(self.hook("started", session_id=one))["systemMessage"])
@@ -1375,7 +1451,7 @@ class PageTest(Stage):
 
     def test_a_session_opens_the_page_at_its_first_map_only(self):
         ask = lambda tool, **given: aiviz_mcp.answer({"method": "tools/call", "params": {"name": tool, "arguments": given}})
-        drawn = iter([("refused", True), ("Drawn.", False), ("Drawn.", False), ("Drawn.", False)])
+        drawn = iter([("refused", True), ('Drawn. Stage: "s"', False), ('Drawn. Stage: "s"', False), ('Drawn. Stage: "s"', False)])
         self.addCleanup(aiviz_mcp.SHOWN.clear)
         with mock.patch.object(aiviz_mcp, "call", lambda *_, **kw: next(drawn)), mock.patch.object(aiviz_page, "shows") as shows:
             ask("show", title="t", parts=[])  # refused: no map yet

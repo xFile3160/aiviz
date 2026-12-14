@@ -604,7 +604,7 @@ def keep(stage: pathlib.Path, inside: str, view: dict, shows, given: dict) -> tu
         aiviz_stage.record(stage, {"kind": "picture", "inside": inside, "view": view})
     if shown:
         aiviz_stage.record(stage, {"kind": "result", "inside": inside, "part": given["id"], "result": shown})
-    return "Drawn.", False
+    return f"Drawn. Stage: {json.dumps(stage.name, ensure_ascii=False)}", False
 
 
 def answer(message: dict, cancel=None):

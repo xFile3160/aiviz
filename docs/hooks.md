@@ -10,7 +10,7 @@ agent that asked.
 | `UserPromptSubmit` | `prompt` | Check for a discussion and deliver late replies to the main agent. |
 | `SubagentStart` | `agent` | Describe the available parts to a new agent. |
 | `PreToolUse` | `before` | Mark the agent’s focus, route aiviz calls and check coverage before writes. |
-| `PostToolUse` | `changed` | Attach edits and observations, report missing outcomes and deliver replies. |
+| `PostToolUse` | `changed` | Follow the stage named by a successful draw, attach edits and checks, and deliver replies. |
 | `Stop` and `SubagentStop` | `stop` | Deliver pending answers, remind the agent of missing evidence and clear activity. |
 
 Claude Code’s `CLAUDE_CODE_SESSION_ID` lets a matching main-session call
