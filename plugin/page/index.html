@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="aiviz-version" content="0.12.2">
+<meta name="aiviz-version" content="0.13.0">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>aiviz</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2214%22%20fill%3D%22%23191920%22%2F%3E%3Cpath%20d%3D%22M14%2022%2028%2046%2050%2016%22%20fill%3D%22none%22%20stroke%3D%22%23ac9aff%22%20stroke-width%3D%227%22%20stroke-linejoin%3D%22round%22%2F%3E%3Ccircle%20cx%3D%2214%22%20cy%3D%2222%22%20r%3D%227%22%20fill%3D%22%23ac9aff%22%2F%3E%3Ccircle%20cx%3D%2228%22%20cy%3D%2246%22%20r%3D%227%22%20fill%3D%22%23ac9aff%22%2F%3E%3Ccircle%20cx%3D%2250%22%20cy%3D%2216%22%20r%3D%2210%22%20fill%3D%22%2348d2aa%22%20stroke%3D%22%23191920%22%20stroke-width%3D%223%22%2F%3E%3C%2Fsvg%3E">
@@ -293,9 +293,23 @@ body[data-view] .part .what{font-size:15px}body[data-view] .part .size{font-size
 body[data-view] #legend{display:none}
 body[data-view] .part .proof .intent,body[data-view] pre.mini,body[data-view] .check,body[data-view] .mcase span,body[data-view] .mcase i,body[data-view] .mcase s,body[data-view] .mnum .was,body[data-view] .msame,body[data-view] svg.spark text{font-size:14px}
 body[data-view] .who{line-height:22px}
-body[data-view] .into{font-size:14px;line-height:22px}
+body[data-view] .into{width:106px;padding:0 4px;min-height:var(--map-target);font-size:calc(var(--map-target) * 14 / 48);line-height:1.2}
+body[data-view] .part:has(+ .into:not([hidden])) .proof{bottom:calc(var(--map-target) - 8px)}
+body[data-view] .part.compact:has(+ .into:not([hidden])) .proof{bottom:8px;right:116px}
 body[data-view="map"] #asks,body[data-view="map"] #panel,body[data-view="map"] #off:not(:has(.empty)){display:none}
-body[data-view="map"] #map{overflow:auto}
+body[data-view="map"] #map{touch-action:none;overflow:clip;cursor:grab;user-select:none}
+body[data-view="map"] #map.dragging{cursor:grabbing}
+body[data-view="map"] #session{display:flex;flex-wrap:wrap;gap:6px}
+body[data-view="map"] #session h1{flex:1 1 114px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;padding:0}
+body[data-view="map"] #session #top{position:static}
+body[data-view="map"] #session #nav:not([hidden]){display:flex;margin:0 0 0 auto}
+body[data-view="map"] #zoombar button{min-width:48px;height:48px;font-size:22px}
+body[data-view="map"] #zoombar #zoomlevel{min-width:60px;font-size:15px}
+body[data-view="map"] #zoombar button:disabled{opacity:.4;cursor:default}
+body[data-view="map"] #zoombar svg,body[data-view="map"] .crumb svg{width:21px;height:21px}
+body[data-view="map"] .crumb{vertical-align:middle}
+body:not([data-view="map"]) #focusbtn{display:none}
+@media(max-width:360px){body[data-view="map"] main{padding-inline:8px}}
 body[data-view="map"] main{padding-bottom:96px}
 body[data-view="map"] #tiles{display:flex;position:fixed;left:0;right:0;bottom:0;gap:8px;padding:8px 12px;overflow-x:auto;background:var(--bg);border-top:1px solid var(--line)}
 #tiles .tilebox{position:relative;flex:0 0 210px;display:flex}
@@ -464,7 +478,7 @@ form.say button{min-height:36px}
 <div id="top"></div>
 <div id="mapwrap"><div id="map"><div id="fit"></div></div>
 <div id="nav" hidden><div id="mini" hidden role="img" aria-label="Overview of the map"></div>
-<div id="zoombar" role="group" aria-label="Map navigation"><button data-zoom="out" title="Zoom out (−)" aria-label="Zoom out">−</button><button data-zoom="fit" id="zoomlevel" title="Fit the map (0)" aria-keyshortcuts="0">100%</button><button data-zoom="in" title="Zoom in (+)" aria-label="Zoom in">+</button><button data-zoom="follow" id="followbtn" class="icon" aria-keyshortcuts="F"></button></div></div></div>
+<div id="zoombar" role="group" aria-label="Map navigation"><button data-zoom="out" title="Zoom out (−)" aria-label="Zoom out">−</button><button data-zoom="fit" id="zoomlevel" aria-label="Fit the map" title="Fit the map (0)" aria-keyshortcuts="0">100%</button><button data-zoom="in" title="Zoom in (+)" aria-label="Zoom in">+</button><button data-zoom="focus" id="focusbtn" class="icon"></button><button data-zoom="follow" id="followbtn" class="icon" aria-keyshortcuts="F"></button></div></div></div>
 <div id="panel"></div>
 <div id="off"></div>
 </main>
@@ -488,6 +502,7 @@ const glyphs = {
   map: 'M3 4h6v5H3zM15 15h6v5h-6zM3 15h6v5H3zM6 9v6M9 6h9v9',
   cost: 'M3 20h18M5 16V9m7 7V4m7 12v-5',
   info: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 11v5m0-9v.5',
+  back: 'M20 12H4m7-7-7 7 7 7',
   resume: 'M5 12h14m-6-6 6 6-6 6',
   bookmark: 'M5 21V4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v17l-7-4-7 4zM9 9l2 2 4-4',
   chevron: 'M6 9l6 6 6-6',
@@ -508,6 +523,7 @@ function setIcon(button, name, label) {
   button.setAttribute('aria-label', label);
   button.innerHTML = icon(name);
 }
+setIcon($('focusbtn'), 'watch', 'Center and enlarge a part');
 setIcon($('watch'), 'watch', 'Follow outcomes');
 setIcon($('followbtn'), 'agent', 'Follow the agent on the map (F)');
 setIcon($('hold'), 'pin', 'Pin this part');
@@ -547,8 +563,6 @@ const secret = () => APP ? S.key : named('key');
 const headed = (more = {}, key = secret()) => ({'X-Aiviz-Key': key, ...(APP ? {'X-Aiviz-Client': 'app'} : {}), ...more});
 // The window's worth the page draws: '' for the whole page, or map, part or choice (an app's windows).
 const mode = () => { const view = APP ? S.view : named('view'); return ['map', 'part', 'choice'].includes(view) ? view : ''; };
-// A part's size: larger in an app's window, for its text and for a pinch.
-const box = () => mode() ? (S.compact ? [236, 92] : [252, 132]) : [BOX_W, BOX_H];
 // The laptop's clock, as its server last told it: a device's own clock may be off by minutes.
 const clock = () => Date.now() + S.skew;
 const key = (inside, part) => (inside || '') + '\u0000' + part;
@@ -729,8 +743,8 @@ function attention(F, inside, now, pinned = null) {
 }
 
 // Columns by what feeds what; a part sits after everything that leads to it.
-function layout(parts) {
-  const [W, H] = box(), [GX, GY] = mode() ? [40, 16] : [70, 20];
+function layout(parts, W, H) {
+  const [GX, GY] = mode() ? [40, 16] : [70, 20];
   const by = Object.fromEntries(parts.map(p => [p.id, p]));
   const leads = p => [...new Set([...(p.to || []), ...(p.to_before || [])])].filter(id => by[id]);
   const before = {};
@@ -790,9 +804,12 @@ const shapeOf = view => ['map', 'board', 'story'].includes(view.shape) ? view.sh
 const BOARD = [['todo', 'To come'], ['doing', 'Doing'], ['done', 'Done']];
 // Where each card goes and how large it is: {at: {id: {x, y, w, h}}, width, height}.
 function arrange(view, shape, state) {
-  const [W, H] = box(), parts = view.parts, at = {};
+  const parts = view.parts, at = {}, app = mode();
+  const hasButton = p => app && state(p).inner;
+  // At 60% fit a 48px target needs 80 map units. Keep the card heading above it.
+  const [W, H] = !app ? [BOX_W, BOX_H] : S.compact ? [236, parts.some(hasButton) ? 104 : 92] : [252, 132];
   if (shape === 'map') {
-    const L = layout(parts);
+    const L = layout(parts, W, H);
     for (const id in L.at) at[id] = {...L.at[id], w: W, h: H};
     return {at, width: L.width, height: L.height};
   }
@@ -819,7 +836,7 @@ function arrange(view, shape, state) {
     BOARD.forEach(([column], c) => {
       let y = ABOVE + 38;
       parts.filter(p => state(p).column === column).forEach(p => {
-        const h = column === 'todo' && !state(p).proof ? 78 : H;
+        const h = column === 'todo' && !state(p).proof && !hasButton(p) ? 78 : H;
         at[p.id] = {x: c * (W + gap), y, w: W, h};
         y += h + GY;
       });
@@ -830,7 +847,7 @@ function arrange(view, shape, state) {
   // A story: findings in order; a lead ruled out shrinks to its line.
   const w = Math.max(W, Math.min(760, ($('map').clientWidth || 900) - 40));
   let y = ABOVE;
-  parts.forEach(p => { const h = p.plan === 'remove' ? 50 : H; at[p.id] = {x: 26, y, w, h}; y += h + GY; });
+  parts.forEach(p => { const h = p.plan === 'remove' && !hasButton(p) ? 50 : H; at[p.id] = {x: 26, y, w, h}; y += h + GY; });
   return {at, width: w + 26, height: y - GY + 4, rail: y - GY};
 }
 // A map too wide for its window goes on in rows, each a run of its columns; a link to a later row goes down between them.
@@ -946,7 +963,7 @@ function proofSmall(h) {
 }
 
 function drawMap(view, F, now) {
-  const shape = shapeOf(view), fit = $('fit'), lift = mode() ? 24 : 9;
+  const shape = shapeOf(view), fit = $('fit');
   const room = $('map').clientWidth, upright = shape === 'map' && room < 465;
   const before = S.mode === 'before' && shape === 'map';
   const parts = upright && before ? view.parts.filter(p => p.plan !== 'new') : view.parts;
@@ -964,12 +981,16 @@ function drawMap(view, F, now) {
     const found = p.peek && p.shows ? {kind: 'result', e: {result: p.shows}, ghost: true} : before ? null : lead(slot);
     const proof = found && {...found, slot, note: p.note};
     const glyph = p.peek ? 'ghost' : shape === 'story' && p.plan === 'remove' ? 'ruled' : active ? 'active' : fresh && !check.ok ? 'failing' : fresh ? 'checked' : done ? 'done' : p.plan ? 'planned' : 'idle';
-    states[p.id] = {slot, touched, last, active, proof, glyph, column: active || glyph === 'failing' ? 'doing' : done ? 'done' : 'todo'};
+    const inner = !S.inside && !!F.maps[p.id] && !(before && p.plan === 'new');
+    states[p.id] = {inner, slot, touched, last, active, proof, glyph, column: active || glyph === 'failing' ? 'doing' : done ? 'done' : 'todo'};
   }
   const original = upright && before && parts.length ? {...view,parts:parts.map(p => ({...p, to:p.to_before || p.to}))} : view;
+  S.compact = false;
   let L = arrange(original, shape, p => states[p.id]);
-  const roomW = $('map').clientWidth, roomH = window.innerHeight - $('map').getBoundingClientRect().top - ($('tiles').offsetHeight || 0) - 12;
-  const fits = M => Math.min(1, roomW / M.width, roomH / M.height);
+  const roomH = Math.max(96, Math.floor(window.innerHeight - $('map').getBoundingClientRect().top - $('tiles').offsetHeight - 6));
+  const nested = parts.some(p => states[p.id].inner), overhang = 12;
+  const mapHeight = M => M.height + (nested ? overhang : 0);
+  const fits = M => Math.min(1, room / M.width, roomH / mapHeight(M));
   if (upright) {
     L = portrait(L,room);
   } else if (mode() === 'map' && shape === 'map') {
@@ -991,15 +1012,14 @@ function drawMap(view, F, now) {
     const perRow = Math.max(1, Math.floor(room * 1.25 * columns / L.width));
     L = wrap(L, Math.ceil(columns / perRow));
   }
-  let scale = Math.max(.8, Math.min(1, room / L.width));
-  if (mode() === 'map') {
-    const tall = window.innerHeight - $('map').getBoundingClientRect().top - ($('tiles').offsetHeight || 0) - 12;
-    scale = Math.max(0.6, Math.min(1, room / L.width, tall / L.height));
-  }
+  const height = mapHeight(L);
+  const scale = mode() === 'map' ? Math.max(.6, fits(L)) : Math.max(.8, Math.min(1, room / L.width));
   // The map as drawn to fit: your zoom and pan go on top of it (applyView).
-  const nested = !S.inside && parts.some(p => F.maps[p.id] && !(before && p.plan === 'new'));
-  const height = L.height + (nested ? (mode() ? 24 : 12) : 0);
-  S.geo = {scale, left: Math.max(0, (room - L.width * scale) / 2), width: L.width, height, at: L.at};
+  // Round up strictly when scaled so fractional screen coordinates never shave the target below 48px.
+  const targetHeight = scale < 1 ? Math.floor(48 / scale) + 1 : 48;
+  const lift = mode() ? targetHeight - overhang : 9;
+  if (mode()) fit.style.setProperty('--map-target', targetHeight + 'px');
+  S.geo = {scale, roomH, left: Math.max(0, (room - L.width * scale) / 2), width: L.width, height, at: L.at};
   fit.style.left = S.geo.left + 'px';
   fit.style.width = L.width + 'px';
   applyView();
@@ -1044,7 +1064,7 @@ function drawMap(view, F, now) {
     if (card.dataset.proof !== html) { card.dataset.proof = html; card.querySelector('.proof').innerHTML = html; }
     card.title = [p.label,p.note,...(p.files || [])].filter(Boolean).join('\n');
     const into = fit.querySelector(`.into[data-into="${CSS.escape(p.id)}"]`);
-    into.hidden = !!S.inside || !F.maps[p.id] || (before && p.plan === 'new');
+    into.hidden = !st.inner;
     into.setAttribute('aria-label', 'Open map for ' + label);
     Object.assign(into.style, {right: '', left: a.x + a.w - 110 + 'px', top: a.y + a.h - lift + 'px'});
   }
@@ -1085,9 +1105,15 @@ function drawMap(view, F, now) {
   // Follow: when the agent moves to a part, the view goes to it. Your own pan or zoom pauses this.
   const newest = agents.filter(e => (e.inside || '') === S.inside && L.at[e.part]).sort((a, b) => Date.parse(b.t) - Date.parse(a.t))[0];
   const target = newest ? S.inside + '\u0000' + newest.who + '\u0000' + newest.part : '';
+  S.geo.active = newest?.part || null;
+  if (mode() === 'map') {
+    const focus = S.sel || S.geo.active;
+    $('focusbtn').disabled = !focus || !L.at[focus] || (before && by[focus]?.plan === 'new');
+    setIcon($('focusbtn'), 'watch', $('focusbtn').disabled ? 'Select a part to focus' : 'Focus on ' + (by[focus].label || focus));
+  }
   if (target !== S.followed) {
     S.followed = target;
-    if (S.follow && newest && S.cursor == null && !mode()) reveal(L.at[newest.part]);
+    if (S.follow && newest && S.cursor == null && (!mode() || mode() === 'map')) reveal(L.at[newest.part]);
   }
 }
 
@@ -1126,17 +1152,29 @@ const zoomed = v => v.z !== 1 || v.x !== 0 || v.y !== 0;
 function applyView(how) {
   const g = S.geo, map = $('map'), fit = $('fit');
   if (!g) return;
-  const v = view(), z = zoomed(v) && !mode();
+  const v = view(), embedded = mode() === 'map';
+  if (embedded) {
+    // Allow edge cards to reach the center, but never lose the entire map.
+    const w = map.clientWidth, k = g.scale * v.z;
+    const bound = (offset, size, extent) => Math.max(Math.min(0, size / 2 - extent), Math.min(size / 2, offset));
+    v.x = bound(g.left + v.x, w, g.width * k) - g.left;
+    v.y = bound(v.y, g.roomH, g.height * k);
+    $('zoombar').querySelector('[data-zoom="out"]').disabled = v.z === 1;
+    $('zoombar').querySelector('[data-zoom="in"]').disabled = v.z === ZMAX;
+  }
+  const z = zoomed(v) && (embedded || !mode());
   if (how) fit.classList.toggle('glide', how === 'glide');
   map.classList.toggle('zoomed', z);
   map.classList.toggle('pan', !z && g.width * g.scale > map.clientWidth + 1);
   fit.style.transform = z ? `translate(${v.x}px,${v.y}px) scale(${g.scale * v.z})` : `scale(${g.scale})`;
   const whole = Math.ceil(g.height * g.scale) + 4;
-  map.style.height = (z ? Math.max(whole, Math.min(Math.round(window.innerHeight * .7), Math.ceil(g.height * g.scale * v.z) + 4)) : whole) + 'px';
-  $('zoomlevel').textContent = Math.round((z ? v.z : 1) * 100) + '%';
+  const expanded = z && !embedded ? Math.min(Math.round(window.innerHeight * .7), Math.ceil(g.height * g.scale * v.z) + 4) : 0;
+  map.style.height = (embedded ? g.roomH : Math.max(whole, expanded)) + 'px';
+  $('zoomlevel').textContent = embedded && !zoomed(v) ? 'Fit' : Math.round((z ? v.z : 1) * 100) + '%';
   $('followbtn').classList.toggle('on', S.follow);
   $('followbtn').setAttribute('aria-pressed', S.follow);
   drawMini();
+  if (embedded) notifyNavigation();
 }
 $('fit').addEventListener('transitionend', () => $('fit').classList.remove('glide'));
 // A map drawn as a scroll box goes over to zoom and pan where it was scrolled to.
@@ -1150,10 +1188,10 @@ function zoomAt(px, py, z) {
   const g = S.geo;
   if (!g) return;
   const v = takeOver(), k = g.scale * v.z;
-  z = Math.min(ZMAX, Math.max(ZMIN, z));
+  z = Math.min(ZMAX, Math.max(mode() === 'map' ? 1 : ZMIN, z));
   const wx = (px - g.left - v.x) / k, wy = (py - v.y) / k;
   Object.assign(v, {z, x: px - g.left - g.scale * z * wx, y: py - g.scale * z * wy});
-  if (Math.abs(z - 1) < 0.03 && Math.abs(v.x) < 8 && Math.abs(v.y) < 8) Object.assign(v, {z: 1, x: 0, y: 0});
+  if ((mode() === 'map' ? z === 1 : Math.abs(z - 1) < 0.03) && Math.abs(v.x) < 8 && Math.abs(v.y) < 8) Object.assign(v, {z: 1, x: 0, y: 0});
   applyView('snap');
 }
 // Bring a part into view, unless it is in view already: the view glides to put it in the middle.
@@ -1161,7 +1199,7 @@ function reveal(a) {
   const g = S.geo, map = $('map');
   if (!g || !a) return;
   const v = view(), W = map.clientWidth, H = map.clientHeight;
-  if (!zoomed(v)) {
+  if (!zoomed(v) && mode() !== 'map') {
     // Drawn to fit, it is in view; in a scroll box, scroll to it.
     if (!map.classList.contains('pan')) return;
     const left = g.left + a.x * g.scale, right = left + a.w * g.scale;
@@ -1179,6 +1217,75 @@ function pauseFollow() {
   S.follow = false;
   applyView();
 }
+// A host can drive the same controls as the map window. No journal traffic.
+function mapNavigation() {
+  if (mode() !== 'map' || S.locked || !S.geo || !S.started) return null;
+  const r = $('map').getBoundingClientRect(), v = view();
+  return {stage:S.stage, inside:S.inside, selected:S.sel, active:S.geo.active, following:S.follow,
+          zoom:v.z, x:v.x, y:v.y, left:r.left, top:r.top, width:r.width, height:r.height};
+}
+// Only opt-in hosts receive state, at most once per frame, including loss of the map.
+let navigationFrame = 0, lastNavigation = 'null';
+function notifyNavigation() {
+  if (navigationFrame || typeof APP?.navigation !== 'function') return;
+  navigationFrame = requestAnimationFrame(() => {
+    navigationFrame = 0;
+    const json = JSON.stringify(mapNavigation());
+    if (json === lastNavigation) return;
+    lastNavigation = json;
+    tell('navigation', json);
+  });
+}
+function navigate(command) {
+  if (typeof command === 'string') {
+    try { command = JSON.parse(command); } catch { return false; }
+  }
+  const state = mapNavigation();
+  if (!state || !command || (command.stage != null && command.stage !== state.stage) ||
+      (command.inside != null && command.inside !== state.inside)) return false;
+  const {action, part, dx = 0, dy = 0, x = .5, y = .5, enabled} = command;
+  const {width, height} = state, g = S.geo, v = view();
+  if (action === 'back') {
+    if (!S.inside) return false;
+    goOut();
+  } else if (action === 'enter' || action === 'focus') {
+    const id = part ?? state.selected ?? state.active;
+    const a = typeof id === 'string' && Object.hasOwn(g.at, id) && g.at[id];
+    if (!a || !$('fit').querySelector(`.part[data-id="${CSS.escape(id)}"]:not(.hide)`)) return false;
+    if (action === 'enter') {
+      if (S.inside || !S.F.maps[id]) return false;
+      enter(id);
+    } else {
+      pauseFollow();
+      v.z = Math.max(v.z, Math.min(ZMAX, width * .85 / (a.w * g.scale), height * .85 / (a.h * g.scale)));
+      const k = g.scale * v.z;
+      v.x = width / 2 - g.left - (a.x + a.w / 2) * k;
+      v.y = height / 2 - (a.y + a.h / 2) * k;
+      applyView('snap');
+    }
+  } else if (action === 'follow') {
+    if (enabled !== undefined && typeof enabled !== 'boolean') return false;
+    S.follow = enabled ?? !S.follow;
+    if (S.follow && state.active) reveal(g.at[state.active]);
+    applyView();
+  } else if (action === 'fit') {
+    Object.assign(v, {z:1, x:0, y:0});
+    applyView('snap');
+  } else if (action === 'pan') {
+    if (!Number.isFinite(dx) || !Number.isFinite(dy)) return false;
+    pauseFollow();
+    v.x += dx;
+    v.y += dy;
+    applyView('snap');
+  } else if (action === 'zoom' || action === 'in' || action === 'out') {
+    const factor = action === 'zoom' ? command.factor : action === 'in' ? 1.25 : .8;
+    if (!Number.isFinite(factor) || factor <= 0 || ![x,y].every(n => Number.isFinite(n) && n >= 0 && n <= 1)) return false;
+    pauseFollow();
+    zoomAt(x * width, y * height, v.z * factor);
+  } else return false;
+  return true;
+}
+
 // The overview, while the map is larger than its box: the parts, where each agent is, and the box you see.
 function drawMini() {
   const g = S.geo, mini = $('mini'), map = $('map');
@@ -1221,6 +1328,12 @@ function setInside(id, how = 'replace') {
 // Into a part's own map: the view zooms into the part first, then its map opens.
 function enter(id) {
   if (S.inside || !S.F?.maps[id]) return;
+  if (mode() === 'map') {
+    pauseFollow();
+    setInside(id);
+    render();
+    return;
+  }
   const card = $('fit').querySelector(`.part[data-id="${CSS.escape(id)}"]`), r = card?.getBoundingClientRect(), box = $('map').getBoundingClientRect();
   const {phase, generation, cursor} = S;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1242,6 +1355,12 @@ function enter(id) {
 // Out of a part's map, by Back when it was opened here.
 function goOut() {
   if (!S.inside) return;
+  if (mode() === 'map') {
+    pauseFollow();
+    setInside('');
+    render();
+    return;
+  }
   S.views[S.stage + '\u0000'] = {z: 1, x: 0, y: 0};
   if (S.cursor == null && !APP && !mode() && history.state?.inside === S.inside) return history.back();
   setInside('');
@@ -1825,6 +1944,7 @@ function render() {
   const main = F.maps[''];
   const tab = `aiviz · v${BUILD}` + (main && !S.locked ? ' · ' + main.title : '');
   if (document.title !== tab) document.title = tab;
+  if (document.body.dataset.view === 'map' && mode() !== 'map') notifyNavigation();
   if (mode()) document.body.dataset.view = mode(); else delete document.body.dataset.view;
   const lacking = missing(), note = lacking.length ? `This view needs a newer app (it lacks ${lacking.join(', ')}): update the app.` : '';
   if ($('note').textContent !== note) $('note').textContent = note;
@@ -1845,9 +1965,17 @@ function render() {
   const view = F.maps[S.inside];
   drawHistory(n);
   drawPast(n);
-  $('nav').hidden = !view || S.locked || !!mode();
+  const embedded = mode() === 'map';
+  if (embedded && $('nav').parentElement !== $('session')) $('session').append($('top'), $('nav'));
+  if (!embedded && $('nav').parentElement === $('session')) {
+    $('mapwrap').before($('top'));
+    $('mapwrap').append($('nav'));
+    $('zoombar').querySelectorAll('button').forEach(button => button.disabled = false);
+  }
+  $('nav').hidden = !view || S.locked || (!!mode() && !embedded);
   if (!view || S.locked) {
     S.geo = null;
+    notifyNavigation();
     $('title').textContent = S.stage ? folder(S.shelved ? S.stage.slice(0, S.stage.lastIndexOf('~')) : S.stage) : 'aiviz';
     $('spot').innerHTML = $('top').innerHTML = $('fit').innerHTML = $('panel').innerHTML = $('asks').innerHTML = '';
     syncVoice(null);
@@ -1857,7 +1985,9 @@ function render() {
     return;
   }
   const inner = S.inside && main?.parts.find(p => p.id === S.inside);
-  $('title').innerHTML = inner ? `<button data-out="1" class="crumb" title="Back to the map">${esc(main.title)}</button> › ${esc(inner.label)}` : esc(view.title);
+  $('title').innerHTML = embedded && inner
+    ? `<button data-out="1" class="crumb icon" title="Back to the map" aria-label="Back to the map">${icon('back')}</button> ${esc(inner.label)}`
+    : inner ? `<button data-out="1" class="crumb" title="Back to the map">${esc(main.title)}</button> › ${esc(inner.label)}` : esc(view.title);
   const planned = view.parts.some(p => p.plan || p.to_before);
   const top = (planned && !S.inside ? `<button data-mode="before" class="${S.mode === 'before' ? 'on' : ''}">Before</button><button data-mode="now" class="${S.mode === 'now' ? 'on' : ''}">Now</button>` : '')
     + (planned ? '<span id="legend"><b style="color:var(--new)">new</b><b style="color:var(--change)">changed</b><b style="color:var(--remove)">removed</b><b>dashed: planned</b></span>' : '');
@@ -1972,6 +2102,9 @@ function place() {
   if (mode() === 'part') Object.assign(S, {sel: APP ? S.partView : named('part'), inside: APP ? S.partInside : named('inside')});
 }
 function resetNavigation() {
+  pointers.clear();
+  pressed = null;
+  $('map').classList.remove('dragging');
   Object.assign(S, {views:{}, maps:[], mapsAt:0, mapsOpen:false, followed:'', geo:null, wantInside:null});
   $('map').scrollLeft = 0;
 }
@@ -2412,6 +2545,7 @@ document.addEventListener('click', async event => {
   }
   else if (at = hit('fold')) clearPreview();
   else if (APP && mode() === 'map' && (at = hit('id'))) {
+    pauseFollow();
     // In the app a part opens in a window of its own beside the map, and a second pinch closes it.
     if (S.sel === at.dataset.id) { S.sel = null; tell('closePart'); }
     else { S.sel = at.dataset.id; tell('part', S.stage, S.inside, at.dataset.id); }
@@ -2448,12 +2582,14 @@ document.addEventListener('click', async event => {
     }
   }
   else if (at = hit('zoom')) {
+    if (mode() === 'map') return navigate({action:at.dataset.zoom});
     const what = at.dataset.zoom, map = $('map');
     if (what === 'follow') { S.follow = !S.follow; if (S.follow) S.followed = ''; }
     else if (what === 'fit') { S.views[S.stage + '\u0000' + S.inside] = {z: 1, x: 0, y: 0}; map.scrollLeft = 0; return applyView('glide'); }
     else { pauseFollow(); return zoomAt(map.clientWidth / 2, map.clientHeight / 2, view().z * (what === 'in' ? 1.25 : 0.8)); }
   }
   else if (at = hit('id')) {
+    if (mode() === 'map') pauseFollow();
     S.sel = S.sel === at.dataset.id ? null : at.dataset.id;
     if (!mode() && S.lens === 'pin' && S.sel) S.subject = S.sel;
   }
@@ -2514,7 +2650,13 @@ document.addEventListener('keydown', event => {
 });
 // Zoom and pan: ctrl or ⌘ with the wheel, or a pinch, zooms about the pointer; a drag pans. + − 0 and F from the keyboard.
 document.addEventListener('keydown', event => {
-  if (mode() || event.ctrlKey || event.metaKey || event.altKey || event.target.closest?.('input, textarea, select, [contenteditable]') || !S.geo) return;
+  if (event.ctrlKey || event.metaKey || event.altKey || event.target.closest?.('input, textarea, select, [contenteditable]') || !S.geo || $('sure').open) return;
+  if (mode() === 'map') {
+    const action = {'+':'in', '=':'in', '-':'out', '_':'out', '0':'fit', f:'follow', F:'follow', Escape:'back'}[event.key];
+    if (action && navigate({action})) event.preventDefault();
+    return;
+  }
+  if (mode()) return;
   const map = $('map'), k = event.key;
   if (k === '+' || k === '=') { pauseFollow(); zoomAt(map.clientWidth / 2, map.clientHeight / 2, view().z * 1.25); }
   else if (k === '-' || k === '_') { pauseFollow(); zoomAt(map.clientWidth / 2, map.clientHeight / 2, view().z * 0.8); }
@@ -2524,17 +2666,21 @@ document.addEventListener('keydown', event => {
   event.preventDefault();
 });
 $('map').addEventListener('wheel', event => {
-  if (mode() || !S.geo) return;
+  if (!S.geo || (mode() && mode() !== 'map')) return;
   const v = view(), r = $('map').getBoundingClientRect();
   if (event.ctrlKey || event.metaKey) {
     event.preventDefault();
     pauseFollow();
     const z = v.z * Math.exp(-Math.max(-60, Math.min(60, event.deltaY)) * 0.006), deeper = z > v.z;
     zoomAt(event.clientX - r.left, event.clientY - r.top, z);
+    if (mode()) return;
     // Far enough in on a part with a map of its own opens it; far enough out of an inner map goes back.
     const card = document.elementFromPoint(event.clientX, event.clientY)?.closest?.('.part');
     if (deeper && view().z >= DIVE && card && !S.inside && S.F?.maps[card.dataset.id]) enter(card.dataset.id);
     else if (!deeper && S.inside && v.z <= RISE) goOut();
+  } else if (mode() === 'map') {
+    event.preventDefault();
+    navigate({action:'pan', dx:-event.deltaX, dy:-event.deltaY});
   } else if (zoomed(v) && Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
     event.preventDefault();
     pauseFollow();
@@ -2545,15 +2691,18 @@ $('map').addEventListener('wheel', event => {
 const pointers = new Map();
 let pressed = null, dragged = false;
 $('map').addEventListener('pointerdown', event => {
-  if (mode() || !S.geo || event.button > 0 || event.target.closest('.into, input, textarea, select')) return;
+  if ((mode() && mode() !== 'map') || !S.geo || pointers.size >= 2 || event.button > 0 || event.target.closest('.into, input, textarea, select')) return;
   pointers.set(event.pointerId, {x: event.clientX, y: event.clientY});
   const v = takeOver();
   pressed = {x: event.clientX, y: event.clientY, vx: v.x, vy: v.y, z: v.z, id: event.pointerId, span: 0};
-  if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pressed.span = Math.hypot(a.x - b.x, a.y - b.y); }
+  if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    pressed.span = Math.hypot(a.x - b.x, a.y - b.y);
+  }
   dragged = false;
 });
 $('map').addEventListener('pointermove', event => {
-  if (!pressed || !pointers.has(event.pointerId)) return;
+  if (!pressed || !pointers.has(event.pointerId) || !S.geo) return;
   pointers.set(event.pointerId, {x: event.clientX, y: event.clientY});
   const v = view(), r = $('map').getBoundingClientRect();
   if (pointers.size === 2 && pressed.span) {
@@ -2574,8 +2723,12 @@ $('map').addEventListener('pointermove', event => {
   applyView('snap');
 });
 const release = event => {
-  pointers.delete(event.pointerId);
-  if (pointers.size) return;
+  if (!pointers.delete(event.pointerId)) return;
+  if (pointers.size) {
+    const [id, point] = pointers.entries().next().value;
+    pressed = {...point, id, vx:view().x, vy:view().y, z:view().z, span:0};
+    return;
+  }
   $('map').classList.remove('dragging');
   pressed = null;
   // The click that ends a drag comes right after; one that does not come must not eat the next.
@@ -2746,13 +2899,18 @@ window.addEventListener('storage', event => {
 window.addEventListener('resize', render);
 // What the app calls (docs/page.md): an interface that only grows.
 window.aiviz = {
+  navigate, navigation:mapNavigation,
   start(given) {
+    const previous = mode();
     const start = typeof given === 'string' ? JSON.parse(given) : given;
     Object.assign(S, {key: start.key || '', view: start.view || '', started: true});
     const changed = start.stage && start.stage !== S.stage;
     if (changed) choose(start.stage);
+    else if (previous !== mode()) setInside('');
     Object.assign(S, {partView: start.part || null, partInside: start.inside || ''});
     place();
+    // A reused window changes controls immediately, even while the server is offline.
+    if (!changed && previous !== mode()) render();
     tick();
     if (!changed) pull();
   },

@@ -522,6 +522,149 @@ class ReviewTest(unittest.TestCase):
         self.assertTrue(p.locator("#replay").is_visible())
         self.assertEqual(p.locator("#scrub").input_value(), "2")
 
+    def test_app_map_keeps_inner_map_target_clear_when_fitted(self):
+        p = self.page
+        p.emulate_media(reduced_motion="reduce")
+        aiviz_mcp.call("show", dict(title="Store", parts=[
+            dict(id="cart", label="Cart", to=["total"]), dict(id="tax", label="Tax", to=["total"]),
+            dict(id="total", label="Total", to=["pay"]), dict(id="pay", label="Payment"),
+        ]), live=self.live, name="Shop")
+        aiviz_mcp.call("show", dict(inside="cart", title="Cart details",
+                                    parts=[dict(id="price", label="Price")]), live=self.live, name="Shop")
+        p.add_init_script("window.AivizApp={ready(){},part(){},closePart(){},focus(){}}")
+        p.goto(f"http://127.0.0.1:{self.serve()}/#view=map")
+        p.evaluate("key => aiviz.start({view:'map', stage:'Shop', key})", aiviz_stage.key(self.live))
+        target = p.locator('[data-into="cart"]')
+        target.wait_for()
+        for width, height, scale in [(859, 515, .98), (859, 270, .6), (1024, 650, 1), (520, 300, .6)]:
+            with self.subTest(width=width):
+                p.set_viewport_size(dict(width=width, height=height))
+                p.wait_for_function("scale => Math.abs(S.geo.scale - scale) < .01", arg=scale)
+                box = target.bounding_box()
+                self.assertGreaterEqual(min(box["width"], box["height"]), 48)
+                label = p.locator('[data-id="cart"] .label').bounding_box()
+                self.assertGreaterEqual(box["y"], label["y"] + label["height"])
+                self.assertLessEqual(box["y"] + box["height"], p.locator('[data-id="tax"]').bounding_box()["y"])
+        p.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] - 2)
+        p.wait_for_selector('.part[data-id="price"]')
+
+    def start_map_host(self):
+        p = self.page
+        p.emulate_media(reduced_motion="reduce")
+        p.set_viewport_size(dict(width=859, height=515))
+        p.add_init_script("""window.updates = []; window.opened = [];
+            window.AivizApp = {ready(){}, part(...args){opened.push(args)}, closePart(){}, focus(){},
+              navigation(json){updates.push(JSON.parse(json))}}""")
+        p.goto(f"http://127.0.0.1:{self.serve()}/#view=map")
+        self.assertIsNone(p.evaluate("aiviz.navigation()"))
+        self.assertFalse(p.evaluate("aiviz.navigate({action:'in'})"))
+        p.evaluate("key => aiviz.start({view:'map', stage:'Routing', key})", aiviz_stage.key(self.live))
+        p.wait_for_function("updates.at(-1)?.stage === 'Routing' && !reading && !busy")
+        return p
+
+    def test_map_host_focus_back_and_stale_commands(self):
+        p = self.start_map_host()
+        self.assertTrue(p.locator("#focusbtn").is_disabled())
+        p.locator('.part[data-id="wet"]').click()
+        self.assertEqual(p.evaluate("opened"), [["Routing", "", "wet"]])
+        p.locator("#focusbtn").click()
+        state = p.evaluate("aiviz.navigation()")
+        self.assertGreater(state["zoom"], 1)
+        self.assertFalse(state["following"])
+        box = p.locator('.part[data-id="wet"]').bounding_box()
+        for axis, origin, size in (("x", "left", "width"), ("y", "top", "height")):
+            self.assertAlmostEqual(box[axis]+box[size]/2, state[origin]+state[size]/2, delta=1)
+        p.locator('#map [data-into="wet"]').click()
+        p.wait_for_function("updates.at(-1)?.inside === 'wet'")
+        self.assertEqual(p.evaluate("aiviz.navigation().zoom"), 1)
+        self.assertFalse(p.evaluate("aiviz.navigate({action:'in', inside:''})"))
+        p.locator('[data-zoom="in"]').click()
+        self.assertEqual(p.evaluate("aiviz.navigation().zoom"), 1.25)
+        p.get_by_role("button", name="Back to the map").click()
+        self.assertEqual(p.evaluate("keys => keys.map(k => aiviz.navigation()[k])", ["zoom","x","y"]),
+                         [state[k] for k in ("zoom","x","y")])
+        self.assertTrue(p.evaluate("aiviz.navigate({action:'enter', part:'wet'})"))
+        self.assertTrue(p.evaluate("aiviz.navigate({action:'back'})"))
+        for command in ("bad json", {"action":"in","stage":"other"}, {"action":"focus","part":"unknown"},
+                        {"action":"enter","part":"out"}, {"action":"back"}, {"action":"zoom","factor":-1},
+                        {"action":"zoom","factor":1.2,"x":2}, {"action":"pan","dx":"no"}, {"action":"bogus"}):
+            self.assertFalse(p.evaluate("cmd => aiviz.navigate(cmd)", command))
+        p.evaluate("aiviz.start({view:'part', key:S.key, stage:'Routing', part:'wet'})")
+        p.wait_for_function("updates.at(-1) === null")
+        self.assertFalse(p.evaluate("aiviz.navigate({action:'fit'})"))
+        self.assertFalse(p.locator("#nav").is_visible())
+        self.assertFalse(self.posts)
+
+    def test_map_host_zoom_pan_and_follow_during_live_changes(self):
+        p = self.start_map_host()
+        p.locator('[data-zoom="in"]').click()
+        self.assertEqual(p.locator("#zoomlevel").inner_text(), "125%")
+        p.locator('[data-zoom="out"]').click()
+        self.assertEqual(p.evaluate("aiviz.navigation().zoom"), 1)
+        p.evaluate("aiviz.navigate({action:'zoom',factor:1.01})")
+        self.assertAlmostEqual(p.evaluate("aiviz.navigation().zoom"), 1.01)
+        p.evaluate("aiviz.navigate({action:'fit'})")
+        anchor = """() => {
+            const r = $('map').getBoundingClientRect(), m = $('fit').getBoundingClientRect();
+            return (r.left + r.width * .25 - m.left) / m.width;
+        }"""
+        before = p.evaluate(anchor)
+        self.assertTrue(p.evaluate("aiviz.navigate(JSON.stringify({action:'zoom',factor:2,x:.25,y:.5}))"))
+        self.assertAlmostEqual(p.evaluate(anchor), before, delta=.001)
+        start = p.evaluate("aiviz.navigation()")
+        p.mouse.move(start["left"]+250, start["top"]+110)
+        p.mouse.down()
+        p.mouse.move(start["left"]+180, start["top"]+90, steps=5)
+        p.mouse.up()
+        self.assertEqual(p.evaluate("opened"), [])
+        self.assertAlmostEqual(p.evaluate("aiviz.navigation().x"), start["x"]-70, delta=1)
+        self.assertTrue(p.evaluate("aiviz.navigate({action:'pan',dx:70,dy:20})"))
+        self.assertAlmostEqual(p.evaluate("aiviz.navigation().x"), start["x"], delta=1)
+        p.evaluate("aiviz.navigate({action:'zoom',factor:5})")
+        self.assertEqual(p.evaluate("aiviz.navigation().zoom"), 3)
+        self.assertEqual(p.evaluate("aiviz.navigation().inside"), "")
+        p.evaluate("aiviz.navigate({action:'focus',part:'in'})")
+        x = p.evaluate("aiviz.navigation().x")
+        aiviz_stage.record(self.live/"Routing",dict(kind="focus",who="main",part="out",tool="Read"))
+        p.evaluate("aiviz.changed('next')")
+        p.wait_for_function("updates.at(-1)?.active === 'out'")
+        self.assertEqual(p.evaluate("aiviz.navigation().x"), x)
+        p.locator("#followbtn").click()
+        p.wait_for_function("updates.at(-1).following")
+        self.assertLess(p.evaluate("aiviz.navigation().x"), x)
+        p.locator("#zoomlevel").click()
+        self.assertEqual(p.evaluate("keys => keys.map(k => aiviz.navigation()[k])", ["zoom","x","y"]), [1,0,0])
+        p.keyboard.press("+")
+        self.assertFalse(p.evaluate("aiviz.navigation().following"))
+        self.assertTrue(p.evaluate("aiviz.navigate({action:'follow',enabled:true})"))
+        self.assertEqual(p.locator("#followbtn").get_attribute("aria-pressed"), "true")
+        self.assertFalse(self.posts)
+
+    def test_embedded_map_gestures_and_controls_at_narrow_widths(self):
+        p = self.page
+        self.start("&view=map", stage="Routing", ready='[data-into="wet"]')
+        for width, height in ((859,515),(390,680),(320,560)):
+            p.set_viewport_size(dict(width=width, height=height))
+            p.evaluate("render()")
+            self.assertTrue(p.evaluate("""() => {
+                const map = $('map').getBoundingClientRect(), nav = $('nav').getBoundingClientRect();
+                return document.body.scrollWidth <= innerWidth && nav.bottom <= map.top &&
+                  map.bottom <= $('tiles').getBoundingClientRect().top &&
+                  [...$('zoombar').children].every(b => b.offsetWidth >= 48 && b.offsetHeight >= 48);
+            }"""), width)
+        p.evaluate("""() => {
+          const fire = (type,id,x) => $('map').dispatchEvent(new PointerEvent(type, {
+              pointerId:id, pointerType:'touch', clientX:x, clientY:200, bubbles:true}));
+          fire('pointerdown',1,120); fire('pointerdown',2,160); fire('pointermove',2,240);
+          fire('pointerup',2,240); fire('pointermove',1,115); fire('pointerup',1,115);
+        }""")
+        self.assertEqual(p.evaluate("aiviz.navigation().zoom"), 3)
+        self.assertEqual(p.evaluate("aiviz.navigation().inside"), "")
+        self.assertFalse(p.evaluate("aiviz.navigation().following"))
+        p.keyboard.press("0")
+        self.assertEqual(p.locator("#zoomlevel").inner_text(), "Fit")
+
+
     def test_map_controls_leave_cards_clear_and_keep_zoom_separate_from_focus(self):
         self.start(stage="Timing", ready=".measure")
         p = self.page

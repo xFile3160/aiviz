@@ -208,8 +208,15 @@ or bar at the bottom.
   with an open question or queued reply stays visible. Resuming a folded
   session reveals it. *Archive all* covers only sessions still folded.
   The server checks again for activity and pending replies before moving
-  each one. A map wider than the window keeps its
-  size and pans.
+  each one. The map fits the window down to 60% scale. **Open its map**
+  stays at least 48 by 48 CSS pixels as the map shrinks.
+  Drag to pan. Pinch, use Ctrl or ⌘ with the wheel, or press **+** and
+  **−** to zoom up to 3×. Tap the percentage or press **0** to fit.
+  The crosshair centers and enlarges the selected part or the agent’s
+  active part. Inspecting a part, panning or zooming pauses automatic
+  movement while live updates continue. Use the arrow or **F** to resume.
+  **Open its map** opens a part’s inner map. Back or Escape restores the
+  parent view. Zooming alone keeps you on the current map.
 - `view=part&stage=<name>&part=<id>`, with `&inside=<id>` for a part of a map
   inside a part: that part's panel, with *Close*.
 - `view=choice&stage=<name>`: the session's open choices. An option is selected
@@ -335,6 +342,49 @@ The app calls:
 This interface only grows: names are not taken away or given another
 meaning. A view that needs a call the app does not offer says to update the
 app.
+
+### Map navigation in an app
+
+Use `typeof window.aiviz?.navigate === 'function'` to detect support. The
+existing bridge version stays at `1`. The map works on its own, so an app
+can forward just the gestures it handles. Send each gesture once. For
+example, if the web view already receives the pinch, let it handle zoom.
+
+```js
+const map = window.aiviz?.navigation?.()
+if (map) {
+  // Zoom toward a point a quarter of the way across the visible map.
+  window.aiviz.navigate({
+    action: 'zoom', factor: 1.25, x: 0.25, y: 0.5,
+    stage: map.stage, inside: map.inside
+  })
+}
+```
+
+`aiviz.navigate(command)` accepts an object or its JSON string. It returns
+`true` for a handled command. Invalid commands, unavailable targets and
+commands outside a ready map return `false`. Include `stage` and `inside`
+to reject a delayed gesture after the viewer changes maps.
+
+| Action | Arguments and effect |
+| --- | --- |
+| `in`, `out` | Multiply zoom by 1.25 or its inverse. |
+| `zoom` | Multiply by a positive `factor`, clamped to 1–3 times fit. All three zoom commands accept a normalized anchor `x`, `y` from 0 to 1. The origin is the top left of the map viewport. Both default to 0.5. |
+| `pan` | Move the content by `dx`, `dy` in CSS pixels. Positive values move right and down. The page limits travel to keep the map in reach. |
+| `fit` | Restore the original scale and position. |
+| `focus` | Center and enlarge `part` by ID. Defaults to the selected part, then the active one. Leaves the detail window alone. |
+| `follow` | Set `enabled` to a boolean, or omit it to toggle. Resuming brings the active part into view. |
+| `enter`, `back` | Open the inner map of `part` (same default as focus), or return to the parent at its previous zoom and position. |
+
+`aiviz.navigation()` returns `null` until a map is ready. Otherwise it
+returns `stage`, `inside` (empty at the top level), `selected`, `active`,
+`following`, `zoom`, pan offsets `x` and `y`, and the viewport rectangle
+`left`, `top`, `width`, `height` in CSS pixels relative to the web view.
+For a pointer at client coordinates, use `(clientX - map.left) / map.width`
+and `(clientY - map.top) / map.height` as the zoom anchor. An app can
+provide `AivizApp.navigation(json)` to receive that same state as JSON
+when it changes, at most once per frame. The callback is optional.
+
 
 ## Who can reach it
 
