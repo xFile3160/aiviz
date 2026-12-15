@@ -397,30 +397,18 @@ def drawing(response):
 def drawing_stage(project, session, receipt, inside):
     """Remember the actual drawing per full hook session, never per working folder."""
     own = LIVE / aiviz_stage.name(project, session)
-    route = LIVE / ".sessions" / (aiviz_stage.file_id(session) + ".stage") if session else None
-
-    def existing(name, part=""):
-        if (not isinstance(name, str) or not name or name.startswith(".") or len(name.encode("utf-8", "replace")) > 255
-                or any(c in name for c in ("/", "\\", "\0")) or not name.isprintable()):
-            return None
-        path = LIVE / name
-        if path.is_symlink() or (path / "view.json").is_symlink() or not (path / "view.json").is_file():
-            return None
-        return path if not part or aiviz_stage.picture(path, part).is_file() else None
-
-    previous = aiviz_stage.read(route) if route else None
+    previous = aiviz_stage.confirmed_stage(LIVE, session)
     fixed = os.environ.get("AIVIZ_NAME")
     if receipt == "":
         # A legacy reply gives no reason to switch to the folder's old map.
-        receipt = own.name if fixed else previous or own.name
-    target = existing(receipt, inside) if receipt and (not fixed or receipt == own.name) else None
+        receipt = (previous or own).name
+    target = aiviz_stage.existing_stage(LIVE, receipt, inside) if receipt and (not fixed or receipt == own.name) else None
     if target:
-        if route and not fixed and previous != target.name:
-            aiviz_stage.write(route, target.name)
+        if session and not fixed and previous != target:
+            aiviz_stage.write(aiviz_stage.route_file(LIVE, session), target.name)
         (own / "unsent").unlink(missing_ok=True)
         return target, True
-    remembered = existing(previous) if previous and not fixed else None
-    return remembered or own, False
+    return previous or own, False
 
 
 def main(argv: list[str]) -> int:

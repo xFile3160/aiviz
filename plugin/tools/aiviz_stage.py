@@ -2,7 +2,7 @@
 """A stage: the folder that holds one session's picture.
 
 It is live/<name>/: the live folder is AIVIZ_LIVE, or ~/.aiviz/live; <name>
-is AIVIZ_NAME, or the name of the folder the session works in.
+is AIVIZ_NAME, the session's confirmed stage, or a name derived from the project folder.
 
   view.json             the map as it stands
   inside/<part>.json    the map drawn inside a part
@@ -75,6 +75,32 @@ def remember_root(live: pathlib.Path, session: str, cwd) -> None:
         if not file.exists():
             private(live)
             write(file, os.path.abspath(cwd))
+
+
+def route_file(live: pathlib.Path, session: str) -> pathlib.Path:
+    return live / ".sessions" / (file_id(session) + ".stage")
+
+
+def existing_stage(live: pathlib.Path, value, inside=""):
+    """Accept only a live map directly under this live folder."""
+    if (not isinstance(value, str) or not value or value.startswith(".") or len(value.encode("utf-8", "replace")) > 255
+            or any(c in value for c in ("/", "\\", "\0")) or not value.isprintable()):
+        return None
+    path = live / value
+    view = path / "view.json"
+    if path.is_symlink() or view.is_symlink() or not view.is_file():
+        return None
+    return path if not inside or picture(path, inside).is_file() else None
+
+
+def confirmed_stage(live: pathlib.Path, session: str):
+    """The last destination confirmed by this full session's post-tool hook."""
+    if not session or os.environ.get("AIVIZ_NAME"):
+        return None
+    route = route_file(live, session)
+    if route.is_symlink():
+        return None
+    return existing_stage(live, read(route))
 
 
 def name(folder, session: str = "") -> str:

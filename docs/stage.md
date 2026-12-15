@@ -28,8 +28,16 @@ example `Drawn. Stage: "invoice~12345678"`. The post-tool hook checks that
 the map exists and remembers the destination for that hook session. Its
 next edits and checks follow the drawing, even when the host and the
 server use different session IDs. A later draw can switch the destination.
-An explicit `AIVIZ_NAME` takes precedence. A folder map is used when the
-server reports drawing there. A missing session map alone cannot select it.
+
+The MCP server checks the same destination on every tool call using the
+full session ID. A reconnect continues on that map even if the working
+folder changed. When Claude Code supplies the ID at launch, the server
+also resumes the map’s heartbeat immediately. Codex supplies the ID with
+the first tool call.
+
+An explicit `AIVIZ_NAME` takes precedence. If the confirmed map is gone
+or archived, the session uses its normal stage. A folder map is reused
+only when the server reported drawing there.
 
 What a session leaves without ever drawing a map is its hooks' notes only.
 They are removed at a later session's start, once a day old. A stage with a

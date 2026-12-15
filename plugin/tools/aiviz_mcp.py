@@ -631,7 +631,9 @@ def answer(message: dict, cancel=None):
         root = aiviz_stage.session_root(LIVE, session, "" if native and thread else pathlib.Path.cwd())
         if not root:
             return {"content": [{"type": "text", "text": "Trust the aiviz hooks with /hooks so aiviz can find your project."}], "isError": True}
-        name = aiviz_stage.name(root, session)
+        # Metadata can arrive only with a call, and a later hook can confirm a different map.
+        confirmed = aiviz_stage.confirmed_stage(LIVE, session)
+        name = confirmed.name if confirmed else aiviz_stage.name(root, session)
         text, refused = call(params.get("name"), given, LIVE, name, scope=aiviz_stage.file_id(session) if session else "", cancel=cancel)
         STAGES.add(name)
         alive(LIVE, [name])
@@ -646,6 +648,11 @@ def answer(message: dict, cancel=None):
 
 def main() -> int:
     out = threading.Lock()
+    # Restore the heartbeat even before the first tool call when the host supplies the ID at launch.
+    confirmed = aiviz_stage.confirmed_stage(LIVE, os.environ.get("CLAUDE_CODE_SESSION_ID", ""))
+    if confirmed:
+        STAGES.add(confirmed.name)
+        alive(LIVE, STAGES)
     threading.Thread(target=aiviz_page.keep, args=(LIVE,), daemon=True).start()
     threading.Thread(target=heartbeat, args=(LIVE, STAGES, ALIVE_EVERY, threading.Event()), daemon=True).start()
 

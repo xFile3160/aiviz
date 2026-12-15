@@ -10,6 +10,7 @@ import json
 import pathlib
 import re
 import socket
+import subprocess
 import sys
 import tempfile
 import threading
@@ -641,13 +642,86 @@ class HookTest(Stage):
             self.assertEqual(writes(self.stage) + writes(own), [])
             self.assertIn("Parser", self.said("agent", session_id=session, agent_id="sub"))
             # An update reroutes even when it has a different reply envelope.
-            draw("update", {"id": "old", "label": "Back"}, session, lambda r: {"result": r})
+            draw("update", {"id": "old", "label": "Back"}, "aaaaaaaa-another-server", lambda r: {"result": r})
             self.hook("changed", **edit)
             self.assertEqual(writes(own), [None])
             draw("show", shown, server, lambda r: json.dumps(r["content"]))
             self.hook("changed", **edit)
             self.assertEqual(writes(actual), ["a", "a"])
             self.assertFalse((own / "unsent").exists())
+
+    def test_a_fresh_server_resumes_the_hook_confirmed_map(self):
+        session = "aaaaaaaa-resumed"
+        actual, own = self.live / "s~bbbbbbbb", self.live / "s~aaaaaaaa"
+        for stage in (actual, own, self.stage):
+            aiviz_stage.write(stage / "view.json", {"title": stage.name, "parts": PARTS})
+        aiviz_stage.remember_root(self.live, session, "/w/s")
+        self.hook("changed", session_id=session, tool_name="mcp__aiviz__show",
+                  tool_response='Drawn. Stage: "s~bbbbbbbb"')
+        env = dict(os.environ, AIVIZ_LIVE=str(self.live), AIVIZ_OPEN="0", AIVIZ_PORT="0")
+
+        def start(message, **extra):
+            # Exercise the real stdio loop in a new process without starting an unrelated HTTP listener.
+            script = "import aiviz_mcp as m; m.aiviz_page.keep = lambda live: None; raise SystemExit(m.main())"
+            run = subprocess.run([sys.executable, "-B", "-c", script], env={**env, **extra},
+                                 input=json.dumps(dict(message, id=1)) + "\n",
+                                 cwd=pathlib.Path(aiviz_mcp.__file__).parent,
+                                 capture_output=True, text=True, timeout=5, check=True)
+            return json.loads(run.stdout)["result"]
+
+        claude = dict(CLAUDE_CODE_SESSION_ID=session, CLAUDE_PROJECT_DIR="/other/project")
+        start({"method":"initialize"}, **claude)
+        self.assertTrue((actual / "alive").exists())
+        self.assertFalse((own / "alive").exists())
+        for note, meta, host in (("Claude", {}, claude),
+                                 ("Codex", {"sessionId":session, "threadId":"child"}, {})):
+            reply = start({"method":"tools/call", "params":{"name":"update", "_meta":meta,
+                           "arguments":{"id":"a", "note":note}}}, **host)
+            self.assertEqual(reply["content"][0]["text"], 'Drawn. Stage: "s~bbbbbbbb"')
+            self.assertEqual(aiviz_stage.read(actual / "view.json")["parts"][0]["note"], note)
+        # A waiting choice keeps its owner across another reconnect.
+        question = {"question": "Which?", "wait": False, "recommend": "Keep",
+                    "options": [{"label": label, "why": label, "parts": [{"id": part}]}
+                                for label, part in (("Keep", "a"), ("Split", "b"))]}
+        reply = start({"method":"tools/call", "params":{"name":"ask", "arguments":question}}, **claude)
+        self.assertFalse(reply["isError"], reply)
+        asked, = aiviz_choices.listed(actual)
+        self.hook("prompt", session_id=session, prompt="Keep it.")
+        reply = start({"method":"tools/call", "params":{"name":"resolve",
+                       "arguments":{"session":session, "id":asked["id"], "state":"handled"}}})
+        self.assertFalse(reply["isError"], reply)
+        self.assertFalse(aiviz_choices.listed(actual))
+        self.assertFalse(aiviz_stage.journal(own))
+        self.assertFalse(self.journal())
+
+    def test_reconnect_checks_the_full_session_and_current_destination(self):
+        session = "aaaaaaaa-first"
+        self.call("show", title="Confirmed", parts=PARTS)
+        own = self.live / "s~aaaaaaaa"
+        aiviz_stage.write(own / "view.json", {"title":"Other", "parts":PARTS})
+        self.hook("changed", session_id=session, tool_name="mcp__aiviz__show", tool_response='Drawn. Stage: "s"')
+        self.enterContext(mock.patch.object(aiviz_mcp, "LIVE", self.live))
+        self.enterContext(mock.patch.object(aiviz_mcp, "STAGES", set()))
+        self.enterContext(mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": "/w/s"}))
+
+        def update(identity=session):
+            reply = aiviz_mcp.answer({"method":"tools/call", "params":{"name":"update",
+                                      "arguments":{"session":identity, "id":"a", "note":"New"}}})
+            return reply["content"][0]["text"]
+
+        self.assertEqual(update(), 'Drawn. Stage: "s"')
+        self.assertEqual(update("aaaaaaaa-second"), 'Drawn. Stage: "s~aaaaaaaa"')
+        with mock.patch.dict(os.environ, {"AIVIZ_NAME":own.name}):
+            self.assertEqual(update(), 'Drawn. Stage: "s~aaaaaaaa"')
+        self.stage.rename(self.live / ".archived")
+        self.assertEqual(update(), 'Drawn. Stage: "s~aaaaaaaa"')
+        self.assertFalse(self.stage.exists())
+        route = self.live / ".sessions" / (aiviz_stage.file_id(session) + ".stage")
+        (self.live / "alias").symlink_to(self.live / ".archived", target_is_directory=True)
+        for bad in ("alias", ".archived", "bad/../s", "missing", ["s"]):
+            aiviz_stage.write(route, bad)
+            self.assertEqual(update(), 'Drawn. Stage: "s~aaaaaaaa"')
+
 
     def test_legacy_reply_cannot_select_a_stale_folder_map(self):
         self.call("show", title="Old", parts=PARTS)
@@ -717,9 +791,10 @@ class HookTest(Stage):
             self.assertEqual(self.hook("before", session_id=three, tool_name="Write", tool_input={"file_path": "/w/s/lib/fmt/a.py"}), "")
             draws(three, "resumed", sent=True)
             self.hook("changed", session_id=three, **edit("/w/s/lib/parse.py"))
-            writes = [e for e in aiviz_stage.journal(self.live / "s~ffffffff") if e["kind"] == "write"]
-            self.assertEqual(writes[-1]["part"], "a")
-            self.assertFalse(self.journal("write"))
+            # The newly supplied session ID still follows the folder map explicitly confirmed above.
+            self.assertEqual(titles()["s"], "resumed")
+            self.assertEqual(self.journal("write")[-1]["part"], "a")
+            self.assertFalse((self.live / "s~ffffffff" / "view.json").exists())
             # The address a session is given at its start is its own picture's.
             with mock.patch.object(aiviz_page, "settled", return_value="ours"):
                 self.assertIn("&stage=s~6b895f96", json.loads(self.hook("started", session_id=one))["systemMessage"])
